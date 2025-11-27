@@ -1,0 +1,471 @@
+import React, { useRef, useState } from 'react';
+import { Feature } from '../types';
+import { X, Save, Trash2, Send, Plus, Lock, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { Button } from '../ui/button';
+import { ScrollArea } from '../ui/scroll-area';
+import { Separator } from '../ui/separator';
+import { Label } from '../ui/label';
+import { Badge } from '../ui/badge';
+import ParcelForm, { ParcelFormHandle } from './forms/ParcelForm';
+import BuildingForm, { BuildingFormHandle } from './forms/BuildingForm';
+import PortionDialog from './forms/PortionDialog';
+
+// Portion Details View Component
+function PortionDetailsView({ feature }: { feature: Feature }) {
+  const props = feature.properties;
+  
+  return (
+    <div className="space-y-4">
+      {/* Basic Info */}
+      <div>
+        <h3 className="text-sm text-slate-700 mb-3">Basic Information</h3>
+        <div className="grid grid-cols-2 gap-3 text-sm">
+          <div>
+            <Label className="text-xs text-slate-500">Owner Name</Label>
+            <div className="text-slate-800 mt-1">{props.owner_name || 'N/A'}</div>
+          </div>
+          <div>
+            <Label className="text-xs text-slate-500">Door No.</Label>
+            <div className="text-slate-800 mt-1">{props.door_no || 'N/A'}</div>
+          </div>
+          <div>
+            <Label className="text-xs text-slate-500">Floor Number</Label>
+            <div className="text-slate-800 mt-1">{props.floor_number || 'N/A'}</div>
+          </div>
+          <div>
+            <Label className="text-xs text-slate-500">Category</Label>
+            <div className="text-slate-800 mt-1">{props.category || 'N/A'}</div>
+          </div>
+          <div>
+            <Label className="text-xs text-slate-500">PTIN</Label>
+            <div className="text-slate-800 mt-1">{props.ptin || 'N/A'}</div>
+          </div>
+          <div>
+            <Label className="text-xs text-slate-500">Locality</Label>
+            <div className="text-slate-800 mt-1">{props.locality_name || 'N/A'}</div>
+          </div>
+        </div>
+      </div>
+
+      <Separator />
+
+      {/* Utilities */}
+      <div>
+        <h3 className="text-sm text-slate-700 mb-3">Utilities</h3>
+        <div className="space-y-2 text-sm">
+          <div className="flex justify-between">
+            <span className="text-slate-600">Water Connection:</span>
+            <span className="text-slate-800">{props.water_connection ? `Yes (${props.no_of_water_connections})` : 'No'}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">Electricity:</span>
+            <span className="text-slate-800">{props.electricity_connection ? `Yes (${props.electricity_connection_category})` : 'No'}</span>
+          </div>
+          {props.water_connection && (
+            <div className="flex justify-between">
+              <span className="text-slate-600">CAN Number:</span>
+              <span className="text-slate-800">{props.can_number || 'N/A'}</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <Separator />
+
+      {/* Areas */}
+      <div>
+        <h3 className="text-sm text-slate-700 mb-3">Area Details</h3>
+        <div className="grid grid-cols-2 gap-3 text-sm">
+          <div>
+            <Label className="text-xs text-slate-500">Residential Area (sq.ft)</Label>
+            <div className="text-slate-800 mt-1">{props.residential_area_sq_ft || 0}</div>
+          </div>
+          <div>
+            <Label className="text-xs text-slate-500">Non-Residential Area (sq.ft)</Label>
+            <div className="text-slate-800 mt-1">{props.non_residential_area_sq_ft || 0}</div>
+          </div>
+          <div>
+            <Label className="text-xs text-slate-500">Total Buildup Area (sq.ft)</Label>
+            <div className="text-slate-800 mt-1">{props.total_buildup_area_sq_ft || 0}</div>
+          </div>
+        </div>
+      </div>
+
+      <Separator />
+
+      {/* Survey Info */}
+      <div>
+        <h3 className="text-sm text-slate-700 mb-3">Survey Information</h3>
+        <div className="space-y-2 text-sm">
+          <div className="flex justify-between">
+            <span className="text-slate-600">Surveyor:</span>
+            <span className="text-slate-800">{props.surveyor_name || 'N/A'}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">Status:</span>
+            <span className="text-slate-800 capitalize">{props.survey_status || 'Pending'}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">Start Date:</span>
+            <span className="text-slate-800">{props.survey_start_date || 'N/A'}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface FeaturePanelProps {
+  feature: Feature | null;
+  isOpen: boolean;
+  onClose: () => void;
+  onUpdate: (feature: Feature) => void;
+  onDelete: (featureId: string) => void;
+  onAddPortion: (portion: Feature) => void;
+  features: Feature[];
+  isEditModeActive: boolean;
+}
+
+export default function FeaturePanel({
+  feature,
+  isOpen,
+  onClose,
+  onUpdate,
+  onDelete,
+  onAddPortion,
+  features,
+  isEditModeActive
+}: FeaturePanelProps) {
+  const [isPortionDialogOpen, setIsPortionDialogOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isSubmittingToQaqc, setIsSubmittingToQaqc] = useState(false);
+  const parcelFormRef = useRef<ParcelFormHandle | null>(null);
+  const buildingFormRef = useRef<BuildingFormHandle | null>(null);
+
+  if (!isOpen || !feature) return null;
+
+  const handleSave = async () => {
+    if (feature.type === 'parcel') {
+      if (!parcelFormRef.current) return;
+      setIsSaving(true);
+      try {
+        await parcelFormRef.current.submit();
+      } finally {
+        setIsSaving(false);
+      }
+      return;
+    }
+    if (feature.type === 'building') {
+      if (!buildingFormRef.current) return;
+      setIsSaving(true);
+      try {
+        await buildingFormRef.current.submit();
+      } finally {
+        setIsSaving(false);
+      }
+      return;
+    }
+    onClose();
+  };
+
+  const handleDelete = () => {
+    if (confirm(`Are you sure you want to delete this ${feature.type}?`)) {
+      onDelete(feature.id);
+    }
+  };
+
+  const handleSubmitToQAQC = async () => {
+    if (feature.type === 'parcel') {
+      if (!parcelFormRef.current) return;
+      setIsSubmittingToQaqc(true);
+      const success = await parcelFormRef.current.submit({ sendToQaqc: true });
+      if (!success) {
+        setIsSubmittingToQaqc(false);
+        return;
+      }
+    } else if (feature.type === 'building') {
+      if (!buildingFormRef.current) return;
+      // Set send_to_qaqc to true before submitting
+      const featureWithQaqc = {
+        ...feature,
+        properties: {
+          ...feature.properties,
+          send_to_qaqc: true
+        }
+      };
+      onUpdate(featureWithQaqc);
+      setIsSubmittingToQaqc(true);
+      const success = await buildingFormRef.current.submit({ sendToQaqc: true });
+      if (!success) {
+        setIsSubmittingToQaqc(false);
+        return;
+      }
+    }
+
+    const updatedFeature = {
+      ...feature,
+      status: 'pending_qaqc' as const,
+      properties: {
+        ...feature.properties,
+        send_to_qaqc: true,
+        updated_at: new Date().toISOString(),
+        updated_by: feature.properties.created_by || 'John Surveyor'
+      }
+    };
+    onUpdate(updatedFeature);
+    setIsSubmittingToQaqc(false);
+    onClose();
+  };
+
+  const getPortionsForBuilding = (buildingId: string) => {
+    return features.filter(f => f.type === 'portion' && f.parentId === buildingId);
+  };
+
+  const getStatusBadge = () => {
+    switch (feature.status) {
+      case 'draft':
+        return (
+          <Badge variant="outline" className="gap-1 bg-slate-50 text-slate-700 border-slate-300">
+            <Clock className="w-3 h-3" />
+            Draft
+          </Badge>
+        );
+      case 'pending_qaqc':
+        return (
+          <Badge variant="outline" className="gap-1 bg-yellow-50 text-yellow-700 border-yellow-300">
+            <Clock className="w-3 h-3" />
+            Pending QA/QC
+          </Badge>
+        );
+      case 'approved':
+        return (
+          <Badge variant="outline" className="gap-1 bg-green-50 text-green-700 border-green-300">
+            <CheckCircle className="w-3 h-3" />
+            Approved
+          </Badge>
+        );
+      case 'rejected':
+        return (
+          <Badge variant="outline" className="gap-1 bg-red-50 text-red-700 border-red-300">
+            <XCircle className="w-3 h-3" />
+            Rejected
+          </Badge>
+        );
+      default:
+        return null;
+    }
+  };
+
+  const canEdit = feature.status === 'draft' || feature.status === 'rejected' || feature.status === 'approved';
+
+  return (
+    <>
+      <div className="w-96 bg-white border-l border-slate-200 flex flex-col shadow-2xl">
+        {/* Panel Header */}
+        <div className="px-4 py-4 border-b border-slate-200 bg-linear-to-r from-slate-50 to-white">
+          <div className="flex items-center justify-between">
+            <div className="flex-1">
+              <div className="flex items-center gap-2 mb-1">
+                <h2 className="text-slate-800 capitalize">{feature.type} Details</h2>
+                {getStatusBadge()}
+              </div>
+              <p className="text-xs text-slate-500">
+                {feature.type === 'parcel' && (feature.properties.parcel_id || feature.properties.parcel_row_id || feature.id || 'Unnamed Parcel')}
+                {feature.type === 'building' && (feature.properties.building_id || feature.properties.building_row_id || feature.id || 'Unnamed Building')}
+                {feature.type === 'portion' && (feature.properties.ptin || feature.properties.assessment_form_row_id || `Portion for ${feature.parentId || 'Unknown'}`)}
+              </p>
+            </div>
+            <button
+              onClick={onClose}
+              className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors"
+              title="Close Panel"
+            >
+              <X className="w-5 h-5 text-slate-600" />
+            </button>
+          </div>
+          
+          {/* Status messages */}
+          {feature.status === 'pending_qaqc' && (
+            <div className="mt-3 p-2 bg-yellow-50 border border-yellow-200 rounded-lg">
+              <p className="text-xs text-yellow-800 flex items-center gap-1">
+                <Lock className="w-3 h-3" />
+                This feature is locked for QA/QC review. Editing is disabled.
+              </p>
+            </div>
+          )}
+          
+          {feature.status === 'rejected' && feature.qaqc_remarks && (
+            <div className="mt-3 p-2 bg-red-50 border border-red-200 rounded-lg">
+              <p className="text-xs text-red-800 font-medium">Rejected by QA/QC:</p>
+              <p className="text-xs text-red-700 mt-1">{feature.qaqc_remarks}</p>
+            </div>
+          )}
+
+          {feature.status === 'approved' && (
+            <div className="mt-3 p-2 bg-green-50 border border-green-200 rounded-lg">
+              <p className="text-xs text-green-800 flex items-center gap-1">
+                <CheckCircle className="w-3 h-3" />
+                Approved {feature.qaqc_approved_by && `by ${feature.qaqc_approved_by}`}
+                {feature.qaqc_approved_at && ` on ${new Date(feature.qaqc_approved_at).toLocaleString()}`}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Feature Info Bar */}
+        {feature.area && (
+          <div className="px-4 py-3 bg-linear-to-r from-blue-50 to-indigo-50 border-b border-blue-100">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-slate-600">Calculated Area:</span>
+              <span className="text-blue-900 font-medium">{feature.area.toFixed(2)} m²</span>
+            </div>
+          </div>
+        )}
+
+        {/* Form Content */}
+        <ScrollArea className="flex-1">
+          <div className="p-4">
+            {feature.type === 'parcel' && (
+              <ParcelForm
+                feature={feature}
+                onUpdate={onUpdate}
+                readOnly={!canEdit}
+                ref={parcelFormRef}
+                isEditModeActive={isEditModeActive}
+              />
+            )}
+            
+            {feature.type === 'building' && (
+              <BuildingForm
+                ref={buildingFormRef}
+                feature={feature}
+                onUpdate={onUpdate}
+                portions={getPortionsForBuilding(feature.id)}
+                onManagePortions={() => setIsPortionDialogOpen(true)}
+                parentParcel={
+                  features.find(
+                    f => {
+                      if (f.type !== 'parcel') return false;
+                      // Exclude zone/boundary features
+                      const idOrName = f.id || f.properties?.name || f.properties?.parcel_id || '';
+                      const str = String(idOrName).toUpperCase();
+                      const isZoneBoundary = 
+                        str.includes('ZONE-BOUNDARY') ||
+                        str.includes('ZONE_BOUNDARY') ||
+                        str.includes('BOUNDARY') ||
+                        str.startsWith('ZONE-') ||
+                        str.startsWith('ZONE_') ||
+                        str.includes('SECTOR-BOUNDARY') ||
+                        str.includes('SECTOR_BOUNDARY');
+                      if (isZoneBoundary) return false;
+                      return (
+                        f.id === feature.parentId ||
+                        f.properties?.parcel_id === feature.properties?.parent_parcel_id ||
+                        f.properties?.parcel_row_id === feature.properties?.parent_parcel_id
+                      );
+                    }
+                  ) || null
+                }
+                readOnly={!canEdit}
+                isEditModeActive={isEditModeActive}
+              />
+            )}
+            
+            {feature.type === 'portion' && (
+              <PortionDetailsView feature={feature} />
+            )}
+          </div>
+        </ScrollArea>
+
+        {/* Action Buttons */}
+        <div className="border-t border-slate-200 p-4 space-y-2">
+          {feature.type === 'building' && canEdit && (
+            <>
+              <Button
+                onClick={() => setIsPortionDialogOpen(true)}
+                className="w-full gap-2 bg-linear-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800"
+              >
+                <Plus className="w-4 h-4" />
+                Add Portion (Property Unit)
+              </Button>
+              <p className="text-xs text-slate-500 text-center">
+                Portions are property units within this building
+              </p>
+            </>
+          )}
+          
+          {feature.status === 'draft' || feature.status === 'rejected' ? (
+            <>
+              <div className="flex gap-2">
+                <Button
+                  onClick={handleSave}
+                  className="flex-1 gap-2"
+                  disabled={!canEdit || (feature.type === 'parcel' && isSaving)}
+                >
+                  <Save className="w-4 h-4" />
+                  {feature.type === 'parcel' && isSaving ? 'Saving...' : 'Save'}
+                </Button>
+                
+                <Button
+                  onClick={handleSubmitToQAQC}
+                  variant="outline"
+                  className="flex-1 gap-2 border-blue-300 text-blue-700 hover:bg-blue-50"
+                  disabled={isSubmittingToQaqc}
+                >
+                  <Send className="w-4 h-4" />
+                  {isSubmittingToQaqc ? 'Submitting...' : 'Submit to QA/QC'}
+                </Button>
+              </div>
+
+              <Button
+                onClick={handleDelete}
+                variant="destructive"
+                className="w-full gap-2"
+              >
+                <Trash2 className="w-4 h-4" />
+                Delete {feature.type}
+              </Button>
+            </>
+          ) : feature.status === 'pending_qaqc' ? (
+            <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-center">
+              <Lock className="w-5 h-5 text-yellow-600 mx-auto mb-2" />
+              <p className="text-sm text-yellow-800 font-medium">Awaiting QA/QC Review</p>
+              <p className="text-xs text-yellow-700 mt-1">
+                This feature is locked and cannot be edited until review is complete.
+              </p>
+            </div>
+          ) : feature.status === 'approved' ? (
+            <>
+              <Button
+                onClick={handleSave}
+                className="w-full gap-2"
+                disabled={feature.type === 'parcel' && isSaving}
+              >
+                <Save className="w-4 h-4" />
+                {feature.type === 'parcel' && isSaving ? 'Saving...' : 'Save Changes'}
+              </Button>
+              <p className="text-xs text-slate-500 text-center">
+                This approved feature can still be edited if needed
+              </p>
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Portion Dialog */}
+      {feature.type === 'building' && (
+        <PortionDialog
+          isOpen={isPortionDialogOpen}
+          onClose={() => setIsPortionDialogOpen(false)}
+          buildingId={feature.id}
+          buildingIdDisplay={feature.properties.building_id}
+          onPortionCreated={(portion) => {
+            onAddPortion(portion);
+            setIsPortionDialogOpen(false);
+          }}
+          existingPortions={getPortionsForBuilding(feature.id)}
+        />
+      )}
+    </>
+  );
+}
