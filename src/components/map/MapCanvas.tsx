@@ -1,0 +1,1035 @@
+import React, { useRef, useEffect, useState, useMemo } from 'react';
+import { Feature, Point, DrawMode, Layer, LatLngTuple } from '../types';
+import L from 'leaflet';
+import { ZoomIn, ZoomOut } from 'lucide-react';
+
+interface MapCanvasProps {
+  features: Feature[];
+  layers: Layer[];
+  drawMode: DrawMode;
+  selectedFeature: Feature | null;
+  baseMap: 'osm' | 'satellite' | 'streets';
+  onFeatureCreated: (feature: Feature) => void;
+  onFeatureClick: (feature: Feature) => void;
+  onFeatureUpdate?: (feature: Feature) => void;
+}
+
+export default function MapCanvas({
+  features,
+  layers,
+  drawMode,
+  selectedFeature,
+  baseMap,
+  onFeatureCreated,
+  onFeatureClick,
+  onFeatureUpdate
+}: MapCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const [drawingPoints, setDrawingPoints] = useState<Point[]>([]);
+  const [hoveredFeature, setHoveredFeature] = useState<Feature | null>(null);
+  const [viewOffset, setViewOffset] = useState({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const [lastPanPoint, setLastPanPoint] = useState<Point | null>(null);
+  
+  // Edit mode state
+  const [editingVertex, setEditingVertex] = useState<number | null>(null);
+  const [hoveredVertex, setHoveredVertex] = useState<number | null>(null);
+  const [isConstraintViolated, setIsConstraintViolated] = useState(false);
+  const [isMapReady, setIsMapReady] = useState(false);
+  const [mapTransformVersion, setMapTransformVersion] = useState(0);
+  const lastAutoFitKeyRef = useRef<string>('');
+
+  const convertPointsToLatLng = (points: Point[]): LatLngTuple[] | null => {
+    if (!mapRef.current) return null;
+
+    return points.map(point => {
+      const containerPoint = L.point(point.x + viewOffset.x, point.y + viewOffset.y);
+      const latLng = mapRef.current!.containerPointToLatLng(containerPoint);
+      return [latLng.lat, latLng.lng] as LatLngTuple;
+    });
+  };
+
+  // Helper function to check if a feature is a zone/boundary (should not be used as parcel)
+  const isZoneOrBoundaryFeature = (feature: Feature | null | undefined): boolean => {
+    if (!feature) return false;
+    // Check the is_zone_boundary property first (set by API conversion)
+    if (feature.properties?.is_zone_boundary === true) return true;
+    // Fallback to checking ID/name patterns
+    const idOrName = feature.id || feature.properties?.name || feature.properties?.parcel_id || feature.properties?.building_id || '';
+    const str = String(idOrName).toUpperCase();
+    return (
+      str.includes('ZONE-BOUNDARY') ||
+      str.includes('ZONE_BOUNDARY') ||
+      str.includes('BOUNDARY') ||
+      str.startsWith('ZONE-') ||
+      str.startsWith('ZONE_') ||
+      str.includes('SECTOR-BOUNDARY') ||
+      str.includes('SECTOR_BOUNDARY')
+    );
+  };
+
+  const getNormalizedParcelCode = (parcel: Feature | null | undefined): string => {
+    if (!parcel) return 'PARCEL';
+
+    const rawValue =
+      parcel.properties?.parcel_id ||
+      parcel.properties?.parcel_row_id ||
+      parcel.properties?.name ||
+      parcel.id ||
+      '';
+
+    const normalized = rawValue.toString().trim();
+    const slug = normalized
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
+    if (slug.length > 0) {
+      return slug;
+    }
+
+    return `PARCEL-${parcel.id || 'UNKNOWN'}`;
+  };
+
+  const projectedGeometries = useMemo(() => {
+    const geometryMap = new Map<string, Point[]>();
+    const mapInstance = mapRef.current;
+
+    features.forEach(feature => {
+      if (feature.coordinateSystem === 'wgs84') {
+        if (
+          feature.latLngGeometry &&
+          feature.latLngGeometry.length > 0 &&
+          mapInstance &&
+          isMapReady
+        ) {
+          const projected = feature.latLngGeometry.map(([lat, lng]) => {
+            const containerPoint = mapInstance.latLngToContainerPoint([lat, lng]);
+            return {
+              x: containerPoint.x - viewOffset.x,
+              y: containerPoint.y - viewOffset.y
+            };
+          });
+
+          if (projected.length > 0) {
+            geometryMap.set(feature.id, projected);
+          }
+        }
+        return;
+      }
+
+      if (feature.geometry && feature.geometry.length > 0) {
+        geometryMap.set(feature.id, feature.geometry);
+      }
+    });
+
+    return geometryMap;
+  }, [features, viewOffset, isMapReady, mapTransformVersion]);
+
+  const selectedFeatureGeometry = selectedFeature ? projectedGeometries.get(selectedFeature.id) ?? null : null;
+
+  useEffect(() => {
+    if (!isMapReady || !mapRef.current) return;
+
+    const wgsFeatures = features.filter(
+      feature => feature.coordinateSystem === 'wgs84' && feature.latLngGeometry && feature.latLngGeometry.length > 0
+    );
+
+    if (wgsFeatures.length === 0) {
+      if (lastAutoFitKeyRef.current) {
+        lastAutoFitKeyRef.current = '';
+      }
+      return;
+    }
+
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+
+    wgsFeatures.forEach(feature => {
+      feature.latLngGeometry?.forEach(([lat, lng]) => {
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+        if (lng < minLng) minLng = lng;
+        if (lng > maxLng) maxLng = lng;
+      });
+    });
+
+    if (!isFinite(minLat) || !isFinite(maxLat) || !isFinite(minLng) || !isFinite(maxLng)) {
+      return;
+    }
+
+    const boundsKey = `${minLat.toFixed(6)}:${minLng.toFixed(6)}:${maxLat.toFixed(6)}:${maxLng.toFixed(6)}`;
+
+    if (boundsKey === lastAutoFitKeyRef.current) {
+      return;
+    }
+
+    lastAutoFitKeyRef.current = boundsKey;
+
+    const mapInstance = mapRef.current;
+
+    if (minLat === maxLat && minLng === maxLng) {
+      const targetZoom = Math.max(mapInstance.getZoom(), 18);
+      mapInstance.setView([minLat, minLng], targetZoom);
+    } else {
+      mapInstance.fitBounds(
+        [
+          [minLat, minLng],
+          [maxLat, maxLng]
+        ],
+        { padding: [80, 80] }
+      );
+    }
+  }, [features, isMapReady]);
+
+  // Calculate area of polygon
+  const calculateArea = (points: Point[]): number => {
+    if (points.length < 3) return 0;
+    let area = 0;
+    for (let i = 0; i < points.length; i++) {
+      const j = (i + 1) % points.length;
+      area += points[i].x * points[j].y;
+      area -= points[j].x * points[i].y;
+    }
+    return Math.abs(area / 2) * 10; // Multiply by 10 to get approximate m²
+  };
+
+  // Check if point is inside polygon
+  const isPointInPolygon = (point: Point, polygon: Point[]): boolean => {
+    let inside = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const xi = polygon[i].x, yi = polygon[i].y;
+      const xj = polygon[j].x, yj = polygon[j].y;
+      const intersect = ((yi > point.y) !== (yj > point.y))
+        && (point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  };
+
+  // Check if point is near a vertex (for edit mode)
+  const isNearVertex = (point: Point, vertex: Point, threshold: number = 8): boolean => {
+    const dx = point.x - vertex.x;
+    const dy = point.y - vertex.y;
+    return Math.sqrt(dx * dx + dy * dy) <= threshold;
+  };
+
+  // Find vertex under cursor
+  const findVertexUnderCursor = (point: Point, geometry: Point[]): number | null => {
+    for (let i = 0; i < geometry.length; i++) {
+      if (isNearVertex(point, geometry[i])) {
+        return i;
+      }
+    }
+    return null;
+  };
+
+  // Find parent parcel of a building
+  const findParentParcel = (building: Feature): Feature | null => {
+    if (building.type !== 'building') return null;
+    
+    const buildingGeometry = projectedGeometries.get(building.id);
+    if (!buildingGeometry || buildingGeometry.length === 0) return null;
+    
+    // Check which parcel contains the building's center point
+    const centerX = buildingGeometry.reduce((sum, p) => sum + p.x, 0) / buildingGeometry.length;
+    const centerY = buildingGeometry.reduce((sum, p) => sum + p.y, 0) / buildingGeometry.length;
+    const center = { x: centerX, y: centerY };
+    
+    return (
+      features.find(f => {
+        if (f.type !== 'parcel') return false;
+        // Exclude zone/boundary features from being used as parent parcels
+        if (isZoneOrBoundaryFeature(f)) return false;
+        const parcelGeometry = projectedGeometries.get(f.id);
+        return parcelGeometry ? isPointInPolygon(center, parcelGeometry) : false;
+      }) || null
+    );
+  };
+
+  // Check if entire building is inside parcel
+  const isBuildingInsideParcel = (buildingGeometry: Point[], parcelGeometry: Point[]): boolean => {
+    // All vertices of the building must be inside the parcel
+    return buildingGeometry.every(vertex => isPointInPolygon(vertex, parcelGeometry));
+  };
+
+  // Initialize Leaflet map
+  useEffect(() => {
+    if (!mapContainerRef.current || mapRef.current) return;
+
+    // Initialize map centered on Port Blair, India
+    const map = L.map(mapContainerRef.current, {
+      zoomControl: false, // We'll add custom zoom controls
+      attributionControl: false,
+      doubleClickZoom: true,
+      boxZoom: true,
+      keyboard: true,
+      scrollWheelZoom: true,
+      dragging: true, // Enable map dragging with left mouse button
+      touchZoom: true
+    }).setView([11.6670, 92.7364], 13); // Port Blair coordinates
+
+    // Add tile layer based on baseMap prop
+    let tileLayer: L.TileLayer;
+    if (baseMap === 'satellite') {
+      tileLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19
+      });
+    } else if (baseMap === 'streets') {
+      tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© OpenStreetMap contributors'
+      });
+    } else {
+      // OSM default
+      tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© OpenStreetMap contributors'
+      });
+    }
+
+    tileLayer.addTo(map);
+    mapRef.current = map;
+    setIsMapReady(true);
+
+    const handleMapChanged = () => {
+      setMapTransformVersion(prev => prev + 1);
+    };
+
+    map.on('move', handleMapChanged);
+    map.on('zoom', handleMapChanged);
+    map.on('resize', handleMapChanged);
+
+    // Invalidate size to ensure map renders correctly
+    setTimeout(() => {
+      map.invalidateSize();
+    }, 100);
+
+    // Handle window resize
+    const handleResize = () => {
+      if (mapRef.current) {
+        mapRef.current.invalidateSize();
+      }
+    };
+    window.addEventListener('resize', handleResize);
+
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      if (mapRef.current) {
+        mapRef.current.off('move', handleMapChanged);
+        mapRef.current.off('zoom', handleMapChanged);
+        mapRef.current.off('resize', handleMapChanged);
+        mapRef.current.remove();
+        mapRef.current = null;
+        setIsMapReady(false);
+      }
+    };
+  }, []);
+
+  // Update tile layer when baseMap changes
+  useEffect(() => {
+    if (!mapRef.current) return;
+
+    mapRef.current.eachLayer((layer) => {
+      if (layer instanceof L.TileLayer) {
+        mapRef.current?.removeLayer(layer);
+      }
+    });
+
+    let tileLayer: L.TileLayer;
+    if (baseMap === 'satellite') {
+      tileLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19
+      });
+    } else if (baseMap === 'streets') {
+      tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© OpenStreetMap contributors'
+      });
+    } else {
+      tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© OpenStreetMap contributors'
+      });
+    }
+
+    tileLayer.addTo(mapRef.current);
+    mapRef.current.invalidateSize();
+  }, [baseMap]);
+
+  // Draw everything
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Set canvas size
+    canvas.width = canvas.offsetWidth;
+    canvas.height = canvas.offsetHeight;
+
+    // Clear canvas with transparent background (map shows through)
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Apply view offset
+    ctx.save();
+    ctx.translate(viewOffset.x, viewOffset.y);
+
+    // Draw features - parcels first, then buildings on top
+    const parcels = features.filter(f => f.type === 'parcel' && projectedGeometries.has(f.id));
+    const buildings = features.filter(f => f.type === 'building' && projectedGeometries.has(f.id));
+    
+    // Draw parcels first
+    parcels.forEach(feature => {
+      const layer = layers.find(l => l.id === 'parcels');
+      if (!layer?.visible) return;
+      const geometry = projectedGeometries.get(feature.id);
+      if (!geometry) return;
+      drawPolygon(ctx, feature, geometry, layer.color, feature.id === selectedFeature?.id, feature.id === hoveredFeature?.id);
+    });
+    
+    // Draw buildings on top
+    buildings.forEach(feature => {
+      const layer = layers.find(l => l.id === 'buildings');
+      if (!layer?.visible) return;
+      const geometry = projectedGeometries.get(feature.id);
+      if (!geometry) return;
+      drawPolygon(ctx, feature, geometry, layer.color, feature.id === selectedFeature?.id, feature.id === hoveredFeature?.id);
+    });
+
+    // Draw current drawing
+    if (drawingPoints.length > 0) {
+      drawPolygon(
+        ctx,
+        {
+          id: 'temp',
+          type: drawMode as any,
+          geometry: drawingPoints,
+          status: 'draft',
+          properties: {}
+        },
+        drawingPoints,
+        drawMode === 'parcel' ? '#3b82f6' : '#f97316',
+        false,
+        false,
+        true
+      );
+
+      // Draw area label
+      if (drawingPoints.length >= 3) {
+        const area = calculateArea(drawingPoints);
+        const centerX = drawingPoints.reduce((sum, p) => sum + p.x, 0) / drawingPoints.length;
+        const centerY = drawingPoints.reduce((sum, p) => sum + p.y, 0) / drawingPoints.length;
+        
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+        ctx.font = '12px sans-serif';
+        const text = `${area.toFixed(0)} m²`;
+        const metrics = ctx.measureText(text);
+        ctx.fillRect(centerX - metrics.width / 2 - 4, centerY - 10, metrics.width + 8, 20);
+        ctx.fillStyle = 'white';
+        ctx.fillText(text, centerX - metrics.width / 2, centerY + 4);
+      }
+    }
+
+    // Draw parent parcel highlight in edit mode
+    if (drawMode === 'edit' && selectedFeature?.type === 'building') {
+      const parentParcel = findParentParcel(selectedFeature);
+      const parentGeometry = parentParcel ? projectedGeometries.get(parentParcel.id) : null;
+      if (parentParcel && parentGeometry && parentGeometry.length > 0) {
+        ctx.save();
+        ctx.translate(viewOffset.x, viewOffset.y);
+        
+        // Draw highlighted parcel boundary
+        ctx.beginPath();
+        ctx.moveTo(parentGeometry[0].x, parentGeometry[0].y);
+        parentGeometry.forEach(point => {
+          ctx.lineTo(point.x, point.y);
+        });
+        ctx.closePath();
+        
+        // Draw dashed boundary
+        ctx.setLineDash([8, 4]);
+        ctx.strokeStyle = isConstraintViolated ? '#ef4444' : '#3b82f6';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }, [features, layers, drawingPoints, selectedFeature, hoveredFeature, drawMode, baseMap, viewOffset, hoveredVertex, editingVertex, isConstraintViolated, projectedGeometries]);
+
+  const drawPolygon = (
+    ctx: CanvasRenderingContext2D,
+    feature: Feature,
+    geometry: Point[],
+    color: string,
+    isSelected: boolean,
+    isHovered: boolean,
+    isDrawing: boolean = false
+  ) => {
+    if (!geometry || geometry.length === 0) return;
+
+    // Buildings should always be orange, parcels use red for wgs84 or layer color otherwise
+    const baseColor = feature.type === 'building' 
+      ? '#f97316' // Orange for buildings
+      : feature.coordinateSystem === 'wgs84' 
+        ? '#ef4444' // Red for wgs84 parcels
+        : color; // Layer color for other cases
+
+    ctx.beginPath();
+    ctx.moveTo(geometry[0].x, geometry[0].y);
+    geometry.forEach(point => {
+      ctx.lineTo(point.x, point.y);
+    });
+    ctx.closePath();
+
+    // Only fill while actively drawing so completed features show outlines only
+    if (isDrawing) {
+      const centerX = geometry.reduce((sum, p) => sum + p.x, 0) / geometry.length;
+      const centerY = geometry.reduce((sum, p) => sum + p.y, 0) / geometry.length;
+      const maxDist = Math.max(
+        ...geometry.map(p => Math.sqrt(Math.pow(p.x - centerX, 2) + Math.pow(p.y - centerY, 2)))
+      );
+
+      const gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, maxDist);
+      gradient.addColorStop(0, baseColor + '50');
+      gradient.addColorStop(1, baseColor + '20');
+      ctx.fillStyle = gradient;
+      ctx.fill();
+    }
+
+    // Stroke with shadow for selected
+    if (isSelected) {
+      ctx.shadowColor = 'rgba(59, 130, 246, 0.5)';
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+    }
+    ctx.strokeStyle = isSelected ? '#1e40af' : baseColor;
+    ctx.lineWidth = isSelected ? 3 : isHovered ? 2.5 : 2;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Draw points (vertices)
+    if (isDrawing || isSelected || drawMode === 'edit') {
+      geometry.forEach((point, index) => {
+        const isHovered = drawMode === 'edit' && hoveredVertex === index;
+        const isEditing = drawMode === 'edit' && editingVertex === index;
+        const isViolated = isEditing && isConstraintViolated;
+        const vertexColor = baseColor;
+        
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, isHovered || isEditing ? 7 : isSelected ? 5 : 4, 0, Math.PI * 2);
+        
+        // Fill color
+        if (isViolated) {
+          ctx.fillStyle = '#ef4444'; // Red for constraint violation
+        } else if (isEditing) {
+          ctx.fillStyle = '#10b981'; // Green for dragging
+        } else if (isHovered) {
+          ctx.fillStyle = '#f59e0b'; // Orange for hover
+        } else {
+          ctx.fillStyle = isSelected ? '#1e40af' : vertexColor;
+        }
+        ctx.fill();
+        
+        // Stroke
+        ctx.strokeStyle = 'white';
+        ctx.lineWidth = isHovered || isEditing ? 3 : 2;
+        ctx.stroke();
+        
+        // Add a cursor indicator
+        if (isHovered || isEditing) {
+          ctx.beginPath();
+          ctx.arc(point.x, point.y, 10, 0, Math.PI * 2);
+          ctx.strokeStyle = isViolated ? '#ef4444' : isEditing ? '#10b981' : '#f59e0b';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      });
+    }
+
+    // Draw label for feature
+    if (isSelected && feature.properties) {
+      const centerX = geometry.reduce((sum, p) => sum + p.x, 0) / geometry.length;
+      const centerY = geometry.reduce((sum, p) => sum + p.y, 0) / geometry.length;
+      
+      let label = '';
+      if (feature.type === 'parcel') {
+        label =
+          feature.properties.parcel_id ||
+          feature.properties.parcel_row_id ||
+          feature.id;
+      }
+      else if (feature.type === 'building') label = feature.properties.building_id;
+      
+      if (label) {
+        ctx.font = 'bold 14px sans-serif';
+        const metrics = ctx.measureText(label);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.fillRect(centerX - metrics.width / 2 - 6, centerY - 12, metrics.width + 12, 24);
+        ctx.fillStyle = 'white';
+        ctx.fillText(label, centerX - metrics.width / 2, centerY + 5);
+      }
+    }
+  };
+
+  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    // Don't handle click if we just finished panning
+    if (isPanning) {
+      return;
+    }
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left - viewOffset.x;
+    const y = e.clientY - rect.top - viewOffset.y;
+
+    // If in drawing mode
+    if (drawMode === 'parcel' || drawMode === 'building') {
+      setDrawingPoints([...drawingPoints, { x, y }]);
+    } else if (drawMode === 'edit') {
+      // Edit mode - clicking doesn't select features, only dragging vertices
+      return;
+    } else if (drawMode === 'select' || !drawMode) {
+      // Check if clicking on a feature - check buildings first (they're smaller and on top)
+      const clickedFeature = features
+        .filter(f => projectedGeometries.has(f.id))
+        .reverse() // Check in reverse order so top features are checked first
+        .find(f => {
+          const geometry = projectedGeometries.get(f.id);
+          return geometry ? isPointInPolygon({ x, y }, geometry) : false;
+        });
+
+      if (clickedFeature) {
+        onFeatureClick(clickedFeature);
+      }
+    }
+  };
+
+  const handleCanvasDoubleClick = () => {
+    if ((drawMode === 'parcel' || drawMode === 'building') && drawingPoints.length >= 3) {
+      // Create feature
+      const geometry = drawingPoints;
+      const area = calculateArea(geometry);
+      const timestamp = new Date().toISOString();
+      
+      // Generate ID
+      let newId = '';
+      let parentParcelForBuilding: Feature | null = null;
+      let buildingParentParcelId = '';
+      if (drawMode === 'parcel') {
+        // Exclude zone/boundary features from parcel count
+        const parcelCount = features.filter(f => f.type === 'parcel' && !isZoneOrBoundaryFeature(f)).length;
+        newId = `P${String(parcelCount + 1).padStart(5, '0')}`;
+      } else if (drawMode === 'building') {
+        const containingParcels = features.filter(f => {
+          if (f.type !== 'parcel') return false;
+          // Exclude zone/boundary features from being used as parent parcels
+          if (isZoneOrBoundaryFeature(f)) return false;
+          const parcelGeometry = projectedGeometries.get(f.id);
+          return parcelGeometry ? isBuildingInsideParcel(geometry, parcelGeometry) : false;
+        });
+
+        if (containingParcels.length === 0) {
+          alert('Please draw the building completely inside an existing parcel before creating it.');
+          return;
+        }
+
+        // Prefer the smallest parcel if multiple contain the building (temporary heuristic)
+        parentParcelForBuilding = containingParcels.reduce((smallest, parcel) => {
+          if (!smallest) return parcel;
+        const smallestGeometry = projectedGeometries.get(smallest.id) ?? smallest.geometry ?? [];
+        const parcelGeometry = projectedGeometries.get(parcel.id) ?? parcel.geometry ?? [];
+        const smallestArea = smallest.area ?? calculateArea(smallestGeometry);
+        const currentArea = parcel.area ?? calculateArea(parcelGeometry);
+          return currentArea < smallestArea ? parcel : smallest;
+        }, containingParcels[0]);
+
+        const parcelCode = getNormalizedParcelCode(parentParcelForBuilding);
+        const parentParcelPublicId =
+          (parentParcelForBuilding?.properties?.parcel_id &&
+            String(parentParcelForBuilding.properties.parcel_id).trim()) ||
+          (parentParcelForBuilding?.properties?.parcel_row_id &&
+            String(parentParcelForBuilding.properties.parcel_row_id).trim()) ||
+          parcelCode;
+
+        const siblingBuildings = features.filter(f => f.type === 'building' && (
+          (f.parentId && parentParcelForBuilding && f.parentId === parentParcelForBuilding.id) ||
+          (!f.parentId &&
+            typeof f.properties?.building_id === 'string' &&
+            f.properties.building_id.startsWith(`${parcelCode}-`))
+        ));
+
+        const siblingSequences = siblingBuildings
+          .map(building => {
+            const match = /-B(\d+)/.exec(building.properties?.building_id || '');
+            return match ? parseInt(match[1], 10) : null;
+          })
+          .filter((value): value is number => value !== null);
+
+        const nextSequence = siblingSequences.length > 0 ? Math.max(...siblingSequences) + 1 : 1;
+        newId = `${parcelCode}-B${String(nextSequence).padStart(2, '0')}`;
+        buildingParentParcelId = parentParcelPublicId;
+      }
+
+      // Always try to convert to lat/lng if map is ready
+      let latLngGeometry: LatLngTuple[] | null = null;
+      if (isMapReady && mapRef.current) {
+        latLngGeometry = convertPointsToLatLng(geometry);
+      }
+      
+      // If we have lat/lng, use WGS84 coordinate system, otherwise use pixel
+      // But always store pixel geometry for immediate rendering
+      const newFeature: Feature = {
+        id: `${drawMode}-${Date.now()}`,
+        type: drawMode,
+        geometry, // Store pixel geometry for canvas rendering
+        coordinateSystem: latLngGeometry && latLngGeometry.length > 0 ? 'wgs84' : 'pixel',
+        latLngGeometry: latLngGeometry && latLngGeometry.length > 0 ? latLngGeometry : undefined,
+        area,
+        parentId: parentParcelForBuilding?.id,
+        status: 'draft',
+        properties: drawMode === 'parcel' ? {
+          created_at: timestamp,
+          created_by: 'John Surveyor',
+          updated_at: timestamp,
+          updated_by: 'John Surveyor',
+          parcel_row_id: newId,
+          parcel_type: '',
+          parcel_id: '',
+          plot_area: area,
+          circle: '',
+          colony: '',
+          zone: '',
+          ward: '',
+          docket_no: '',
+          send_to_qaqc: false,
+          is_new_local: true
+        } : {
+          created_at: timestamp,
+          created_by: 'John Surveyor',
+          updated_at: timestamp,
+          updated_by: 'John Surveyor',
+          building_row_id: newId,
+          building_id: newId,
+          building_type: '',
+          building_house_number: '',
+          road_width: '',
+          building_name: '',
+          building_area: area,
+          building_permission_number: '',
+          number_of_properties: 0,
+          no_of_floors_excluding_ground_cellar: 0,
+          no_of_cellars: 0,
+          lift: false,
+          count_of_lift: 0,
+          is_parking_area: false,
+          parking_area: 0,
+          parking_area_description: '',
+          fire_safety: false,
+          facilities_of_fire_safety: '',
+          rain_water_harvesting: false,
+          sewerage_connection: false,
+          solar_panel: false,
+          building_permission_date: '',
+          solar_panel_area: 0,
+          plantation_area: 0,
+          number_of_pits: 0,
+          property_status: '',
+          no_of_form_collected: 0,
+          total_floor_collected: 0,
+          send_to_qaqc: false,
+          parent_parcel_id: buildingParentParcelId || '',
+          is_new_local: true
+        }
+      };
+
+      onFeatureCreated(newFeature);
+      setDrawingPoints([]);
+    }
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left - viewOffset.x;
+    const y = e.clientY - rect.top - viewOffset.y;
+
+    // Handle panning - move both canvas offset and Leaflet map
+    if (isPanning && lastPanPoint) {
+      const dx = e.clientX - rect.left - lastPanPoint.x;
+      const dy = e.clientY - rect.top - lastPanPoint.y;
+      
+      // Update canvas offset
+      setViewOffset({ x: viewOffset.x + dx, y: viewOffset.y + dy });
+      
+      // Also pan the Leaflet map
+      if (mapRef.current) {
+        const map = mapRef.current;
+        const currentCenter = map.getCenter();
+        const zoom = map.getZoom();
+        // Convert pixel movement to lat/lng movement
+        const point = map.latLngToContainerPoint(currentCenter);
+        const newPoint = L.point(point.x - dx, point.y - dy);
+        const newLatLng = map.containerPointToLatLng(newPoint);
+        map.panTo(newLatLng, { animate: false });
+      }
+      
+      setLastPanPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+      return;
+    }
+
+    // Handle vertex dragging in edit mode
+    if (drawMode === 'edit' && editingVertex !== null && selectedFeature && selectedFeatureGeometry) {
+      const updatedGeometry = [...selectedFeatureGeometry];
+      updatedGeometry[editingVertex] = { x, y };
+      
+      // Check constraint: buildings must stay inside their parent parcel
+      if (selectedFeature.type === 'building') {
+        const parentParcel = findParentParcel(selectedFeature);
+        const parentGeometry = parentParcel ? projectedGeometries.get(parentParcel.id) : null;
+        if (parentParcel && parentGeometry) {
+          const isValid = isBuildingInsideParcel(updatedGeometry, parentGeometry);
+          setIsConstraintViolated(!isValid);
+          
+          // Don't update if constraint is violated
+          if (!isValid) {
+            return;
+          }
+        }
+      }
+      
+      // Update the feature with new geometry
+      const updatedArea = calculateArea(updatedGeometry);
+      let updatedLatLngGeometry = selectedFeature.latLngGeometry;
+
+      if (selectedFeature.latLngGeometry && mapRef.current) {
+        updatedLatLngGeometry = updatedGeometry.map(point => {
+          const containerPoint = L.point(point.x + viewOffset.x, point.y + viewOffset.y);
+          const latLng = mapRef.current!.containerPointToLatLng(containerPoint);
+          return [latLng.lat, latLng.lng] as [number, number];
+        });
+      }
+
+      const updatedFeature: Feature = {
+        ...selectedFeature,
+        geometry: updatedGeometry,
+        latLngGeometry: updatedLatLngGeometry,
+        area: updatedArea,
+        properties: {
+          ...selectedFeature.properties,
+          updated_at: new Date().toISOString(),
+          updated_by: 'John Surveyor',
+          ...(selectedFeature.type === 'parcel'
+            ? { plot_area: updatedArea }
+            : { building_area: updatedArea })
+        }
+      };
+      
+      // Use onFeatureUpdate if available, otherwise use onFeatureClick
+      if (onFeatureUpdate) {
+        onFeatureUpdate(updatedFeature);
+      }
+      return;
+    }
+
+    // Check for vertex hover in edit mode
+    if (drawMode === 'edit' && selectedFeature && selectedFeatureGeometry) {
+      const vertexIndex = findVertexUnderCursor({ x, y }, selectedFeatureGeometry);
+      setHoveredVertex(vertexIndex);
+      canvas.style.cursor = vertexIndex !== null ? 'move' : 'default';
+      return;
+    }
+
+    // Check for hover - check buildings first (they're on top)
+    if (!drawMode || drawMode === 'select') {
+      const hoveredFeature = features
+        .filter(f => projectedGeometries.has(f.id))
+        .reverse()
+        .find(f => {
+          const geometry = projectedGeometries.get(f.id);
+          return geometry ? isPointInPolygon({ x, y }, geometry) : false;
+        });
+      setHoveredFeature(hoveredFeature || null);
+      canvas.style.cursor = hoveredFeature ? 'pointer' : (isPanning ? 'grabbing' : 'grab');
+    } else {
+      canvas.style.cursor = 'crosshair';
+    }
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    // Handle panning with left mouse button (when not in drawing mode)
+    if (e.button === 0 && !drawMode) { // Left click when not drawing
+      setIsPanning(true);
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (rect) {
+        setLastPanPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+      }
+      return;
+    }
+    
+    // Handle panning with middle click or Shift+Left click
+    if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
+      e.preventDefault();
+      setIsPanning(true);
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (rect) {
+        setLastPanPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+      }
+      return;
+    }
+
+    // Handle vertex editing
+    if (drawMode === 'edit' && selectedFeature && selectedFeatureGeometry && e.button === 0) {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left - viewOffset.x;
+      const y = e.clientY - rect.top - viewOffset.y;
+      
+      const vertexIndex = findVertexUnderCursor({ x, y }, selectedFeatureGeometry);
+      if (vertexIndex !== null) {
+        setEditingVertex(vertexIndex);
+        e.preventDefault();
+      }
+    }
+  };
+
+  const handleMouseUp = () => {
+    setIsPanning(false);
+    setLastPanPoint(null);
+    setEditingVertex(null);
+    setIsConstraintViolated(false);
+  };
+
+  const handleZoomIn = () => {
+    if (mapRef.current) {
+      mapRef.current.zoomIn();
+    }
+  };
+
+  const handleZoomOut = () => {
+    if (mapRef.current) {
+      mapRef.current.zoomOut();
+    }
+  };
+
+
+  return (
+    <div className="relative w-full h-full">
+      {/* Leaflet Map Background */}
+      <div 
+        ref={mapContainerRef} 
+        className="absolute inset-0 w-full h-full z-0"
+        style={{ pointerEvents: 'auto', cursor: 'grab' }}
+      />
+      
+      {/* Zoom Controls */}
+      <div className="absolute top-4 right-4 z-20 bg-white rounded-lg shadow-lg border border-slate-200 flex flex-col overflow-hidden">
+        <button
+          onClick={handleZoomIn}
+          className="px-3 py-2.5 hover:bg-slate-50 active:bg-slate-100 transition-colors border-b border-slate-200 flex items-center justify-center group"
+          title="Zoom In (or scroll up)"
+        >
+          <ZoomIn className="w-5 h-5 text-slate-700 group-hover:text-blue-600" />
+        </button>
+        <button
+          onClick={handleZoomOut}
+          className="px-3 py-2.5 hover:bg-slate-50 active:bg-slate-100 transition-colors flex items-center justify-center group"
+          title="Zoom Out (or scroll down)"
+        >
+          <ZoomOut className="w-5 h-5 text-slate-700 group-hover:text-blue-600" />
+        </button>
+      </div>
+      
+      {/* Canvas Overlay for Drawing */}
+      <canvas
+        ref={canvasRef}
+        onClick={handleCanvasClick}
+        onDoubleClick={handleCanvasDoubleClick}
+        onMouseMove={handleMouseMove}
+        onMouseDown={handleMouseDown}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={handleMouseUp}
+        className="absolute inset-0 w-full h-full z-10"
+        style={{ 
+          background: 'transparent',
+          cursor: drawMode ? 'crosshair' : isPanning ? 'grabbing' : 'grab'
+        }}
+      />
+      
+      {/* Drawing Instruction */}
+      {(drawMode === 'parcel' || drawMode === 'building') && (
+        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-linear-to-r from-blue-600 to-blue-700 text-white px-6 py-3 rounded-xl shadow-2xl text-sm border border-blue-500/50 backdrop-blur-sm">
+          <div className="flex items-center gap-2">
+            <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
+            <span>
+              Click to add points, double-click to finish {drawMode}
+              {drawingPoints.length > 0 && (
+                <span className="ml-2 px-2 py-0.5 bg-white/20 rounded-full text-xs">
+                  {drawingPoints.length} points
+                </span>
+              )}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Mode Instruction */}
+      {drawMode === 'edit' && selectedFeature && (
+        <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 px-6 py-3 rounded-xl shadow-2xl text-sm border backdrop-blur-sm transition-all duration-300 ${
+          isConstraintViolated 
+            ? 'bg-linear-to-r from-red-600 to-red-700 border-red-500/50' 
+            : 'bg-linear-to-r from-orange-600 to-orange-700 border-orange-500/50'
+        }`}>
+          <div className="flex items-center gap-3 text-white">
+            {isConstraintViolated ? (
+              <>
+                <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
+                <div>
+                  <div className="font-medium flex items-center gap-2">
+                    ⚠️ Constraint Violation
+                  </div>
+                  <div className="text-xs text-red-100 mt-0.5">
+                    Building must remain inside its parent parcel
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
+                <div>
+                  <div className="font-medium">
+                    Edit Mode Active
+                    {selectedFeature.type === 'building' && ' • Building Boundary Constrained'}
+                  </div>
+                  <div className="text-xs text-orange-100 mt-0.5">
+                    {selectedFeature.type === 'building' && (
+                      <span className="mr-2">🔒 Must stay inside parcel (blue dashed line) •</span>
+                    )}
+                    Drag vertices to modify shape • 
+                    <span className="ml-1 px-1.5 py-0.5 bg-white/20 rounded">Esc</span> to exit
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

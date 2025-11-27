@@ -1,0 +1,302 @@
+import React, { useState } from 'react';
+import { Layer, Feature } from '../types';
+import { ChevronLeft, ChevronRight, Eye, EyeOff, Layers, Search, Info, Shield } from 'lucide-react';
+import { Input } from '../ui/input';
+import { ScrollArea } from '../ui/scroll-area';
+import { Badge } from '../ui/badge';
+import { Separator } from '../ui/separator';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible';
+
+interface LayerPanelProps {
+  layers: Layer[];
+  features: Feature[];
+  isOpen: boolean;
+  onToggle: () => void;
+  onLayerToggle: (layerId: string) => void;
+  onFeatureSelect: (feature: Feature) => void;
+}
+
+export default function LayerPanel({
+  layers,
+  features,
+  isOpen,
+  onToggle,
+  onLayerToggle,
+  onFeatureSelect
+}: LayerPanelProps) {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [expandedLayers, setExpandedLayers] = useState<string[]>(['parcels', 'buildings']);
+  const SHOW_BOUNDARY_LAYERS = false;
+
+  const toggleLayerExpand = (layerId: string) => {
+    setExpandedLayers(prev =>
+      prev.includes(layerId)
+        ? prev.filter(id => id !== layerId)
+        : [...prev, layerId]
+    );
+  };
+
+  // Helper to check if feature is a zone/boundary (should not be shown in parcel list)
+  const isZoneOrBoundaryFeature = (f: Feature): boolean => {
+    if (f.properties?.is_zone_boundary === true) return true;
+    const idOrName = f.id || f.properties?.name || f.properties?.parcel_id || '';
+    const str = String(idOrName).toUpperCase();
+    return (
+      str.includes('ZONE-BOUNDARY') ||
+      str.includes('ZONE_BOUNDARY') ||
+      str.includes('BOUNDARY') ||
+      str.startsWith('ZONE-') ||
+      str.startsWith('ZONE_') ||
+      str.includes('SECTOR-BOUNDARY') ||
+      str.includes('SECTOR_BOUNDARY')
+    );
+  };
+
+  const getLayerFeatures = (layerId: string) => {
+    return features.filter(f => {
+      if (layerId === 'parcels') {
+        // Exclude zone/boundary features from parcel list
+        return f.type === 'parcel' && !isZoneOrBoundaryFeature(f);
+      }
+      if (layerId === 'buildings') return f.type === 'building';
+      if (layerId === 'portions') return f.type === 'portion';
+      return false;
+    });
+  };
+
+  const filteredFeatures = (layerFeatures: Feature[]) => {
+    if (!searchQuery) return layerFeatures;
+    return layerFeatures.filter(f => {
+      const searchLower = searchQuery.toLowerCase();
+      if (f.type === 'parcel') {
+        return f.properties.parcel_id?.toLowerCase().includes(searchLower) ||
+               f.properties.colony?.toLowerCase().includes(searchLower);
+      }
+      if (f.type === 'building') {
+        return f.properties.building_id?.toLowerCase().includes(searchLower) ||
+               f.properties.building_name?.toLowerCase().includes(searchLower);
+      }
+      if (f.type === 'portion') {
+        return f.properties.owner_name?.toLowerCase().includes(searchLower) ||
+               f.properties.door_no?.toLowerCase().includes(searchLower);
+      }
+      return false;
+    });
+  };
+
+  const boundaryFeatures = features.filter(
+    (f) => f.type === 'parcel' && isZoneOrBoundaryFeature(f)
+  );
+  const filteredBoundaryFeatures = filteredFeatures(boundaryFeatures);
+
+  return (
+    <>
+      {isOpen && (
+        <div className="w-80 bg-white border-r border-slate-200 flex flex-col shadow-lg">
+          {/* Panel Header */}
+          <div className="px-4 py-4 border-b border-slate-200 bg-linear-to-r from-slate-50 to-white">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 bg-blue-100 rounded-lg">
+                  <Layers className="w-4 h-4 text-blue-600" />
+                </div>
+                <h2 className="text-slate-800">Layers</h2>
+              </div>
+              <button
+                onClick={onToggle}
+                className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4 text-slate-600" />
+              </button>
+            </div>
+            
+            {/* Search */}
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Input
+                placeholder="Search features..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 h-9"
+              />
+            </div>
+          </div>
+
+          {/* Layers List */}
+          <ScrollArea className="flex-1">
+            <div className="p-2">
+              {layers.map((layer) => {
+                const layerFeatures = getLayerFeatures(layer.id);
+                const filtered = filteredFeatures(layerFeatures);
+                const isExpanded = expandedLayers.includes(layer.id);
+
+                return (
+                  <Collapsible
+                    key={layer.id}
+                    open={isExpanded}
+                    onOpenChange={() => toggleLayerExpand(layer.id)}
+                    className="mb-1"
+                  >
+                    <div className="rounded-lg border border-slate-200 bg-white">
+                      {/* Layer Header */}
+                      <div className="flex items-center gap-2 p-2">
+                        <button
+                          onClick={() => onLayerToggle(layer.id)}
+                          className="p-1 hover:bg-slate-100 rounded"
+                        >
+                          {layer.visible ? (
+                            <Eye className="w-4 h-4 text-slate-600" />
+                          ) : (
+                            <EyeOff className="w-4 h-4 text-slate-400" />
+                          )}
+                        </button>
+                        
+                        <div
+                          className="w-4 h-4 rounded border border-slate-300"
+                          style={{ backgroundColor: layer.color + '40' }}
+                        />
+                        
+                        <CollapsibleTrigger className="flex-1 flex items-center justify-between hover:bg-slate-50 px-2 py-1 rounded">
+                          <span className="text-sm text-slate-700">{layer.name}</span>
+                          <Badge variant="secondary" className="text-xs">
+                            {layerFeatures.length}
+                          </Badge>
+                        </CollapsibleTrigger>
+                      </div>
+
+                      {/* Layer Features */}
+                      <CollapsibleContent>
+                        <Separator />
+                        <div className="p-2 bg-slate-50">
+                          {filtered.length === 0 ? (
+                            <div className="text-xs text-slate-400 text-center py-2">
+                              No features
+                            </div>
+                          ) : (
+                            <div className="space-y-1 max-h-60 overflow-y-auto">
+                              {filtered.map((feature) => (
+                                <button
+                                  key={feature.id}
+                                  onClick={() => onFeatureSelect(feature)}
+                                  className="w-full text-left px-3 py-2 rounded hover:bg-white border border-transparent hover:border-slate-200 transition-colors"
+                                >
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-xs text-slate-700">
+                                      {feature.type === 'parcel' && (feature.properties.parcel_id || feature.properties.parcel_row_id || feature.id || 'Unnamed Parcel')}
+                                      {feature.type === 'building' && (feature.properties.building_id || feature.properties.building_row_id || feature.id || 'Unnamed Building')}
+                                      {feature.type === 'portion' && (feature.properties.owner_name || feature.properties.ptin || feature.properties.assessment_form_row_id || 'Unnamed Portion')}
+                                    </span>
+                                    {feature.area && (
+                                      <span className="text-xs text-slate-500">
+                                        {feature.area.toFixed(0)} m²
+                                      </span>
+                                    )}
+                                  </div>
+                                  {feature.type === 'building' && feature.properties.building_name && (
+                                    <div className="text-xs text-slate-500 mt-0.5">
+                                      {feature.properties.building_name}
+                                    </div>
+                                  )}
+                                  {feature.type === 'portion' && feature.properties.door_no && (
+                                    <div className="text-xs text-slate-500 mt-0.5">
+                                      Door: {feature.properties.door_no}
+                                    </div>
+                                  )}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </CollapsibleContent>
+                    </div>
+                  </Collapsible>
+                );
+              })}
+
+              {SHOW_BOUNDARY_LAYERS && boundaryFeatures.length > 0 && (
+                <div className="mt-4 p-3 border border-dashed border-slate-300 rounded-xl bg-slate-50/80">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2 text-slate-700 font-medium">
+                      <Shield className="w-4 h-4 text-blue-600" />
+                      Boundary Layers
+                    </div>
+                    <Badge variant="secondary" className="text-xs">
+                      {boundaryFeatures.length}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-slate-500 mb-3">
+                    Zone and municipal boundaries are listed separately so you can review and edit their coordinates.
+                  </p>
+                  <div className="space-y-1">
+                    {filteredBoundaryFeatures.length === 0 ? (
+                      <div className="text-xs text-slate-400 text-center py-2 bg-white rounded-lg border border-slate-200">
+                        No matching boundaries
+                      </div>
+                    ) : (
+                      filteredBoundaryFeatures.map((feature) => (
+                        <button
+                          key={feature.id}
+                          onClick={() => onFeatureSelect(feature)}
+                          className="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 hover:bg-blue-50 transition-colors"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-medium text-slate-700">
+                              {feature.properties?.name ||
+                                feature.properties?.parcel_id ||
+                                feature.id}
+                            </span>
+                            <Badge variant="outline" className="text-[10px] uppercase tracking-wide">
+                              Boundary
+                            </Badge>
+                          </div>
+                          {feature.area && (
+                            <div className="text-[11px] text-slate-500 mt-1">
+                              Approx. area coverage {feature.area.toFixed(0)} m²
+                            </div>
+                          )}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </ScrollArea>
+
+          {/* Legend */}
+          <div className="border-t border-slate-200 p-3">
+            <div className="flex items-center gap-2 mb-2">
+              <Info className="w-4 h-4 text-slate-500" />
+              <span className="text-xs text-slate-600">Legend</span>
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-xs">
+                <div className="w-3 h-3 border-2 border-blue-500 bg-blue-500/20 rounded"></div>
+                <span className="text-slate-600">Parcels (Draw)</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <div className="w-3 h-3 border-2 border-orange-500 bg-orange-500/40 rounded"></div>
+                <span className="text-slate-600">Buildings (Draw)</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <div className="w-3 h-3 bg-purple-500 rounded"></div>
+                <span className="text-slate-600">Portions (Data Only)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toggle Button when Closed */}
+      {!isOpen && (
+        <button
+          onClick={onToggle}
+          className="absolute left-0 top-20 bg-white border border-slate-200 rounded-r-xl p-3 shadow-lg hover:bg-blue-50 hover:border-blue-300 transition-all z-10 group"
+          title="Show Layers Panel"
+        >
+          <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-blue-600" />
+        </button>
+      )}
+    </>
+  );
+}
