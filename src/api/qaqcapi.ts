@@ -3,12 +3,23 @@ import { API_BASE_URL } from '../constants/api';
 
 const PARCELS_ENDPOINT = `${API_BASE_URL}/api/parcels`;
 const BUILDINGS_ENDPOINT = `${API_BASE_URL}/api/buildings`;
+<<<<<<< HEAD
+=======
+const PORTIONS_ENDPOINT = `${API_BASE_URL}/api/portions`;
+const QAQC_PARCEL_ENDPOINT = `${API_BASE_URL}/api/qaqc/parcel`;
+const QAQC_PORTION_ENDPOINT = `${API_BASE_URL}/api/qaqc/portion`;
+const QAQC_BUILDING_ENDPOINT = `${API_BASE_URL}/api/qaqc/building`;
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
 
 type RawQAQCItem = Record<string, any>;
 
 const STATUS_MAP: Record<string, FeatureStatus> = {
   approved: 'approved',
   approve: 'approved',
+<<<<<<< HEAD
+=======
+  active: 'approved',
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
   rejected: 'rejected',
   reject: 'rejected',
   pending: 'pending_qaqc',
@@ -349,6 +360,7 @@ const fetchFromEndpoint = async (
 export const fetchQAQCItems = async (
   signal?: AbortSignal
 ): Promise<Feature[]> => {
+<<<<<<< HEAD
   try {
     // Fetch from both parcels and buildings endpoints in parallel
     const [parcelsData, buildingsData] = await Promise.all([
@@ -381,7 +393,145 @@ export const fetchQAQCItems = async (
         throw error;
       }
     }
+=======
+  // Fetch from parcels, buildings, and portions endpoints in parallel
+  // Use allSettled to continue even if some endpoints fail
+  const results = await Promise.allSettled([
+    fetchFromEndpoint(PARCELS_ENDPOINT, signal),
+    fetchFromEndpoint(BUILDINGS_ENDPOINT, signal),
+    fetchFromEndpoint(PORTIONS_ENDPOINT, signal),
+  ]);
+
+  // Collect successful results
+  const allItems: RawQAQCItem[] = [];
+  results.forEach((result) => {
+    if (result.status === 'fulfilled') {
+      allItems.push(...result.value);
+    } else {
+      // Log error but continue with other endpoints
+      console.warn('Failed to fetch from one of the QA/QC endpoints:', result.reason);
+    }
+  });
+
+  // If all endpoints failed, throw an error
+  if (allItems.length === 0 && results.every(r => r.status === 'rejected')) {
+    const firstError = results.find(r => r.status === 'rejected');
+    throw firstError?.status === 'rejected' ? firstError.reason : new Error('All QA/QC endpoints failed');
+  }
+
+  // Normalize and filter
+  return allItems
+    .map((item, index) => normalizeQAQCItem(item, index))
+    .filter((feature): feature is Feature => feature !== null);
+};
+
+type QAQCStatus = 'ACTIVE' | 'REJECTED';
+
+/**
+ * Update QA/QC status for a single parcel in the backend.
+ *
+ * Backend API (from cURL):
+ *   PUT /api/qaqc/parcel/{parcelId}/status?status=ACTIVE|REJECTED
+ *
+ * Front-end mapping:
+ *   - approved  -> ACTIVE
+ *   - rejected  -> REJECTED
+ */
+export const updateParcelQAQCStatus = async (
+  parcelId: string,
+  status: QAQCStatus
+): Promise<void> => {
+  if (!parcelId) {
+    throw new Error('Missing parcel id for QA/QC status update');
+  }
+
+  const url = `${QAQC_PARCEL_ENDPOINT}/${encodeURIComponent(
+    parcelId
+  )}/status?status=${encodeURIComponent(status)}`;
+
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      Accept: '*/*',
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(await buildErrorMessage(response));
+  }
+};
+
+/**
+ * Update QA/QC status for a single portion in the backend.
+ *
+ * Backend API (from cURL):
+ *   PUT /api/qaqc/portion/{portionId}/status?status=ACTIVE|REJECTED
+ *
+ * Front-end mapping:
+ *   - approved  -> ACTIVE
+ *   - rejected  -> REJECTED
+ */
+export const updatePortionQAQCStatus = async (
+  portionId: string,
+  status: QAQCStatus
+): Promise<void> => {
+  if (!portionId) {
+    throw new Error('Missing portion id for QA/QC status update');
+  }
+
+  const url = `${QAQC_PORTION_ENDPOINT}/${encodeURIComponent(
+    portionId
+  )}/status?status=${encodeURIComponent(status)}`;
+
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      Accept: '*/*',
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(await buildErrorMessage(response));
+  }
+};
+
+/**
+ * Update QA/QC status for a single building in the backend.
+ *
+ * Backend API (from cURL):
+ *   PUT /api/qaqc/building/{buildingId}/status?status=ACTIVE|REJECTED
+ *
+ * Front-end mapping:
+ *   - approved  -> ACTIVE
+ *   - rejected  -> REJECTED
+ */
+export const updateBuildingQAQCStatus = async (
+  buildingId: string,
+  status: QAQCStatus
+): Promise<void> => {
+  if (!buildingId) {
+    throw new Error('Missing building id for QA/QC status update');
+  }
+
+  const url = `${QAQC_BUILDING_ENDPOINT}/${encodeURIComponent(
+    buildingId
+  )}/status?status=${encodeURIComponent(status)}`;
+
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      Accept: '*/*',
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(await buildErrorMessage(response));
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
   }
 };
 
 
+<<<<<<< HEAD
+=======
+
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129

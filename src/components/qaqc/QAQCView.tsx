@@ -9,7 +9,11 @@ import { CheckCircle2, XCircle, Clock, MapPin, Building2, Home, Edit, RotateCcw,
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 
 import { Feature } from '../types';
+<<<<<<< HEAD
 import { fetchQAQCItems } from '../../api/qaqcapi';
+=======
+import { fetchQAQCItems, updateParcelQAQCStatus, updatePortionQAQCStatus, updateBuildingQAQCStatus } from '../../api/qaqcapi';
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
 
 interface QAQCViewProps {
   features: Feature[];
@@ -23,6 +27,10 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
   const [qaqcItems, setQaqcItems] = useState<Feature[]>(features);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+<<<<<<< HEAD
+=======
+  const [isActionInProgress, setIsActionInProgress] = useState(false);
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
   const hasLoadedRef = useRef(false);
   const SHOW_BOUNDARY_TAB = false;
 
@@ -93,8 +101,30 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
     return feature.properties?.is_zone_boundary === true;
   };
 
+<<<<<<< HEAD
   const handleApprove = () => {
     if (selectedFeature) {
+=======
+  const handleApprove = async () => {
+    if (!selectedFeature) return;
+
+    try {
+      setIsActionInProgress(true);
+
+      // Parcels, buildings and portions currently have QA/QC status endpoints
+      if (selectedFeature.type === 'parcel') {
+        const parcelId = selectedFeature.properties.parcel_id;
+        await updateParcelQAQCStatus(parcelId, 'ACTIVE');
+      } else if (selectedFeature.type === 'building') {
+        const buildingId = selectedFeature.properties.building_id;
+        await updateBuildingQAQCStatus(buildingId, 'ACTIVE');
+      } else if (selectedFeature.type === 'portion') {
+        const portionId =
+          selectedFeature.properties.assessment_form_row_id || selectedFeature.id;
+        await updatePortionQAQCStatus(portionId, 'ACTIVE');
+      }
+
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
       const updatedItems = qaqcItems.map(f =>
         f.id === selectedFeature.id
           ? {
@@ -108,6 +138,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
       );
       setQaqcItems(updatedItems);
       onFeaturesChange(updatedItems);
+<<<<<<< HEAD
       alert(`✓ Approved: ${selectedFeature.type === 'parcel' ? selectedFeature.properties.parcel_id : selectedFeature.properties.building_id}`);
       setSelectedFeature(null);
       setReviewComment('');
@@ -116,6 +147,55 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
 
   const handleReject = () => {
     if (selectedFeature && reviewComment.trim()) {
+=======
+      alert(
+        `✓ Approved: ${
+          selectedFeature.type === 'parcel'
+            ? selectedFeature.properties.parcel_id
+            : selectedFeature.type === 'building'
+              ? selectedFeature.properties.building_id
+              : selectedFeature.properties.assessment_form_row_id
+        }`
+      );
+      setSelectedFeature(null);
+      setReviewComment('');
+    } catch (error) {
+      console.error('Approve QA/QC item failed:', error);
+      alert(
+        error instanceof Error
+          ? error.message
+          : 'Failed to approve item. Please try again.'
+      );
+    } finally {
+      setIsActionInProgress(false);
+    }
+  };
+
+  const handleReject = async () => {
+    if (!selectedFeature) return;
+
+    if (!reviewComment.trim()) {
+      alert('Please provide rejection comments');
+      return;
+    }
+
+    try {
+      setIsActionInProgress(true);
+
+      // Parcels, buildings and portions currently have QA/QC status endpoints
+      if (selectedFeature.type === 'parcel') {
+        const parcelId = selectedFeature.properties.parcel_id;
+        await updateParcelQAQCStatus(parcelId, 'REJECTED');
+      } else if (selectedFeature.type === 'building') {
+        const buildingId = selectedFeature.properties.building_id;
+        await updateBuildingQAQCStatus(buildingId, 'REJECTED');
+      } else if (selectedFeature.type === 'portion') {
+        const portionId =
+          selectedFeature.properties.assessment_form_row_id || selectedFeature.id;
+        await updatePortionQAQCStatus(portionId, 'REJECTED');
+      }
+
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
       const updatedItems = qaqcItems.map(f =>
         f.id === selectedFeature.id
           ? {
@@ -129,11 +209,34 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
       );
       setQaqcItems(updatedItems);
       onFeaturesChange(updatedItems);
+<<<<<<< HEAD
       alert(`✗ Rejected: ${selectedFeature.type === 'parcel' ? selectedFeature.properties.parcel_id : selectedFeature.properties.building_id}`);
       setSelectedFeature(null);
       setReviewComment('');
     } else {
       alert('Please provide rejection comments');
+=======
+      alert(
+        `✗ Rejected: ${
+          selectedFeature.type === 'parcel'
+            ? selectedFeature.properties.parcel_id
+            : selectedFeature.type === 'building'
+              ? selectedFeature.properties.building_id
+              : selectedFeature.properties.assessment_form_row_id
+        }`
+      );
+      setSelectedFeature(null);
+      setReviewComment('');
+    } catch (error) {
+      console.error('Reject QA/QC item failed:', error);
+      alert(
+        error instanceof Error
+          ? error.message
+          : 'Failed to reject item. Please try again.'
+      );
+    } finally {
+      setIsActionInProgress(false);
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
     }
   };
 
@@ -591,6 +694,10 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                     variant="outline"
                     className="flex-1 gap-2 border-red-200 text-red-600 hover:bg-red-50"
                     onClick={handleReject}
+<<<<<<< HEAD
+=======
+                    disabled={isActionInProgress}
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
                   >
                     <XCircle className="w-4 h-4" />
                     Reject
@@ -598,6 +705,10 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                   <Button
                     className="flex-1 gap-2 bg-green-600 hover:bg-green-700"
                     onClick={handleApprove}
+<<<<<<< HEAD
+=======
+                    disabled={isActionInProgress}
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     Approve

@@ -130,11 +130,31 @@ export default function MapCanvas({
 
   const selectedFeatureGeometry = selectedFeature ? projectedGeometries.get(selectedFeature.id) ?? null : null;
 
+<<<<<<< HEAD
   useEffect(() => {
     if (!isMapReady || !mapRef.current) return;
 
     const wgsFeatures = features.filter(
       feature => feature.coordinateSystem === 'wgs84' && feature.latLngGeometry && feature.latLngGeometry.length > 0
+=======
+  // Auto-fit all WGS84 features when map is ready (initial load).
+  // When a specific feature is selected (e.g. from QA/QC "Edit in Map View"),
+  // a separate effect below will zoom just to that feature instead.
+  useEffect(() => {
+    if (!isMapReady || !mapRef.current) return;
+
+    // If a specific feature is selected with geometry, let the per-feature
+    // effect handle centering/zoom instead of fitting to all features.
+    if (selectedFeature && selectedFeature.latLngGeometry && selectedFeature.latLngGeometry.length > 0) {
+      return;
+    }
+
+    const wgsFeatures = features.filter(
+      feature =>
+        feature.coordinateSystem === 'wgs84' &&
+        feature.latLngGeometry &&
+        feature.latLngGeometry.length > 0
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
     );
 
     if (wgsFeatures.length === 0) {
@@ -184,7 +204,40 @@ export default function MapCanvas({
         { padding: [80, 80] }
       );
     }
+<<<<<<< HEAD
   }, [features, isMapReady]);
+=======
+  }, [features, isMapReady, selectedFeature]);
+
+  // When coming from QA/QC "Edit in Map View", App passes selectedFeatureId,
+  // MapView sets selectedFeature, and this effect zooms directly to that
+  // feature's geometry so the user immediately sees the correct parcel/building.
+  useEffect(() => {
+    if (!isMapReady || !mapRef.current || !selectedFeature) return;
+
+    const latLngs = selectedFeature.latLngGeometry;
+
+    if (!latLngs || latLngs.length === 0) {
+      return;
+    }
+
+    const mapInstance = mapRef.current;
+
+    if (latLngs.length === 1) {
+      const [lat, lng] = latLngs[0];
+      const targetZoom = Math.max(mapInstance.getZoom(), 18);
+      mapInstance.setView([lat, lng], targetZoom);
+    } else {
+      const bounds = L.latLngBounds(latLngs.map(([lat, lng]) => [lat, lng] as [number, number]));
+      mapInstance.fitBounds(bounds, { padding: [80, 80] });
+    }
+
+    // Clear any in-progress drawing when focusing a feature from QA/QC
+    if (drawingPoints.length > 0) {
+      setDrawingPoints([]);
+    }
+  }, [selectedFeature, isMapReady]);
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
 
   // Calculate area of polygon
   const calculateArea = (points: Point[]): number => {
