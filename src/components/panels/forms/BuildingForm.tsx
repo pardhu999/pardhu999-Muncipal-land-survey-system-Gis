@@ -34,6 +34,7 @@ interface BuildingFormProps {
   readOnly?: boolean;
   isEditModeActive?: boolean;
   onManagePortions?: () => void;
+  onEditPortion?: (portion: Feature) => void;
 }
 
 interface BuildingSubmitOptions {
@@ -69,7 +70,8 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
     parentParcel = null,
     readOnly = false,
     isEditModeActive = false,
-    onManagePortions
+    onManagePortions,
+    onEditPortion
   }, ref) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -365,38 +367,39 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             <span className="text-sm text-purple-900 font-medium">Property Units (Portions)</span>
             <p className="text-xs text-purple-600">Data-only records within this building</p>
           </div>
-          <div className="flex items-center gap-2">
-            <Badge variant="secondary" className="bg-purple-200 text-purple-900">{portions.length}</Badge>
-            {onManagePortions && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="text-xs text-purple-700 hover:text-purple-900 hover:bg-purple-100 px-2"
-                onClick={onManagePortions}
-                disabled={readOnly}
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                Edit
-              </Button>
-            )}
-          </div>
+          <Badge variant="secondary" className="bg-purple-200 text-purple-900">{portions.length}</Badge>
         </div>
         
         {portions.length > 0 ? (
           <div className="space-y-1.5">
             {portions.slice(0, 3).map(portion => (
               <div key={portion.id} className="text-xs bg-white rounded p-2 border border-purple-100">
-                <div className="flex justify-between items-center">
-                  <span className="text-purple-900 font-medium">
-                    {portion.properties.owner_name || 'Unnamed'}
-                  </span>
-                  <span className="text-purple-600">
-                    {portion.properties.door_no || 'N/A'}
-                  </span>
-                </div>
-                <div className="text-purple-500 text-xs mt-0.5">
-                  Floor: {portion.properties.floor_number || 'N/A'}
+                <div className="flex justify-between items-center gap-2">
+                  <div>
+                    <span className="text-purple-900 font-medium block">
+                      {portion.properties.owner_name || 'Unnamed'}
+                    </span>
+                    <span className="text-purple-600">
+                      {portion.properties.door_no || 'N/A'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-purple-500 text-xs">
+                      Floor: {portion.properties.floor_number || 'N/A'}
+                    </span>
+                    {onEditPortion && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 text-purple-600 hover:text-purple-900"
+                        onClick={() => onEditPortion(portion)}
+                        disabled={readOnly}
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}

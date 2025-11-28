@@ -5,6 +5,7 @@ import DataTableView from './components/datatable/DataTableView';
 import QAQCView from './components/qaqc/QAQCView';
 import { MapIcon, TableIcon, ClipboardCheckIcon } from 'lucide-react';
 import { Feature } from './components/types';
+import { mergePortionFeatures } from './utils/portionFeatures';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('map');
@@ -28,6 +29,39 @@ export default function App() {
     setFeatures(newFeatures);
   };
 
+  const pendingQAQCCount = features.filter(
+    feature =>
+      feature.status === 'pending_qaqc' &&
+      feature.type !== 'portion' &&
+      feature.properties?.is_zone_boundary !== true
+  ).length;
+
+  // Ensure portion data is present even after QA/QC view overwrites features.
+  useEffect(() => {
+    if (features.length === 0) {
+      return;
+    }
+    if (features.some(feature => feature.type === 'portion')) {
+      return;
+    }
+
+    let isCancelled = false;
+    mergePortionFeatures(features)
+      .then(enriched => {
+        if (isCancelled) return;
+        if (enriched.length !== features.length) {
+          setFeatures(enriched);
+        }
+      })
+      .catch(error => {
+        console.error('[App] Failed to augment features with portions:', error);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [features]);
+
   const handleEditFeature = (featureId: string) => {
     setSelectedFeatureIdForEdit(featureId);
     setActiveTab('map');
@@ -45,7 +79,7 @@ export default function App() {
   }, [activeTab, selectedFeatureIdForEdit]);
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-slate-50">
+    <div className="h-screen w-full overflow-x-hidden flex flex-col bg-slate-50">
       {/* Header */}
       <header className="bg-linear-to-r from-slate-900 via-slate-800 to-slate-900 border-b border-slate-700 px-6 py-3.5 flex items-center justify-between shadow-lg">
         <div className="flex items-center gap-3">
@@ -80,9 +114,9 @@ export default function App() {
             <TabsTrigger value="qaqc" className="gap-2 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 data-[state=active]:border-b-2 data-[state=active]:border-blue-600 rounded-none px-6 relative">
               <ClipboardCheckIcon className="w-4 h-4" />
               QA/QC Review
-              {features.filter(f => f.status === 'pending_qaqc').length > 0 && (
+              {pendingQAQCCount > 0 && (
                 <span className="absolute -top-1 -right-1 bg-orange-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                  {features.filter(f => f.status === 'pending_qaqc').length}
+                  {pendingQAQCCount}
                 </span>
               )}
             </TabsTrigger>

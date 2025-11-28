@@ -297,7 +297,7 @@ export default function DataTableView({ features }: DataTableViewProps) {
         category: portion.category ?? 'N/A',
         area: portion.totalBuildupAreaSqft ?? portion.total_buildup_area_sq_ft ?? 0,
         status: normalizePortionStatus(
-          portion.surveyStatus ?? portion.survey_status ?? portion.status
+          portion.status ?? portion.surveyStatus ?? portion.survey_status
         )
       })),
     [portionData]

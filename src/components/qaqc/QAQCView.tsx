@@ -27,6 +27,9 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
   const hasLoadedRef = useRef(false);
   const SHOW_BOUNDARY_TAB = false;
 
+  const filterSupportedItems = (items: Feature[]): Feature[] =>
+    items.filter(item => item.type !== 'portion' || isBoundaryFeature(item));
+
   // Load QA/QC items from API only once when component mounts
   useEffect(() => {
     if (hasLoadedRef.current) return;
@@ -37,12 +40,13 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
 
       try {
         const items = await fetchQAQCItems();
-        setQaqcItems(items);
+        const filteredItems = filterSupportedItems(items);
+        setQaqcItems(filteredItems);
         onFeaturesChange(items);
         hasLoadedRef.current = true;
         
         // Auto-select first pending item if available
-        const pending = items.filter(f => !f.properties?.is_zone_boundary && f.status === 'pending_qaqc');
+        const pending = filteredItems.filter(f => !f.properties?.is_zone_boundary && f.status === 'pending_qaqc');
         if (pending.length > 0) {
           setSelectedFeature(pending[0]);
         }
@@ -62,7 +66,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
   // Update local items when features prop changes (from parent)
   useEffect(() => {
     if (features.length > 0) {
-      setQaqcItems(features);
+      setQaqcItems(filterSupportedItems(features));
     }
   }, [features]);
 
@@ -72,7 +76,8 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
 
     try {
       const items = await fetchQAQCItems();
-      setQaqcItems(items);
+      const filteredItems = filterSupportedItems(items);
+      setQaqcItems(filteredItems);
       onFeaturesChange(items);
       
       // Update selected feature if it still exists
@@ -113,19 +118,11 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
         await updatePortionQAQCStatus(portionId, 'ACTIVE');
       }
 
-      const updatedItems = qaqcItems.map(f =>
-        f.id === selectedFeature.id
-          ? {
-              ...f,
-              status: 'approved' as const,
-              qaqc_approved_by: 'QA Manager',
-              qaqc_approved_at: new Date().toISOString(),
-              qaqc_remarks: reviewComment || undefined
-            }
-          : f
-      );
-      setQaqcItems(updatedItems);
-      onFeaturesChange(updatedItems);
+      // Refresh data from API to get the latest status from backend
+      const refreshedItems = await fetchQAQCItems();
+      setQaqcItems(refreshedItems);
+      onFeaturesChange(refreshedItems);
+      
       alert(
         `✓ Approved: ${
           selectedFeature.type === 'parcel'
@@ -173,19 +170,11 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
         await updatePortionQAQCStatus(portionId, 'REJECTED');
       }
 
-      const updatedItems = qaqcItems.map(f =>
-        f.id === selectedFeature.id
-          ? {
-              ...f,
-              status: 'rejected' as const,
-              qaqc_remarks: reviewComment,
-              qaqc_approved_by: 'QA Manager',
-              qaqc_approved_at: new Date().toISOString()
-            }
-          : f
-      );
-      setQaqcItems(updatedItems);
-      onFeaturesChange(updatedItems);
+      // Refresh data from API to get the latest status from backend
+      const refreshedItems = await fetchQAQCItems();
+      setQaqcItems(refreshedItems);
+      onFeaturesChange(refreshedItems);
+      
       alert(
         `✗ Rejected: ${
           selectedFeature.type === 'parcel'
@@ -374,9 +363,9 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
   };
 
   return (
-    <div className="h-full flex bg-slate-50">
+    <div className="h-screen flex bg-slate-50 overflow-hidden">
       {/* Left Panel - Items List */}
-      <div className="w-96 bg-white border-r border-slate-200 flex flex-col shadow-lg">
+      <div className="w-96 bg-white border-r border-slate-200 flex flex-col shadow-lg overflow-y-auto">
         <div className="p-6 border-b border-slate-200 bg-linear-to-r from-slate-50 to-white">
           <div className="flex items-start justify-between mb-1">
             <div>
@@ -396,7 +385,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
           </div>
         </div>
 
-        <Tabs defaultValue="pending" className="flex-1 flex flex-col">
+        <Tabs defaultValue="pending" className="flex-1 flex flex-col overflow-hidden">
           <div className="px-4 pt-2">
             <TabsList className={`w-full grid ${SHOW_BOUNDARY_TAB ? 'grid-cols-4' : 'grid-cols-3'}`}>
               <TabsTrigger value="pending" className="gap-2 text-xs">
@@ -435,7 +424,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
             </div>
           )}
 
-          <ScrollArea className="flex-1">
+          <div className="flex-1 overflow-y-auto">
             <div className="p-4 space-y-3">
               <TabsContent value="pending" className="m-0 space-y-3">
                 {!isLoading && !loadError && pendingItems.length === 0 && (
@@ -478,7 +467,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                 </TabsContent>
               )}
             </div>
-          </ScrollArea>
+          </div>
         </Tabs>
       </div>
 
@@ -532,7 +521,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
             </div>
 
             <ScrollArea className="flex-1 p-6">
-              <div className="max-w-3xl space-y-6">
+              <div className="max-w-6xl space-y-6">
                 {/* Item Details */}
                 <Card>
                   <CardHeader>
@@ -657,7 +646,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
 
             {/* Action Buttons for Pending Review */}
             {selectedFeature.status === 'pending_qaqc' && (
-              <div className="bg-white border-t border-slate-200 p-6">
+              <div className="bg-white border-t border-slate-200 p-10">
                 <div className="max-w-3xl flex gap-3">
                   <Button
                     variant="outline"

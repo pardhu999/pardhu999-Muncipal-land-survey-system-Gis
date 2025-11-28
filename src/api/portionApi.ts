@@ -3,7 +3,7 @@ import { API_BASE_URL } from '../constants/api';
 const PORTIONS_ENDPOINT = `${API_BASE_URL}/api/portions`;
 
 export interface CreatePortionRequest {
-  portionId: string;
+  portionId?: string;
   buildingId: string;
   floorNumber: string;
   ptin: string;
@@ -57,6 +57,29 @@ export interface PortionApiResponse {
   [key: string]: unknown;
 }
 
+const extractPortionId = (data: unknown): string | undefined => {
+  if (!data || typeof data !== 'object') {
+    return undefined;
+  }
+
+  if ('portionId' in data && typeof (data as { portionId?: unknown }).portionId === 'string') {
+    return (data as { portionId: string }).portionId;
+  }
+
+  const candidates = ['data', 'result', 'portion', 'payload'];
+  for (const key of candidates) {
+    const nested = (data as Record<string, unknown>)[key];
+    if (nested && typeof nested === 'object') {
+      const nestedId = extractPortionId(nested);
+      if (nestedId) {
+        return nestedId;
+      }
+    }
+  }
+
+  return undefined;
+};
+
 const buildErrorMessage = async (response: Response): Promise<string> => {
   const fallback = `Portion API request failed with status ${response.status}`;
 
@@ -104,11 +127,40 @@ export const createPortion = async (
   }
 
   try {
-    const data = await response.json();
-    return data as PortionApiResponse;
+    const data = (await response.json()) as PortionApiResponse;
+    const portionId = data?.portionId ?? extractPortionId(data);
+    return portionId ? { ...data, portionId } : data;
   } catch {
     return { status: 'success' };
   }
 };
 
+export const updatePortion = async (
+  portionId: string,
+  payload: CreatePortionRequest
+): Promise<PortionApiResponse> => {
+  const response = await fetch(`${PORTIONS_ENDPOINT}/${encodeURIComponent(portionId)}`, {
+    method: 'PUT',
+    headers: {
+      Accept: '*/*',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(payload)
+  });
 
+  if (!response.ok) {
+    throw new Error(await buildErrorMessage(response));
+  }
+
+  if (response.status === 204) {
+    return { status: 'success', portionId };
+  }
+
+  try {
+    const data = (await response.json()) as PortionApiResponse;
+    const normalizedId = data?.portionId ?? extractPortionId(data) ?? portionId;
+    return normalizedId ? { ...data, portionId: normalizedId } : data;
+  } catch {
+    return { status: 'success', portionId };
+  }
+};
