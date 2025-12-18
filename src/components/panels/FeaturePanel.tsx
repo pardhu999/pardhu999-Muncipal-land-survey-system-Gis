@@ -354,6 +354,7 @@ export default function FeaturePanel({
                 portions={getPortionsForBuilding(feature.id)}
               onManagePortions={() => openPortionDialog()}
               onEditPortion={openPortionDialog}
+
                 parentParcel={
                   features.find(
                     f => {

@@ -5,7 +5,7 @@ import { Label } from '../../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
 import { Switch } from '../../ui/switch';
 import { Textarea } from '../../ui/textarea';
-import { Camera, FileText, Home, Edit3 } from 'lucide-react';
+import { Camera, FileText, Home } from 'lucide-react';
 import { Button } from '../../ui/button';
 import { Badge } from '../../ui/badge';
 import { Separator } from '../../ui/separator';
@@ -33,8 +33,8 @@ interface BuildingFormProps {
   parentParcel?: Feature | null;
   readOnly?: boolean;
   isEditModeActive?: boolean;
-  onManagePortions?: () => void;
   onEditPortion?: (portion: Feature) => void;
+
 }
 
 interface BuildingSubmitOptions {
@@ -45,34 +45,8 @@ export type BuildingFormHandle = {
   submit: (options?: BuildingSubmitOptions) => Promise<boolean>;
 };
 
-const isSyncedBuildingId = (value: unknown): value is string => {
-  if (typeof value !== 'string') {
-    return false;
-  }
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return false;
-  }
-
-  const normalized = trimmed.toLowerCase();
-  if (normalized.startsWith('parcel-id') || normalized.startsWith('parcel_row_id')) {
-    return false;
-  }
-
-  return true;
-};
-
 const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
-  ({
-    feature,
-    onUpdate,
-    portions,
-    parentParcel = null,
-    readOnly = false,
-    isEditModeActive = false,
-    onManagePortions,
-    onEditPortion
-  }, ref) => {
+  ({ feature, onUpdate, portions, parentParcel = null, readOnly = false, isEditModeActive = false }, ref) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [apiSuccess, setApiSuccess] = useState(false);
@@ -262,18 +236,12 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
       const shouldOverrideQaqc = typeof options?.sendToQaqc !== 'undefined';
       const sendToQaqc = shouldOverrideQaqc ? Boolean(options?.sendToQaqc) : Boolean(feature.properties.send_to_qaqc);
 
-      const existingBuildingId = isSyncedBuildingId(feature.properties.building_id)
-        ? feature.properties.building_id
-        : isSyncedBuildingId(feature.properties.building_row_id)
-          ? feature.properties.building_row_id
-          : null;
-
-      const needsBuildingCreate = !existingBuildingId || feature.properties.is_new_local;
+      const needsBuildingCreate = !feature.properties.building_id || feature.properties.is_new_local;
       const payload = buildBuildingPayload(parcelId, sendToQaqc);
 
       let buildingIdFromResponse: string | null = needsBuildingCreate
         ? null
-        : existingBuildingId;
+        : feature.properties.building_id || feature.properties.building_row_id || null;
 
       if (needsBuildingCreate) {
         const response = await createBuilding(payload);
@@ -283,7 +251,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
         }
       }
 
-      const finalBuildingId = buildingIdFromResponse || existingBuildingId || null;
+      const finalBuildingId = buildingIdFromResponse || feature.properties.building_id || feature.properties.building_row_id || null;
 
       if (sendToQaqc && finalBuildingId && (buildingPhotoFile || permitPhotoFile || permitCertificateFile)) {
         await uploadBuildingAttachments(finalBuildingId, {
@@ -339,12 +307,11 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
   );
 
   const resolvedParcelId = determineParcelId();
-  const buildingIdentifier = isSyncedBuildingId(feature.properties.building_id)
-    ? feature.properties.building_id
-    : isSyncedBuildingId(feature.properties.building_row_id)
-      ? feature.properties.building_row_id
-      : '';
-  const buildingIdDisplay = buildingIdentifier;
+  const buildingIdentifier = feature.properties.building_id;
+  const buildingIdDisplay =
+    buildingIdentifier && buildingIdentifier.startsWith('parcel-id')
+      ? ''
+      : buildingIdentifier;
   const buildingAreaValue = resolveBuildingArea();
   const containerStyle = readOnly
     ? { pointerEvents: 'none' as const, opacity: 0.6 }
@@ -368,6 +335,8 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             <p className="text-xs text-purple-600">Data-only records within this building</p>
           </div>
           <Badge variant="secondary" className="bg-purple-200 text-purple-900">{portions.length}</Badge>
+          <Badge variant="secondary" className="bg-purple-200 text-purple-900">{portions.length}</Badge>
+
         </div>
         
         {portions.length > 0 ? (

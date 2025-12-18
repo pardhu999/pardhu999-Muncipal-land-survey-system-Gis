@@ -36,3 +36,29 @@ Thumbs.db
 # TypeScript
 *.tsbuildinfo
 
+
+# dependencies
+node_modules/
+
+# production builds
+dist/
+build/
+
+# environment files
+.env
+.env.*
+
+# logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# editor settings
+.vscode/
+.idea/
+
+# system files
+Thumbs.db
+.DS_Store
+

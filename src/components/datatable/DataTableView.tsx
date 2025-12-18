@@ -7,12 +7,15 @@ import { Search, Download, Filter } from 'lucide-react';
 import { Badge } from '../ui/badge';
 import { Feature } from '../types';
 import { fetchParcels, ParcelFormResponse } from '../../api/parcelFormApi.js';
+<<<<<<< HEAD
+=======
 import {
   fetchBuildings,
   fetchPortions,
   DataTableBuildingResponse,
   DataTablePortionResponse
 } from '../../api/dataTableApi';
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
 
 interface DataTableViewProps {
   features: Feature[];
@@ -23,12 +26,15 @@ export default function DataTableView({ features }: DataTableViewProps) {
   const [parcelData, setParcelData] = useState<ParcelFormResponse[]>([]);
   const [parcelsLoading, setParcelsLoading] = useState(false);
   const [parcelsError, setParcelsError] = useState<string | null>(null);
+<<<<<<< HEAD
+=======
   const [buildingData, setBuildingData] = useState<DataTableBuildingResponse[]>([]);
   const [buildingsLoading, setBuildingsLoading] = useState(false);
   const [buildingsError, setBuildingsError] = useState<string | null>(null);
   const [portionData, setPortionData] = useState<DataTablePortionResponse[]>([]);
   const [portionsLoading, setPortionsLoading] = useState(false);
   const [portionsError, setPortionsError] = useState<string | null>(null);
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
 
   useEffect(() => {
     let isMounted = true;
@@ -52,6 +58,9 @@ export default function DataTableView({ features }: DataTableViewProps) {
       }
     };
 
+<<<<<<< HEAD
+    loadParcels();
+=======
     const loadBuildings = async () => {
       setBuildingsLoading(true);
       setBuildingsError(null);
@@ -93,12 +102,19 @@ export default function DataTableView({ features }: DataTableViewProps) {
     loadParcels();
     loadBuildings();
     loadPortions();
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
 
     return () => {
       isMounted = false;
     };
   }, []);
 
+<<<<<<< HEAD
+  const buildingsLoading = false;
+  const buildingsError: string | null = null;
+
+=======
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
   const normalizeParcelStatus = (status?: string): string => {
     if (!status) {
       return 'Draft';
@@ -160,6 +176,8 @@ export default function DataTableView({ features }: DataTableViewProps) {
     }
   };
 
+<<<<<<< HEAD
+=======
   const normalizePortionStatus = (status?: string): string => {
     if (!status) {
       return 'Pending';
@@ -180,6 +198,7 @@ export default function DataTableView({ features }: DataTableViewProps) {
     }
   };
 
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
   const searchTerm = searchQuery.trim().toLowerCase();
   const filterRows = <T extends Record<string, unknown>>(rows: T[]): T[] => {
     if (!searchTerm) {
@@ -238,6 +257,13 @@ export default function DataTableView({ features }: DataTableViewProps) {
     status: f.properties.property_status || 'Unknown'
   }));
 
+<<<<<<< HEAD
+  const buildings = localBuildings;
+
+  const filteredBuildings = filterRows(buildings);
+
+  const portions = features.filter((f: any) => f.type === 'portion').map((f: any) => ({
+=======
   const remoteBuildings = useMemo(
     () =>
       buildingData.map((building) => ({
@@ -272,6 +298,7 @@ export default function DataTableView({ features }: DataTableViewProps) {
   const filteredBuildings = filterRows(buildings);
 
   const localPortions = features.filter((f: any) => f.type === 'portion').map((f: any) => ({
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
     id: f.properties.assessment_form_row_id,
     owner: f.properties.owner_name || 'N/A',
     door: f.properties.door_no || 'N/A',
@@ -281,6 +308,8 @@ export default function DataTableView({ features }: DataTableViewProps) {
     status: f.properties.survey_status || 'Pending'
   }));
 
+<<<<<<< HEAD
+=======
   const remotePortions = useMemo(
     () =>
       portionData.map((portion) => ({
@@ -310,6 +339,7 @@ export default function DataTableView({ features }: DataTableViewProps) {
         ? remotePortions
         : localPortions;
 
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
   const filteredPortions = filterRows(portions);
 
   return (
@@ -479,6 +509,21 @@ export default function DataTableView({ features }: DataTableViewProps) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
+<<<<<<< HEAD
+                  {filteredPortions.map((portion) => (
+                    <TableRow key={portion.id}>
+                      <TableCell>{portion.id}</TableCell>
+                      <TableCell>{portion.owner}</TableCell>
+                      <TableCell>{portion.door}</TableCell>
+                      <TableCell>{portion.floor}</TableCell>
+                      <TableCell>{portion.category}</TableCell>
+                      <TableCell>{portion.area}</TableCell>
+                      <TableCell>
+                        <Badge variant="default">{portion.status}</Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+=======
                   {portionsLoading && (
                     <TableRow>
                       <TableCell colSpan={7}>Loading portions...</TableCell>
@@ -513,6 +558,7 @@ export default function DataTableView({ features }: DataTableViewProps) {
                         </TableCell>
                       </TableRow>
                     ))}
+>>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
                 </TableBody>
               </Table>
             </div>

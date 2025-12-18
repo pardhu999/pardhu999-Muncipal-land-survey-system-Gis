@@ -7,12 +7,12 @@ const QAQC_PARCEL_ENDPOINT = `${API_BASE_URL}/api/qaqc/parcel`;
 const QAQC_PORTION_ENDPOINT = `${API_BASE_URL}/api/qaqc/portion`;
 const QAQC_BUILDING_ENDPOINT = `${API_BASE_URL}/api/qaqc/building`;
 
+
 type RawQAQCItem = Record<string, any>;
 
 const STATUS_MAP: Record<string, FeatureStatus> = {
   approved: 'approved',
   approve: 'approved',
-  active: 'approved',
   rejected: 'rejected',
   reject: 'rejected',
   pending: 'pending_qaqc',
@@ -362,6 +362,38 @@ export const fetchQAQCItems = async (
   signal?: AbortSignal
 ): Promise<Feature[]> => {
   // Fetch from parcels and buildings endpoints in parallel
+  try {
+    // Fetch from both parcels and buildings endpoints in parallel
+    const [parcelsData, buildingsData] = await Promise.all([
+      fetchFromEndpoint(PARCELS_ENDPOINT, signal),
+      fetchFromEndpoint(BUILDINGS_ENDPOINT, signal),
+    ]);
+
+    // Combine all items
+    const allItems = [...parcelsData, ...buildingsData];
+
+    // Normalize and filter
+    return allItems
+      .map((item, index) => normalizeQAQCItem(item, index))
+      .filter((feature): feature is Feature => feature !== null);
+  } catch (error) {
+    // If one endpoint fails, try to fetch from the other
+    try {
+      const parcelsData = await fetchFromEndpoint(PARCELS_ENDPOINT, signal);
+      return parcelsData
+        .map((item, index) => normalizeQAQCItem(item, index))
+        .filter((feature): feature is Feature => feature !== null);
+    } catch (parcelsError) {
+      try {
+        const buildingsData = await fetchFromEndpoint(BUILDINGS_ENDPOINT, signal);
+        return buildingsData
+          .map((item, index) => normalizeQAQCItem(item, index))
+          .filter((feature): feature is Feature => feature !== null);
+      } catch (buildingsError) {
+        // If both fail, throw the original error
+        throw error;
+      }
+    }
   // Use allSettled to continue even if some endpoints fail
   const results = await Promise.allSettled([
     fetchFromEndpoint(PARCELS_ENDPOINT, signal),
@@ -492,8 +524,8 @@ export const updateBuildingQAQCStatus = async (
 
   if (!response.ok) {
     throw new Error(await buildErrorMessage(response));
+
   }
 };
-
 
 
