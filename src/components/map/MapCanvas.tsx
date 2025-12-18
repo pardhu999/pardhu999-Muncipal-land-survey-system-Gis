@@ -660,6 +660,9 @@ export default function MapCanvas({
         .filter(f => projectedGeometries.has(f.id))
         .reverse() // Check in reverse order so top features are checked first
         .find(f => {
+          if (isZoneOrBoundaryFeature(f)) {
+            return false;
+          }
           const geometry = projectedGeometries.get(f.id);
           return geometry ? isPointInPolygon({ x, y }, geometry) : false;
         });
@@ -913,6 +916,9 @@ export default function MapCanvas({
         .filter(f => projectedGeometries.has(f.id))
         .reverse()
         .find(f => {
+          if (isZoneOrBoundaryFeature(f)) {
+            return false;
+          }
           const geometry = projectedGeometries.get(f.id);
           return geometry ? isPointInPolygon({ x, y }, geometry) : false;
         });
@@ -981,6 +987,20 @@ export default function MapCanvas({
     }
   };
 
+  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    if (!mapRef.current) {
+      return;
+    }
+
+    // Prevent the canvas from intercepting the wheel so the map can zoom.
+    e.preventDefault();
+    if (e.deltaY < 0) {
+      mapRef.current.zoomIn(undefined);
+    } else if (e.deltaY > 0) {
+      mapRef.current.zoomOut(undefined);
+    }
+  };
+
 
   return (
     <div className="relative w-full h-full">
@@ -1018,6 +1038,7 @@ export default function MapCanvas({
         onMouseDown={handleMouseDown}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
+        onWheel={handleWheel}
         className="absolute inset-0 w-full h-full z-10"
         style={{ 
           background: 'transparent',

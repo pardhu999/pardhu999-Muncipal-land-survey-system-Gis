@@ -16,6 +16,7 @@ import {
 import { Button } from '../ui/button';
 import { CheckCircle2, MapIcon, ClipboardCheckIcon, Loader2 } from 'lucide-react';
 import { fetchGeoJSONDataWithRetry } from '../../api/mapViewapi';
+import { mergePortionFeatures } from '../../utils/portionFeatures';
 
 interface MapViewProps {
   features: Feature[];
@@ -62,9 +63,11 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
       try {
         const apiFeatures = await fetchGeoJSONDataWithRetry(1, 30000); // Single attempt with 30s timeout
         console.log('[MapView] Loaded', apiFeatures.length, 'features from API');
+        const enrichedFeatures = await mergePortionFeatures(apiFeatures);
+        console.log('[MapView] Loaded', enrichedFeatures.filter(f => f.type === 'portion').length, 'portion record(s) from API');
         
         // Replace all features with API data only (no merging with localStorage)
-        onFeaturesChange(apiFeatures);
+        onFeaturesChange(enrichedFeatures);
         
         setHasLoadedGeoJSON(true);
         console.log('[MapView] GeoJSON load completed successfully');
@@ -191,7 +194,31 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   };
 
   const handleAddPortion = (portion: Feature) => {
-    onFeaturesChange([...features, portion]);
+    const portionIdCandidates = [
+      portion.id,
+      portion.properties?.portion_id,
+      portion.properties?.assessment_form_row_id
+    ].filter(Boolean);
+
+    const existingIndex = features.findIndex(f => {
+      if (f.type !== 'portion') {
+        return false;
+      }
+      const existingIds = [
+        f.id,
+        f.properties?.portion_id,
+        f.properties?.assessment_form_row_id
+      ].filter(Boolean);
+      return existingIds.some(id => portionIdCandidates.includes(id));
+    });
+
+    if (existingIndex !== -1) {
+      const updatedFeatures = [...features];
+      updatedFeatures[existingIndex] = portion;
+      onFeaturesChange(updatedFeatures);
+    } else {
+      onFeaturesChange([...features, portion]);
+    }
   };
 
   const toggleLayer = (layerId: string) => {
@@ -309,13 +336,14 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     try {
       console.log('[MapView] Manual reload triggered');
       const apiFeatures = await fetchGeoJSONDataWithRetry(1, 30000); // Single attempt with 30s timeout
+      const enrichedFeatures = await mergePortionFeatures(apiFeatures);
       
       // Replace all features with API data only (no merging)
-      onFeaturesChange(apiFeatures);
+      onFeaturesChange(enrichedFeatures);
       setHasLoadedGeoJSON(true);
       
-      if (apiFeatures.length > 0) {
-        alert(`✓ Successfully loaded ${apiFeatures.length} feature(s) from API`);
+      if (enrichedFeatures.length > 0) {
+        alert(`✓ Successfully loaded ${enrichedFeatures.length} feature(s) from API`);
       } else {
         alert('ℹ No features found in API response');
       }

@@ -5,11 +5,7 @@ import { Label } from '../../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
 import { Switch } from '../../ui/switch';
 import { Textarea } from '../../ui/textarea';
-<<<<<<< HEAD
 import { Camera, FileText, Home } from 'lucide-react';
-=======
-import { Camera, FileText, Home, Edit3 } from 'lucide-react';
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
 import { Button } from '../../ui/button';
 import { Badge } from '../../ui/badge';
 import { Separator } from '../../ui/separator';
@@ -37,10 +33,8 @@ interface BuildingFormProps {
   parentParcel?: Feature | null;
   readOnly?: boolean;
   isEditModeActive?: boolean;
-<<<<<<< HEAD
-=======
-  onManagePortions?: () => void;
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
+  onEditPortion?: (portion: Feature) => void;
+
 }
 
 interface BuildingSubmitOptions {
@@ -51,38 +45,8 @@ export type BuildingFormHandle = {
   submit: (options?: BuildingSubmitOptions) => Promise<boolean>;
 };
 
-<<<<<<< HEAD
 const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
   ({ feature, onUpdate, portions, parentParcel = null, readOnly = false, isEditModeActive = false }, ref) => {
-=======
-const isSyncedBuildingId = (value: unknown): value is string => {
-  if (typeof value !== 'string') {
-    return false;
-  }
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return false;
-  }
-
-  const normalized = trimmed.toLowerCase();
-  if (normalized.startsWith('parcel-id') || normalized.startsWith('parcel_row_id')) {
-    return false;
-  }
-
-  return true;
-};
-
-const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
-  ({
-    feature,
-    onUpdate,
-    portions,
-    parentParcel = null,
-    readOnly = false,
-    isEditModeActive = false,
-    onManagePortions
-  }, ref) => {
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [apiSuccess, setApiSuccess] = useState(false);
@@ -272,26 +236,12 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
       const shouldOverrideQaqc = typeof options?.sendToQaqc !== 'undefined';
       const sendToQaqc = shouldOverrideQaqc ? Boolean(options?.sendToQaqc) : Boolean(feature.properties.send_to_qaqc);
 
-<<<<<<< HEAD
       const needsBuildingCreate = !feature.properties.building_id || feature.properties.is_new_local;
-=======
-      const existingBuildingId = isSyncedBuildingId(feature.properties.building_id)
-        ? feature.properties.building_id
-        : isSyncedBuildingId(feature.properties.building_row_id)
-          ? feature.properties.building_row_id
-          : null;
-
-      const needsBuildingCreate = !existingBuildingId || feature.properties.is_new_local;
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
       const payload = buildBuildingPayload(parcelId, sendToQaqc);
 
       let buildingIdFromResponse: string | null = needsBuildingCreate
         ? null
-<<<<<<< HEAD
         : feature.properties.building_id || feature.properties.building_row_id || null;
-=======
-        : existingBuildingId;
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
 
       if (needsBuildingCreate) {
         const response = await createBuilding(payload);
@@ -301,11 +251,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
         }
       }
 
-<<<<<<< HEAD
       const finalBuildingId = buildingIdFromResponse || feature.properties.building_id || feature.properties.building_row_id || null;
-=======
-      const finalBuildingId = buildingIdFromResponse || existingBuildingId || null;
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
 
       if (sendToQaqc && finalBuildingId && (buildingPhotoFile || permitPhotoFile || permitCertificateFile)) {
         await uploadBuildingAttachments(finalBuildingId, {
@@ -361,20 +307,11 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
   );
 
   const resolvedParcelId = determineParcelId();
-<<<<<<< HEAD
   const buildingIdentifier = feature.properties.building_id;
   const buildingIdDisplay =
     buildingIdentifier && buildingIdentifier.startsWith('parcel-id')
       ? ''
       : buildingIdentifier;
-=======
-  const buildingIdentifier = isSyncedBuildingId(feature.properties.building_id)
-    ? feature.properties.building_id
-    : isSyncedBuildingId(feature.properties.building_row_id)
-      ? feature.properties.building_row_id
-      : '';
-  const buildingIdDisplay = buildingIdentifier;
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
   const buildingAreaValue = resolveBuildingArea();
   const containerStyle = readOnly
     ? { pointerEvents: 'none' as const, opacity: 0.6 }
@@ -397,42 +334,41 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             <span className="text-sm text-purple-900 font-medium">Property Units (Portions)</span>
             <p className="text-xs text-purple-600">Data-only records within this building</p>
           </div>
-<<<<<<< HEAD
           <Badge variant="secondary" className="bg-purple-200 text-purple-900">{portions.length}</Badge>
-=======
-          <div className="flex items-center gap-2">
-            <Badge variant="secondary" className="bg-purple-200 text-purple-900">{portions.length}</Badge>
-            {onManagePortions && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="text-xs text-purple-700 hover:text-purple-900 hover:bg-purple-100 px-2"
-                onClick={onManagePortions}
-                disabled={readOnly}
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                Edit
-              </Button>
-            )}
-          </div>
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
+          <Badge variant="secondary" className="bg-purple-200 text-purple-900">{portions.length}</Badge>
+
         </div>
         
         {portions.length > 0 ? (
           <div className="space-y-1.5">
             {portions.slice(0, 3).map(portion => (
               <div key={portion.id} className="text-xs bg-white rounded p-2 border border-purple-100">
-                <div className="flex justify-between items-center">
-                  <span className="text-purple-900 font-medium">
-                    {portion.properties.owner_name || 'Unnamed'}
-                  </span>
-                  <span className="text-purple-600">
-                    {portion.properties.door_no || 'N/A'}
-                  </span>
-                </div>
-                <div className="text-purple-500 text-xs mt-0.5">
-                  Floor: {portion.properties.floor_number || 'N/A'}
+                <div className="flex justify-between items-center gap-2">
+                  <div>
+                    <span className="text-purple-900 font-medium block">
+                      {portion.properties.owner_name || 'Unnamed'}
+                    </span>
+                    <span className="text-purple-600">
+                      {portion.properties.door_no || 'N/A'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-purple-500 text-xs">
+                      Floor: {portion.properties.floor_number || 'N/A'}
+                    </span>
+                    {onEditPortion && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 text-purple-600 hover:text-purple-900"
+                        onClick={() => onEditPortion(portion)}
+                        disabled={readOnly}
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}

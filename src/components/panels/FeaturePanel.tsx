@@ -137,6 +137,7 @@ export default function FeaturePanel({
   isEditModeActive
 }: FeaturePanelProps) {
   const [isPortionDialogOpen, setIsPortionDialogOpen] = useState(false);
+  const [portionToEdit, setPortionToEdit] = useState<Feature | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isSubmittingToQaqc, setIsSubmittingToQaqc] = useState(false);
   const parcelFormRef = useRef<ParcelFormHandle | null>(null);
@@ -258,6 +259,16 @@ export default function FeaturePanel({
 
   const canEdit = feature.status === 'draft' || feature.status === 'rejected' || feature.status === 'approved';
 
+  const openPortionDialog = (portion?: Feature) => {
+    setPortionToEdit(portion ?? null);
+    setIsPortionDialogOpen(true);
+  };
+
+  const closePortionDialog = () => {
+    setIsPortionDialogOpen(false);
+    setPortionToEdit(null);
+  };
+
   return (
     <>
       <div className="w-96 bg-white border-l border-slate-200 flex flex-col shadow-2xl">
@@ -341,10 +352,9 @@ export default function FeaturePanel({
                 feature={feature}
                 onUpdate={onUpdate}
                 portions={getPortionsForBuilding(feature.id)}
-<<<<<<< HEAD
-=======
-                onManagePortions={() => setIsPortionDialogOpen(true)}
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
+              onManagePortions={() => openPortionDialog()}
+              onEditPortion={openPortionDialog}
+
                 parentParcel={
                   features.find(
                     f => {
@@ -385,7 +395,7 @@ export default function FeaturePanel({
           {feature.type === 'building' && canEdit && (
             <>
               <Button
-                onClick={() => setIsPortionDialogOpen(true)}
+                onClick={() => openPortionDialog()}
                 className="w-full gap-2 bg-linear-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800"
               >
                 <Plus className="w-4 h-4" />
@@ -459,14 +469,15 @@ export default function FeaturePanel({
       {feature.type === 'building' && (
         <PortionDialog
           isOpen={isPortionDialogOpen}
-          onClose={() => setIsPortionDialogOpen(false)}
-          buildingId={feature.id}
+          onClose={closePortionDialog}
+          buildingId={feature.properties.building_id || feature.id}
+          parentFeatureId={feature.id}
           buildingIdDisplay={feature.properties.building_id}
           onPortionCreated={(portion) => {
             onAddPortion(portion);
-            setIsPortionDialogOpen(false);
           }}
           existingPortions={getPortionsForBuilding(feature.id)}
+          portionToEdit={portionToEdit}
         />
       )}
     </>

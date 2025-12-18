@@ -52,14 +52,95 @@ export default function LayerPanel({
     );
   };
 
+  // Helper to extract parcel ID (only PA00001 format)
+  const getParcelId = (feature: Feature): string => {
+    if (feature.type !== 'parcel') return '';
+    const id = feature.properties?.parcel_id || feature.properties?.parcel_row_id || feature.id || '';
+    // Only return if it looks like a parcel ID (starts with PA or similar, not containing -B or -PR)
+    const idStr = String(id).trim();
+    if (idStr && !idStr.includes('-B') && !idStr.includes('-PR')) {
+      return idStr;
+    }
+    return '';
+  };
+
+  // Helper to extract building ID (only PA00001-B00001 format)
+  const getBuildingId = (feature: Feature): string => {
+    if (feature.type !== 'building') return '';
+    const id = feature.properties?.building_id || feature.properties?.building_row_id || feature.id || '';
+    const idStr = String(id).trim();
+    // Only return if it looks like a building ID (contains -B but not -PR)
+    if (idStr && idStr.includes('-B') && !idStr.includes('-PR')) {
+      return idStr;
+    }
+    return '';
+  };
+
+  // Helper to extract portion ID (PA00001-B00001-PR00001 format)
+  const getPortionId = (feature: Feature): string => {
+    if (feature.type !== 'portion') return '';
+    // Check for portion ID in various formats
+    const id = feature.properties?.assessment_form_row_id || 
+               feature.properties?.portion_id || 
+               feature.properties?.ptin || 
+               feature.id || '';
+    const idStr = String(id).trim();
+    // Return portion ID if it contains -PR or is a valid portion identifier
+    if (idStr && (idStr.includes('-PR') || idStr.includes('-PT'))) {
+      return idStr;
+    }
+    return '';
+  };
+
+  // Helper to get the correct area for each feature type
+  const getFeatureArea = (feature: Feature): number | undefined => {
+    if (feature.type === 'building') {
+      // For buildings, check building_area first, then area
+      const buildingArea = feature.properties?.building_area;
+      if (typeof buildingArea === 'number' && Number.isFinite(buildingArea) && buildingArea > 0) {
+        return buildingArea;
+      }
+      // Fallback to feature.area
+      if (typeof feature.area === 'number' && Number.isFinite(feature.area) && feature.area > 0) {
+        return feature.area;
+      }
+      return undefined;
+    } else if (feature.type === 'parcel') {
+      // For parcels, check plot_area first, then area
+      const plotArea = feature.properties?.plot_area;
+      if (typeof plotArea === 'number' && Number.isFinite(plotArea) && plotArea > 0) {
+        return plotArea;
+      }
+      // Fallback to feature.area
+      if (typeof feature.area === 'number' && Number.isFinite(feature.area) && feature.area > 0) {
+        return feature.area;
+      }
+      return undefined;
+    } else {
+      // For portions, just use feature.area
+      return feature.area;
+    }
+  };
+
   const getLayerFeatures = (layerId: string) => {
     return features.filter(f => {
       if (layerId === 'parcels') {
-        // Exclude zone/boundary features from parcel list
-        return f.type === 'parcel' && !isZoneOrBoundaryFeature(f);
+        // Only show parcels (exclude zone/boundary and ensure it has valid parcel ID)
+        if (f.type !== 'parcel' || isZoneOrBoundaryFeature(f)) return false;
+        const parcelId = getParcelId(f);
+        return parcelId.length > 0; // Only show if has valid parcel ID
       }
-      if (layerId === 'buildings') return f.type === 'building';
-      if (layerId === 'portions') return f.type === 'portion';
+      if (layerId === 'buildings') {
+        // Only show buildings with valid building ID
+        if (f.type !== 'building') return false;
+        const buildingId = getBuildingId(f);
+        return buildingId.length > 0; // Only show if has valid building ID
+      }
+      if (layerId === 'portions') {
+        // Only show portions with valid portion ID
+        if (f.type !== 'portion') return false;
+        return true; // Show all portions (they might have owner_name as fallback)
+      }
       return false;
     });
   };
@@ -69,16 +150,21 @@ export default function LayerPanel({
     return layerFeatures.filter(f => {
       const searchLower = searchQuery.toLowerCase();
       if (f.type === 'parcel') {
-        return f.properties.parcel_id?.toLowerCase().includes(searchLower) ||
+        const parcelId = getParcelId(f).toLowerCase();
+        return parcelId.includes(searchLower) ||
                f.properties.colony?.toLowerCase().includes(searchLower);
       }
       if (f.type === 'building') {
-        return f.properties.building_id?.toLowerCase().includes(searchLower) ||
+        const buildingId = getBuildingId(f).toLowerCase();
+        return buildingId.includes(searchLower) ||
                f.properties.building_name?.toLowerCase().includes(searchLower);
       }
       if (f.type === 'portion') {
-        return f.properties.owner_name?.toLowerCase().includes(searchLower) ||
-               f.properties.door_no?.toLowerCase().includes(searchLower);
+        const portionId = getPortionId(f).toLowerCase();
+        return portionId.includes(searchLower) ||
+               f.properties.owner_name?.toLowerCase().includes(searchLower) ||
+               f.properties.door_no?.toLowerCase().includes(searchLower) ||
+               f.properties.ptin?.toLowerCase().includes(searchLower);
       }
       return false;
     });
@@ -174,36 +260,64 @@ export default function LayerPanel({
                             </div>
                           ) : (
                             <div className="space-y-1 max-h-60 overflow-y-auto">
-                              {filtered.map((feature) => (
-                                <button
-                                  key={feature.id}
-                                  onClick={() => onFeatureSelect(feature)}
-                                  className="w-full text-left px-3 py-2 rounded hover:bg-white border border-transparent hover:border-slate-200 transition-colors"
-                                >
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-xs text-slate-700">
-                                      {feature.type === 'parcel' && (feature.properties.parcel_id || feature.properties.parcel_row_id || feature.id || 'Unnamed Parcel')}
-                                      {feature.type === 'building' && (feature.properties.building_id || feature.properties.building_row_id || feature.id || 'Unnamed Building')}
-                                      {feature.type === 'portion' && (feature.properties.owner_name || feature.properties.ptin || feature.properties.assessment_form_row_id || 'Unnamed Portion')}
-                                    </span>
-                                    {feature.area && (
-                                      <span className="text-xs text-slate-500">
-                                        {feature.area.toFixed(0)} m²
+                              {filtered.map((feature) => {
+                                // Get the correct ID based on feature type
+                                let displayId = '';
+                                if (feature.type === 'parcel') {
+                                  displayId = getParcelId(feature) || 'Unnamed Parcel';
+                                } else if (feature.type === 'building') {
+                                  displayId = getBuildingId(feature) || 'Unnamed Building';
+                                } else if (feature.type === 'portion') {
+                                  // For portions, show ID if available, otherwise owner name
+                                  const portionId = getPortionId(feature);
+                                  displayId = portionId || feature.properties?.owner_name || feature.properties?.ptin || 'Unnamed Portion';
+                                }
+
+                                // Get the correct area for this feature type
+                                const featureArea = getFeatureArea(feature);
+
+                                return (
+                                  <button
+                                    key={feature.id}
+                                    onClick={() => onFeatureSelect(feature)}
+                                    className="w-full text-left px-3 py-2 rounded hover:bg-white border border-transparent hover:border-slate-200 transition-colors"
+                                  >
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-xs text-slate-700 font-medium">
+                                        {displayId}
                                       </span>
+                                      {featureArea !== undefined && featureArea > 0 ? (
+                                        <span className="text-xs text-slate-500">
+                                          {featureArea.toFixed(0)} m²
+                                        </span>
+                                      ) : feature.type !== 'portion' ? (
+                                        <span className="text-xs text-slate-400">
+                                          0 m²
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    {feature.type === 'building' && feature.properties.building_name && (
+                                      <div className="text-xs text-slate-500 mt-0.5">
+                                        {feature.properties.building_name}
+                                      </div>
                                     )}
-                                  </div>
-                                  {feature.type === 'building' && feature.properties.building_name && (
-                                    <div className="text-xs text-slate-500 mt-0.5">
-                                      {feature.properties.building_name}
-                                    </div>
-                                  )}
-                                  {feature.type === 'portion' && feature.properties.door_no && (
-                                    <div className="text-xs text-slate-500 mt-0.5">
-                                      Door: {feature.properties.door_no}
-                                    </div>
-                                  )}
-                                </button>
-                              ))}
+                                    {feature.type === 'portion' && (
+                                      <>
+                                        {getPortionId(feature) && (
+                                          <div className="text-xs text-slate-500 mt-0.5">
+                                            {feature.properties?.owner_name && `Owner: ${feature.properties.owner_name}`}
+                                          </div>
+                                        )}
+                                        {feature.properties.door_no && (
+                                          <div className="text-xs text-slate-500 mt-0.5">
+                                            Door: {feature.properties.door_no}
+                                          </div>
+                                        )}
+                                      </>
+                                    )}
+                                  </button>
+                                );
+                              })}
                             </div>
                           )}
                         </div>

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Feature } from '../../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../../ui/dialog';
 import { Input } from '../../ui/input';
@@ -11,16 +11,125 @@ import { ScrollArea } from '../../ui/scroll-area';
 import { Separator } from '../../ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs';
 import { Camera, FileText } from 'lucide-react';
-import { createPortion, CreatePortionRequest } from '../../../api/portionApi';
+import { createPortion, CreatePortionRequest, updatePortion } from '../../../api/portionApi';
 
-interface PortionDialogProps {
+export interface PortionDialogProps {
   isOpen: boolean;
   onClose: () => void;
   buildingId: string;
   buildingIdDisplay: string;
   onPortionCreated: (portion: Feature) => void;
   existingPortions: Feature[];
+  parentFeatureId?: string;
+  portionToEdit?: Feature | null;
 }
+
+const createEmptyFormState = () => ({
+  floor_number: '',
+  ptin: '',
+  owner_name: '',
+  door_no: '',
+  locality_name: '',
+  water_connection: false,
+  no_of_water_connections: 0,
+  can_number: '',
+  electricity_connection: false,
+  electricity_connection_category: '',
+  no_of_electricity_connections: 0,
+  usn: '',
+  sc_number: '',
+  category: '',
+  residential_floor_number: '',
+  residential_type: '',
+  residential_area_sq_ft: 0,
+  non_residential_area_sq_ft: 0,
+  total_buildup_area_sq_ft: 0,
+  total_residential_plinth_area_sq_ft: 0,
+  total_non_residential_plinth_area_sq_ft: 0,
+  residential_owner_mobile_number: '',
+  residential_owner_email_id: '',
+  non_residential_owner_mobile_number: '',
+  non_residential_owner_email_id: '',
+  non_residential_floor_number: '',
+  non_residential_usage_of_building: '',
+  non_residential_firm_shop_industry_name: '',
+  non_residential_trade_owner_address: '',
+  non_residential_trade_license_number: '',
+  non_residential_rcc_rbc_area_sq_ft: 0,
+  non_residential_asbestos_area_sq_ft: 0,
+  non_residential_stone_slab_area_sq_ft: 0,
+  surveyor_name: 'John Surveyor',
+  responded_name: '',
+  responded_status: '',
+  responded_remark: '',
+  survey_start_date: new Date().toISOString().split('T')[0],
+  survey_end_date: '',
+  survey_status: 'pending',
+  send_to_qaqc: false
+});
+
+const mapPortionToFormState = (portion: Feature) => {
+  const base = createEmptyFormState();
+  const props = portion.properties || {};
+  return {
+    ...base,
+    floor_number: props.floor_number ?? '',
+    ptin: props.ptin ?? '',
+    owner_name: props.owner_name ?? '',
+    door_no: props.door_no ?? '',
+    locality_name: props.locality_name ?? '',
+    water_connection: Boolean(props.water_connection),
+    no_of_water_connections: props.no_of_water_connections ?? 0,
+    can_number: props.can_number ?? '',
+    electricity_connection: Boolean(props.electricity_connection),
+    electricity_connection_category: props.electricity_connection_category ?? '',
+    no_of_electricity_connections: props.no_of_electricity_connections ?? 0,
+    usn: props.usn ?? '',
+    sc_number: props.sc_number ?? '',
+    category: props.category ?? '',
+    residential_floor_number: props.residential_floor_number ?? '',
+    residential_type: props.residential_type ?? '',
+    residential_area_sq_ft: props.residential_area_sq_ft ?? 0,
+    non_residential_area_sq_ft: props.non_residential_area_sq_ft ?? 0,
+    total_buildup_area_sq_ft: props.total_buildup_area_sq_ft ?? 0,
+    total_residential_plinth_area_sq_ft: props.total_residential_plinth_area_sq_ft ?? 0,
+    total_non_residential_plinth_area_sq_ft: props.total_non_residential_plinth_area_sq_ft ?? 0,
+    residential_owner_mobile_number: props.residential_owner_mobile_number ?? '',
+    residential_owner_email_id: props.residential_owner_email_id ?? '',
+    non_residential_owner_mobile_number: props.non_residential_owner_mobile_number ?? '',
+    non_residential_owner_email_id: props.non_residential_owner_email_id ?? '',
+    non_residential_floor_number: props.non_residential_floor_number ?? '',
+    non_residential_usage_of_building: props.non_residential_usage_of_building ?? '',
+    non_residential_firm_shop_industry_name: props.non_residential_firm_shop_industry_name ?? '',
+    non_residential_trade_owner_address: props.non_residential_trade_owner_address ?? '',
+    non_residential_trade_license_number: props.non_residential_trade_license_number ?? '',
+    non_residential_rcc_rbc_area_sq_ft: props.non_residential_rcc_rbc_area_sq_ft ?? 0,
+    non_residential_asbestos_area_sq_ft: props.non_residential_asbestos_area_sq_ft ?? 0,
+    non_residential_stone_slab_area_sq_ft: props.non_residential_stone_slab_area_sq_ft ?? 0,
+    surveyor_name: props.surveyor_name ?? 'John Surveyor',
+    responded_name: props.responded_name ?? '',
+    responded_status: props.responded_status ?? '',
+    responded_remark: props.responded_remark ?? '',
+    survey_start_date: props.survey_start_date ?? base.survey_start_date,
+    survey_end_date: props.survey_end_date ?? '',
+    survey_status: props.survey_status ?? 'pending',
+    send_to_qaqc: Boolean(props.send_to_qaqc)
+  };
+};
+
+const resolvePortionIdentifier = (portion?: Feature | null): string | null => {
+  if (!portion) {
+    return null;
+  }
+
+  const props = portion.properties || {};
+  return (
+    props.portion_id ||
+    props.assessment_form_row_id ||
+    props.portionId ||
+    (typeof portion.id === 'string' ? portion.id : null)
+  );
+};
 
 export default function PortionDialog({
   isOpen,
@@ -28,60 +137,77 @@ export default function PortionDialog({
   buildingId,
   buildingIdDisplay,
   onPortionCreated,
-  existingPortions
+  existingPortions,
+  parentFeatureId,
+  portionToEdit
 }: PortionDialogProps) {
-  const [formData, setFormData] = useState({
-    floor_number: '',
-    ptin: '',
-    owner_name: '',
-    door_no: '',
-    locality_name: '',
-    water_connection: false,
-    no_of_water_connections: 0,
-    can_number: '',
-    electricity_connection: false,
-    electricity_connection_category: '',
-    no_of_electricity_connections: 0,
-    usn: '',
-    sc_number: '',
-    category: '',
-    residential_floor_number: '',
-    residential_type: '',
-    residential_area_sq_ft: 0,
-    non_residential_area_sq_ft: 0,
-    total_buildup_area_sq_ft: 0,
-    total_residential_plinth_area_sq_ft: 0,
-    total_non_residential_plinth_area_sq_ft: 0,
-    residential_owner_mobile_number: '',
-    residential_owner_email_id: '',
-    non_residential_owner_mobile_number: '',
-    non_residential_owner_email_id: '',
-    non_residential_floor_number: '',
-    non_residential_usage_of_building: '',
-    non_residential_firm_shop_industry_name: '',
-    non_residential_trade_owner_address: '',
-    non_residential_trade_license_number: '',
-    non_residential_rcc_rbc_area_sq_ft: 0,
-    non_residential_asbestos_area_sq_ft: 0,
-    non_residential_stone_slab_area_sq_ft: 0,
-    surveyor_name: 'John Surveyor',
-    responded_name: '',
-    responded_status: '',
-    responded_remark: '',
-    survey_start_date: new Date().toISOString().split('T')[0],
-    survey_end_date: '',
-    survey_status: 'pending',
-    send_to_qaqc: false
-  });
+  const portionIdPreview = useMemo(() => {
+    const nextPortionNumber = existingPortions.length + 1;
+    return `${buildingIdDisplay}-PT${String(nextPortionNumber).padStart(2, '0')}`;
+  }, [buildingIdDisplay, existingPortions.length]);
+  const [formData, setFormData] = useState(createEmptyFormState);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [displayPortionId, setDisplayPortionId] = useState(portionIdPreview);
+  const [lastSavedPortionId, setLastSavedPortionId] = useState<string | null>(null);
   const [billUploads, setBillUploads] = useState({
     waterConnectionBill: { fileName: '', data: '' },
     electricBill: { fileName: '', data: '' }
   });
+  const [surveyImages, setSurveyImages] = useState({
+    propertyImage1: { fileName: '', data: '' },
+    propertyImage2: { fileName: '', data: '' },
+    surveyImage: { fileName: '', data: '' },
+    solarPanelPhoto: { fileName: '', data: '' },
+    fireSafetyPhoto: { fileName: '', data: '' },
+    rainWaterHarvestingPhoto: { fileName: '', data: '' },
+    parkingPhoto: { fileName: '', data: '' }
+  });
+  const isEditing = Boolean(portionToEdit);
 
   const waterBillInputRef = useRef<HTMLInputElement>(null);
   const electricBillInputRef = useRef<HTMLInputElement>(null);
+  const propertyImage1InputRef = useRef<HTMLInputElement>(null);
+  const propertyImage2InputRef = useRef<HTMLInputElement>(null);
+  const surveyImageInputRef = useRef<HTMLInputElement>(null);
+  const solarPanelPhotoInputRef = useRef<HTMLInputElement>(null);
+  const fireSafetyPhotoInputRef = useRef<HTMLInputElement>(null);
+  const rainWaterHarvestingPhotoInputRef = useRef<HTMLInputElement>(null);
+  const parkingPhotoInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    if (portionToEdit) {
+      setFormData(mapPortionToFormState(portionToEdit));
+      const backendId = resolvePortionIdentifier(portionToEdit) || portionIdPreview;
+      setDisplayPortionId(backendId);
+      setLastSavedPortionId(backendId);
+    } else {
+      setFormData(createEmptyFormState());
+      setDisplayPortionId(portionIdPreview);
+      setLastSavedPortionId(null);
+    }
+
+    setBillUploads({
+      waterConnectionBill: { fileName: '', data: '' },
+      electricBill: { fileName: '', data: '' }
+    });
+    setSurveyImages({
+      propertyImage1: { fileName: '', data: '' },
+      propertyImage2: { fileName: '', data: '' },
+      surveyImage: { fileName: '', data: '' },
+      solarPanelPhoto: { fileName: '', data: '' },
+      fireSafetyPhoto: { fileName: '', data: '' },
+      rainWaterHarvestingPhoto: { fileName: '', data: '' },
+      parkingPhoto: { fileName: '', data: '' }
+    });
+    setSuccessMessage(null);
+    setError(null);
+  }, [portionToEdit, isOpen, portionIdPreview]);
 
   const handleChange = (field: string, value: any) => {
     setFormData({ ...formData, [field]: value });
@@ -135,17 +261,50 @@ export default function PortionDialog({
     }));
   };
 
+  const handleSurveyImageUpload = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+    type: 'propertyImage1' | 'propertyImage2' | 'surveyImage' | 'solarPanelPhoto' | 'fireSafetyPhoto' | 'rainWaterHarvestingPhoto' | 'parkingPhoto'
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    try {
+      const base64 = await fileToBase64(file);
+      setSurveyImages((prev) => ({
+        ...prev,
+        [type]: {
+          fileName: file.name,
+          data: base64
+        }
+      }));
+    } catch {
+      setError('Unable to read the selected file. Please try again.');
+    } finally {
+      event.target.value = '';
+    }
+  };
+
+  const clearSurveyImage = (type: 'propertyImage1' | 'propertyImage2' | 'surveyImage' | 'solarPanelPhoto' | 'fireSafetyPhoto' | 'rainWaterHarvestingPhoto' | 'parkingPhoto') => {
+    setSurveyImages((prev) => ({
+      ...prev,
+      [type]: { fileName: '', data: '' }
+    }));
+  };
+
   const handleSave = async () => {
     setIsSaving(true);
     setError(null);
+    setSuccessMessage(null);
 
     try {
       const timestamp = new Date().toISOString();
-      const portionNumber = existingPortions.length + 1;
-      const portionId = `${buildingIdDisplay}-PT${String(portionNumber).padStart(2, '0')}`;
+      const existingPortionId = resolvePortionIdentifier(portionToEdit);
+      const fallbackPortionId = existingPortionId ?? portionIdPreview;
 
       const payload: CreatePortionRequest = {
-        portionId,
+        ...(isEditing && existingPortionId ? { portionId: existingPortionId } : {}),
         buildingId,
         floorNumber: formData.floor_number,
         ptin: formData.ptin,
@@ -189,23 +348,53 @@ export default function PortionDialog({
         surveyStatus: formData.survey_status,
         sendToQaqc: formData.send_to_qaqc,
         waterConnectionBill: billUploads.waterConnectionBill.data || undefined,
-        electricBill: billUploads.electricBill.data || undefined
+        electricBill: billUploads.electricBill.data || undefined,
+        propertyImage1: surveyImages.propertyImage1.data || undefined,
+        propertyImage2: surveyImages.propertyImage2.data || undefined,
+        surveyImage: surveyImages.surveyImage.data || undefined,
+        solarPanelPhoto: surveyImages.solarPanelPhoto.data || undefined,
+        fireSafetyPhoto: surveyImages.fireSafetyPhoto.data || undefined,
+        rainWaterHarvestingPhoto: surveyImages.rainWaterHarvestingPhoto.data || undefined,
+        parkingPhoto: surveyImages.parkingPhoto.data || undefined
       };
 
-      await createPortion(payload);
+      let resolvedPortionId = fallbackPortionId;
+
+      if (isEditing) {
+        if (!existingPortionId) {
+          throw new Error('Portion ID is missing for update.');
+        }
+        await updatePortion(existingPortionId, payload);
+        resolvedPortionId = existingPortionId;
+        setSuccessMessage(`Portion updated successfully (ID: ${existingPortionId}).`);
+      } else {
+        const response = await createPortion(payload);
+        resolvedPortionId = response?.portionId || fallbackPortionId;
+        setSuccessMessage(`Portion saved successfully (ID: ${resolvedPortionId}).`);
+      }
+
+      if (resolvedPortionId) {
+        setLastSavedPortionId(resolvedPortionId);
+        setDisplayPortionId(resolvedPortionId);
+      }
+
+      const portionIdentifier = resolvedPortionId || `portion-${Date.now()}`;
 
       const newPortion: Feature = {
-        id: `portion-${Date.now()}`,
+        id: portionToEdit?.id || portionIdentifier,
         type: 'portion',
-        parentId: buildingId,
-        status: formData.send_to_qaqc ? 'pending_qaqc' : 'draft',
+        parentId: parentFeatureId || buildingId,
+        status: formData.send_to_qaqc ? 'pending_qaqc' : portionToEdit?.status ?? 'draft',
         properties: {
+          ...(portionToEdit?.properties ?? {}),
           ...formData,
-          created_at: timestamp,
-          created_by: 'John Surveyor',
+          portion_id: portionIdentifier,
+          portionId: portionIdentifier,
+          created_at: portionToEdit?.properties?.created_at || timestamp,
+          created_by: portionToEdit?.properties?.created_by || 'John Surveyor',
           updated_at: timestamp,
           updated_by: 'John Surveyor',
-          assessment_form_row_id: portionId
+          assessment_form_row_id: portionIdentifier
         }
       };
 
@@ -223,8 +412,22 @@ export default function PortionDialog({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Add Portion</DialogTitle>
+          <DialogTitle>{isEditing ? 'Edit Portion' : 'Add Portion'}</DialogTitle>
           <p className="text-sm text-slate-500">Building: {buildingIdDisplay}</p>
+          <div className="mt-2 space-y-1">
+            <Label className="text-xs text-slate-500">Portion ID</Label>
+            <Input value={displayPortionId} readOnly className="bg-slate-50 cursor-not-allowed" />
+            <p className="text-xs text-slate-400">
+              {isEditing || lastSavedPortionId
+                ? 'This ID was issued by the backend.'
+                : 'Auto-generated when you save the portion.'}
+            </p>
+          </div>
+          {successMessage && (
+            <div className="rounded-md border border-green-200 bg-green-50 p-2 text-xs text-green-800">
+              {successMessage}
+            </div>
+          )}
         </DialogHeader>
 
         <Tabs defaultValue="basic" className="flex-1">
@@ -722,52 +925,227 @@ export default function PortionDialog({
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
                     <Label className="text-xs">Property Image 1</Label>
-                    <Button variant="outline" className="w-full h-20 flex flex-col gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      ref={propertyImage1InputRef}
+                      onChange={(e) => handleSurveyImageUpload(e, 'propertyImage1')}
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      className="w-full h-20 flex flex-col gap-1"
+                      onClick={() => propertyImage1InputRef.current?.click()}
+                    >
                       <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">Upload</span>
+                      <span className="text-xs text-slate-500">
+                        {surveyImages.propertyImage1.fileName || 'Upload'}
+                      </span>
                     </Button>
+                    {surveyImages.propertyImage1.fileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => clearSurveyImage('propertyImage1')}
+                      >
+                        Clear
+                      </Button>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label className="text-xs">Property Image 2</Label>
-                    <Button variant="outline" className="w-full h-20 flex flex-col gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      ref={propertyImage2InputRef}
+                      onChange={(e) => handleSurveyImageUpload(e, 'propertyImage2')}
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      className="w-full h-20 flex flex-col gap-1"
+                      onClick={() => propertyImage2InputRef.current?.click()}
+                    >
                       <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">Upload</span>
+                      <span className="text-xs text-slate-500">
+                        {surveyImages.propertyImage2.fileName || 'Upload'}
+                      </span>
                     </Button>
+                    {surveyImages.propertyImage2.fileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => clearSurveyImage('propertyImage2')}
+                      >
+                        Clear
+                      </Button>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label className="text-xs">Survey Image</Label>
-                    <Button variant="outline" className="w-full h-20 flex flex-col gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      ref={surveyImageInputRef}
+                      onChange={(e) => handleSurveyImageUpload(e, 'surveyImage')}
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      className="w-full h-20 flex flex-col gap-1"
+                      onClick={() => surveyImageInputRef.current?.click()}
+                    >
                       <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">Upload</span>
+                      <span className="text-xs text-slate-500">
+                        {surveyImages.surveyImage.fileName || 'Upload'}
+                      </span>
                     </Button>
+                    {surveyImages.surveyImage.fileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => clearSurveyImage('surveyImage')}
+                      >
+                        Clear
+                      </Button>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label className="text-xs">Solar Panel Photo</Label>
-                    <Button variant="outline" className="w-full h-20 flex flex-col gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      ref={solarPanelPhotoInputRef}
+                      onChange={(e) => handleSurveyImageUpload(e, 'solarPanelPhoto')}
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      className="w-full h-20 flex flex-col gap-1"
+                      onClick={() => solarPanelPhotoInputRef.current?.click()}
+                    >
                       <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">Upload</span>
+                      <span className="text-xs text-slate-500">
+                        {surveyImages.solarPanelPhoto.fileName || 'Upload'}
+                      </span>
                     </Button>
+                    {surveyImages.solarPanelPhoto.fileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => clearSurveyImage('solarPanelPhoto')}
+                      >
+                        Clear
+                      </Button>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label className="text-xs">Fire Safety Photo</Label>
-                    <Button variant="outline" className="w-full h-20 flex flex-col gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      ref={fireSafetyPhotoInputRef}
+                      onChange={(e) => handleSurveyImageUpload(e, 'fireSafetyPhoto')}
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      className="w-full h-20 flex flex-col gap-1"
+                      onClick={() => fireSafetyPhotoInputRef.current?.click()}
+                    >
                       <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">Upload</span>
+                      <span className="text-xs text-slate-500">
+                        {surveyImages.fireSafetyPhoto.fileName || 'Upload'}
+                      </span>
                     </Button>
+                    {surveyImages.fireSafetyPhoto.fileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => clearSurveyImage('fireSafetyPhoto')}
+                      >
+                        Clear
+                      </Button>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label className="text-xs">Rain Water Harvesting Photo</Label>
-                    <Button variant="outline" className="w-full h-20 flex flex-col gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      ref={rainWaterHarvestingPhotoInputRef}
+                      onChange={(e) => handleSurveyImageUpload(e, 'rainWaterHarvestingPhoto')}
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      className="w-full h-20 flex flex-col gap-1"
+                      onClick={() => rainWaterHarvestingPhotoInputRef.current?.click()}
+                    >
                       <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">Upload</span>
+                      <span className="text-xs text-slate-500">
+                        {surveyImages.rainWaterHarvestingPhoto.fileName || 'Upload'}
+                      </span>
                     </Button>
+                    {surveyImages.rainWaterHarvestingPhoto.fileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => clearSurveyImage('rainWaterHarvestingPhoto')}
+                      >
+                        Clear
+                      </Button>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label className="text-xs">Parking Photo</Label>
-                    <Button variant="outline" className="w-full h-20 flex flex-col gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      ref={parkingPhotoInputRef}
+                      onChange={(e) => handleSurveyImageUpload(e, 'parkingPhoto')}
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      className="w-full h-20 flex flex-col gap-1"
+                      onClick={() => parkingPhotoInputRef.current?.click()}
+                    >
                       <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">Upload</span>
+                      <span className="text-xs text-slate-500">
+                        {surveyImages.parkingPhoto.fileName || 'Upload'}
+                      </span>
                     </Button>
+                    {surveyImages.parkingPhoto.fileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => clearSurveyImage('parkingPhoto')}
+                      >
+                        Clear
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -790,7 +1168,7 @@ export default function PortionDialog({
             Cancel
           </Button>
           <Button onClick={handleSave} disabled={isSaving}>
-            {isSaving ? 'Saving...' : 'Save Portion'}
+            {isSaving ? 'Saving...' : isEditing ? 'Update Portion' : 'Save Portion'}
           </Button>
         </DialogFooter>
       </DialogContent>

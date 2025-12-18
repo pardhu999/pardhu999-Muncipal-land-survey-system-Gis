@@ -9,11 +9,7 @@ import { CheckCircle2, XCircle, Clock, MapPin, Building2, Home, Edit, RotateCcw,
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 
 import { Feature } from '../types';
-<<<<<<< HEAD
 import { fetchQAQCItems } from '../../api/qaqcapi';
-=======
-import { fetchQAQCItems, updateParcelQAQCStatus, updatePortionQAQCStatus, updateBuildingQAQCStatus } from '../../api/qaqcapi';
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
 
 interface QAQCViewProps {
   features: Feature[];
@@ -27,12 +23,11 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
   const [qaqcItems, setQaqcItems] = useState<Feature[]>(features);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-<<<<<<< HEAD
-=======
-  const [isActionInProgress, setIsActionInProgress] = useState(false);
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
   const hasLoadedRef = useRef(false);
   const SHOW_BOUNDARY_TAB = false;
+
+  const filterSupportedItems = (items: Feature[]): Feature[] =>
+    items.filter(item => item.type !== 'portion' || isBoundaryFeature(item));
 
   // Load QA/QC items from API only once when component mounts
   useEffect(() => {
@@ -44,12 +39,13 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
 
       try {
         const items = await fetchQAQCItems();
-        setQaqcItems(items);
+        const filteredItems = filterSupportedItems(items);
+        setQaqcItems(filteredItems);
         onFeaturesChange(items);
         hasLoadedRef.current = true;
         
         // Auto-select first pending item if available
-        const pending = items.filter(f => !f.properties?.is_zone_boundary && f.status === 'pending_qaqc');
+        const pending = filteredItems.filter(f => !f.properties?.is_zone_boundary && f.status === 'pending_qaqc');
         if (pending.length > 0) {
           setSelectedFeature(pending[0]);
         }
@@ -69,7 +65,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
   // Update local items when features prop changes (from parent)
   useEffect(() => {
     if (features.length > 0) {
-      setQaqcItems(features);
+      setQaqcItems(filterSupportedItems(features));
     }
   }, [features]);
 
@@ -79,7 +75,8 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
 
     try {
       const items = await fetchQAQCItems();
-      setQaqcItems(items);
+      const filteredItems = filterSupportedItems(items);
+      setQaqcItems(filteredItems);
       onFeaturesChange(items);
       
       // Update selected feature if it still exists
@@ -101,30 +98,13 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
     return feature.properties?.is_zone_boundary === true;
   };
 
-<<<<<<< HEAD
   const handleApprove = () => {
     if (selectedFeature) {
-=======
-  const handleApprove = async () => {
-    if (!selectedFeature) return;
-
-    try {
-      setIsActionInProgress(true);
-
-      // Parcels, buildings and portions currently have QA/QC status endpoints
-      if (selectedFeature.type === 'parcel') {
-        const parcelId = selectedFeature.properties.parcel_id;
-        await updateParcelQAQCStatus(parcelId, 'ACTIVE');
-      } else if (selectedFeature.type === 'building') {
-        const buildingId = selectedFeature.properties.building_id;
-        await updateBuildingQAQCStatus(buildingId, 'ACTIVE');
-      } else if (selectedFeature.type === 'portion') {
-        const portionId =
-          selectedFeature.properties.assessment_form_row_id || selectedFeature.id;
-        await updatePortionQAQCStatus(portionId, 'ACTIVE');
-      }
-
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
+      // Refresh data from API to get the latest status from backend
+      const refreshedItems = await fetchQAQCItems();
+      setQaqcItems(refreshedItems);
+      onFeaturesChange(refreshedItems);
+      
       const updatedItems = qaqcItems.map(f =>
         f.id === selectedFeature.id
           ? {
@@ -138,7 +118,6 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
       );
       setQaqcItems(updatedItems);
       onFeaturesChange(updatedItems);
-<<<<<<< HEAD
       alert(`✓ Approved: ${selectedFeature.type === 'parcel' ? selectedFeature.properties.parcel_id : selectedFeature.properties.building_id}`);
       setSelectedFeature(null);
       setReviewComment('');
@@ -147,7 +126,6 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
 
   const handleReject = () => {
     if (selectedFeature && reviewComment.trim()) {
-=======
       alert(
         `✓ Approved: ${
           selectedFeature.type === 'parcel'
@@ -195,7 +173,11 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
         await updatePortionQAQCStatus(portionId, 'REJECTED');
       }
 
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
+      // Refresh data from API to get the latest status from backend
+      const refreshedItems = await fetchQAQCItems();
+      setQaqcItems(refreshedItems);
+      onFeaturesChange(refreshedItems);
+      
       const updatedItems = qaqcItems.map(f =>
         f.id === selectedFeature.id
           ? {
@@ -209,13 +191,11 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
       );
       setQaqcItems(updatedItems);
       onFeaturesChange(updatedItems);
-<<<<<<< HEAD
       alert(`✗ Rejected: ${selectedFeature.type === 'parcel' ? selectedFeature.properties.parcel_id : selectedFeature.properties.building_id}`);
       setSelectedFeature(null);
       setReviewComment('');
     } else {
       alert('Please provide rejection comments');
-=======
       alert(
         `✗ Rejected: ${
           selectedFeature.type === 'parcel'
@@ -236,7 +216,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
       );
     } finally {
       setIsActionInProgress(false);
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
+
     }
   };
 
@@ -405,9 +385,9 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
   };
 
   return (
-    <div className="h-full flex bg-slate-50">
+    <div className="h-screen flex bg-slate-50 overflow-hidden">
       {/* Left Panel - Items List */}
-      <div className="w-96 bg-white border-r border-slate-200 flex flex-col shadow-lg">
+      <div className="w-96 bg-white border-r border-slate-200 flex flex-col shadow-lg overflow-y-auto">
         <div className="p-6 border-b border-slate-200 bg-linear-to-r from-slate-50 to-white">
           <div className="flex items-start justify-between mb-1">
             <div>
@@ -427,7 +407,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
           </div>
         </div>
 
-        <Tabs defaultValue="pending" className="flex-1 flex flex-col">
+        <Tabs defaultValue="pending" className="flex-1 flex flex-col overflow-hidden">
           <div className="px-4 pt-2">
             <TabsList className={`w-full grid ${SHOW_BOUNDARY_TAB ? 'grid-cols-4' : 'grid-cols-3'}`}>
               <TabsTrigger value="pending" className="gap-2 text-xs">
@@ -466,7 +446,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
             </div>
           )}
 
-          <ScrollArea className="flex-1">
+          <div className="flex-1 overflow-y-auto">
             <div className="p-4 space-y-3">
               <TabsContent value="pending" className="m-0 space-y-3">
                 {!isLoading && !loadError && pendingItems.length === 0 && (
@@ -509,7 +489,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                 </TabsContent>
               )}
             </div>
-          </ScrollArea>
+          </div>
         </Tabs>
       </div>
 
@@ -563,7 +543,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
             </div>
 
             <ScrollArea className="flex-1 p-6">
-              <div className="max-w-3xl space-y-6">
+              <div className="max-w-6xl space-y-6">
                 {/* Item Details */}
                 <Card>
                   <CardHeader>
@@ -688,16 +668,12 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
 
             {/* Action Buttons for Pending Review */}
             {selectedFeature.status === 'pending_qaqc' && (
-              <div className="bg-white border-t border-slate-200 p-6">
+              <div className="bg-white border-t border-slate-200 p-10">
                 <div className="max-w-3xl flex gap-3">
                   <Button
                     variant="outline"
                     className="flex-1 gap-2 border-red-200 text-red-600 hover:bg-red-50"
                     onClick={handleReject}
-<<<<<<< HEAD
-=======
-                    disabled={isActionInProgress}
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
                   >
                     <XCircle className="w-4 h-4" />
                     Reject
@@ -705,10 +681,6 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                   <Button
                     className="flex-1 gap-2 bg-green-600 hover:bg-green-700"
                     onClick={handleApprove}
-<<<<<<< HEAD
-=======
-                    disabled={isActionInProgress}
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     Approve

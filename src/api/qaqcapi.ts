@@ -3,23 +3,16 @@ import { API_BASE_URL } from '../constants/api';
 
 const PARCELS_ENDPOINT = `${API_BASE_URL}/api/parcels`;
 const BUILDINGS_ENDPOINT = `${API_BASE_URL}/api/buildings`;
-<<<<<<< HEAD
-=======
-const PORTIONS_ENDPOINT = `${API_BASE_URL}/api/portions`;
 const QAQC_PARCEL_ENDPOINT = `${API_BASE_URL}/api/qaqc/parcel`;
 const QAQC_PORTION_ENDPOINT = `${API_BASE_URL}/api/qaqc/portion`;
 const QAQC_BUILDING_ENDPOINT = `${API_BASE_URL}/api/qaqc/building`;
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
+
 
 type RawQAQCItem = Record<string, any>;
 
 const STATUS_MAP: Record<string, FeatureStatus> = {
   approved: 'approved',
   approve: 'approved',
-<<<<<<< HEAD
-=======
-  active: 'approved',
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
   rejected: 'rejected',
   reject: 'rejected',
   pending: 'pending_qaqc',
@@ -59,13 +52,7 @@ const parseStatus = (item: RawQAQCItem): FeatureStatus => {
     }
   }
 
-  // If item is in QA/QC queue (from /api/parcels endpoint), it's likely pending
-  // Check send_to_qaqc flag or assume pending if no explicit status
-  if (item.send_to_qaqc === true || item.sendToQaqc === true) {
-    return 'pending_qaqc';
-  }
-
-  // If explicitly approved/rejected, use that
+  // Check boolean flags for approval/rejection status (check these before send_to_qaqc)
   if (item.isApproved === true || item.qaqcApproved === true || item.approved === true) {
     return 'approved';
   }
@@ -74,8 +61,22 @@ const parseStatus = (item: RawQAQCItem): FeatureStatus => {
     return 'rejected';
   }
 
+  // If item is in QA/QC queue (from /api/parcels endpoint), it's likely pending
+  // Check send_to_qaqc flag or assume pending if no explicit status
+  if (item.send_to_qaqc === true || item.sendToQaqc === true) {
+    return 'pending_qaqc';
+  }
+
   // Default to pending_qaqc for items in QA/QC queue (since they're being reviewed)
   // This ensures items from the parcels API show up in pending list
+  // BUT: if status field exists but wasn't recognized, don't default to pending
+  // This prevents approved items from showing as pending
+  if (item.status || item.qaqc_status || item.qaqcStatus) {
+    // Status field exists but wasn't recognized - this shouldn't happen, but if it does,
+    // we should log it and default to pending to be safe
+    console.warn('Unrecognized status value:', item.status || item.qaqc_status || item.qaqcStatus);
+  }
+  
   return 'pending_qaqc';
 };
 
@@ -360,7 +361,7 @@ const fetchFromEndpoint = async (
 export const fetchQAQCItems = async (
   signal?: AbortSignal
 ): Promise<Feature[]> => {
-<<<<<<< HEAD
+  // Fetch from parcels and buildings endpoints in parallel
   try {
     // Fetch from both parcels and buildings endpoints in parallel
     const [parcelsData, buildingsData] = await Promise.all([
@@ -393,13 +394,10 @@ export const fetchQAQCItems = async (
         throw error;
       }
     }
-=======
-  // Fetch from parcels, buildings, and portions endpoints in parallel
   // Use allSettled to continue even if some endpoints fail
   const results = await Promise.allSettled([
     fetchFromEndpoint(PARCELS_ENDPOINT, signal),
     fetchFromEndpoint(BUILDINGS_ENDPOINT, signal),
-    fetchFromEndpoint(PORTIONS_ENDPOINT, signal),
   ]);
 
   // Collect successful results
@@ -526,12 +524,8 @@ export const updateBuildingQAQCStatus = async (
 
   if (!response.ok) {
     throw new Error(await buildErrorMessage(response));
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
+
   }
 };
 
 
-<<<<<<< HEAD
-=======
-
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
