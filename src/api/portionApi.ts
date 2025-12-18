@@ -48,6 +48,13 @@ export interface CreatePortionRequest {
   sendToQaqc: boolean;
   waterConnectionBill?: string;
   electricBill?: string;
+  propertyImage1?: string;
+  propertyImage2?: string;
+  surveyImage?: string;
+  solarPanelPhoto?: string;
+  fireSafetyPhoto?: string;
+  rainWaterHarvestingPhoto?: string;
+  parkingPhoto?: string;
 }
 
 export interface PortionApiResponse {

@@ -155,10 +155,26 @@ export default function PortionDialog({
     waterConnectionBill: { fileName: '', data: '' },
     electricBill: { fileName: '', data: '' }
   });
+  const [surveyImages, setSurveyImages] = useState({
+    propertyImage1: { fileName: '', data: '' },
+    propertyImage2: { fileName: '', data: '' },
+    surveyImage: { fileName: '', data: '' },
+    solarPanelPhoto: { fileName: '', data: '' },
+    fireSafetyPhoto: { fileName: '', data: '' },
+    rainWaterHarvestingPhoto: { fileName: '', data: '' },
+    parkingPhoto: { fileName: '', data: '' }
+  });
   const isEditing = Boolean(portionToEdit);
 
   const waterBillInputRef = useRef<HTMLInputElement>(null);
   const electricBillInputRef = useRef<HTMLInputElement>(null);
+  const propertyImage1InputRef = useRef<HTMLInputElement>(null);
+  const propertyImage2InputRef = useRef<HTMLInputElement>(null);
+  const surveyImageInputRef = useRef<HTMLInputElement>(null);
+  const solarPanelPhotoInputRef = useRef<HTMLInputElement>(null);
+  const fireSafetyPhotoInputRef = useRef<HTMLInputElement>(null);
+  const rainWaterHarvestingPhotoInputRef = useRef<HTMLInputElement>(null);
+  const parkingPhotoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isOpen) {
@@ -179,6 +195,15 @@ export default function PortionDialog({
     setBillUploads({
       waterConnectionBill: { fileName: '', data: '' },
       electricBill: { fileName: '', data: '' }
+    });
+    setSurveyImages({
+      propertyImage1: { fileName: '', data: '' },
+      propertyImage2: { fileName: '', data: '' },
+      surveyImage: { fileName: '', data: '' },
+      solarPanelPhoto: { fileName: '', data: '' },
+      fireSafetyPhoto: { fileName: '', data: '' },
+      rainWaterHarvestingPhoto: { fileName: '', data: '' },
+      parkingPhoto: { fileName: '', data: '' }
     });
     setSuccessMessage(null);
     setError(null);
@@ -231,6 +256,38 @@ export default function PortionDialog({
 
   const clearBillUpload = (type: 'waterConnectionBill' | 'electricBill') => {
     setBillUploads((prev) => ({
+      ...prev,
+      [type]: { fileName: '', data: '' }
+    }));
+  };
+
+  const handleSurveyImageUpload = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+    type: 'propertyImage1' | 'propertyImage2' | 'surveyImage' | 'solarPanelPhoto' | 'fireSafetyPhoto' | 'rainWaterHarvestingPhoto' | 'parkingPhoto'
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    try {
+      const base64 = await fileToBase64(file);
+      setSurveyImages((prev) => ({
+        ...prev,
+        [type]: {
+          fileName: file.name,
+          data: base64
+        }
+      }));
+    } catch {
+      setError('Unable to read the selected file. Please try again.');
+    } finally {
+      event.target.value = '';
+    }
+  };
+
+  const clearSurveyImage = (type: 'propertyImage1' | 'propertyImage2' | 'surveyImage' | 'solarPanelPhoto' | 'fireSafetyPhoto' | 'rainWaterHarvestingPhoto' | 'parkingPhoto') => {
+    setSurveyImages((prev) => ({
       ...prev,
       [type]: { fileName: '', data: '' }
     }));
@@ -291,7 +348,14 @@ export default function PortionDialog({
         surveyStatus: formData.survey_status,
         sendToQaqc: formData.send_to_qaqc,
         waterConnectionBill: billUploads.waterConnectionBill.data || undefined,
-        electricBill: billUploads.electricBill.data || undefined
+        electricBill: billUploads.electricBill.data || undefined,
+        propertyImage1: surveyImages.propertyImage1.data || undefined,
+        propertyImage2: surveyImages.propertyImage2.data || undefined,
+        surveyImage: surveyImages.surveyImage.data || undefined,
+        solarPanelPhoto: surveyImages.solarPanelPhoto.data || undefined,
+        fireSafetyPhoto: surveyImages.fireSafetyPhoto.data || undefined,
+        rainWaterHarvestingPhoto: surveyImages.rainWaterHarvestingPhoto.data || undefined,
+        parkingPhoto: surveyImages.parkingPhoto.data || undefined
       };
 
       let resolvedPortionId = fallbackPortionId;
@@ -861,52 +925,227 @@ export default function PortionDialog({
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
                     <Label className="text-xs">Property Image 1</Label>
-                    <Button variant="outline" className="w-full h-20 flex flex-col gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      ref={propertyImage1InputRef}
+                      onChange={(e) => handleSurveyImageUpload(e, 'propertyImage1')}
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      className="w-full h-20 flex flex-col gap-1"
+                      onClick={() => propertyImage1InputRef.current?.click()}
+                    >
                       <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">Upload</span>
+                      <span className="text-xs text-slate-500">
+                        {surveyImages.propertyImage1.fileName || 'Upload'}
+                      </span>
                     </Button>
+                    {surveyImages.propertyImage1.fileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => clearSurveyImage('propertyImage1')}
+                      >
+                        Clear
+                      </Button>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label className="text-xs">Property Image 2</Label>
-                    <Button variant="outline" className="w-full h-20 flex flex-col gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      ref={propertyImage2InputRef}
+                      onChange={(e) => handleSurveyImageUpload(e, 'propertyImage2')}
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      className="w-full h-20 flex flex-col gap-1"
+                      onClick={() => propertyImage2InputRef.current?.click()}
+                    >
                       <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">Upload</span>
+                      <span className="text-xs text-slate-500">
+                        {surveyImages.propertyImage2.fileName || 'Upload'}
+                      </span>
                     </Button>
+                    {surveyImages.propertyImage2.fileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => clearSurveyImage('propertyImage2')}
+                      >
+                        Clear
+                      </Button>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label className="text-xs">Survey Image</Label>
-                    <Button variant="outline" className="w-full h-20 flex flex-col gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      ref={surveyImageInputRef}
+                      onChange={(e) => handleSurveyImageUpload(e, 'surveyImage')}
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      className="w-full h-20 flex flex-col gap-1"
+                      onClick={() => surveyImageInputRef.current?.click()}
+                    >
                       <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">Upload</span>
+                      <span className="text-xs text-slate-500">
+                        {surveyImages.surveyImage.fileName || 'Upload'}
+                      </span>
                     </Button>
+                    {surveyImages.surveyImage.fileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => clearSurveyImage('surveyImage')}
+                      >
+                        Clear
+                      </Button>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label className="text-xs">Solar Panel Photo</Label>
-                    <Button variant="outline" className="w-full h-20 flex flex-col gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      ref={solarPanelPhotoInputRef}
+                      onChange={(e) => handleSurveyImageUpload(e, 'solarPanelPhoto')}
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      className="w-full h-20 flex flex-col gap-1"
+                      onClick={() => solarPanelPhotoInputRef.current?.click()}
+                    >
                       <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">Upload</span>
+                      <span className="text-xs text-slate-500">
+                        {surveyImages.solarPanelPhoto.fileName || 'Upload'}
+                      </span>
                     </Button>
+                    {surveyImages.solarPanelPhoto.fileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => clearSurveyImage('solarPanelPhoto')}
+                      >
+                        Clear
+                      </Button>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label className="text-xs">Fire Safety Photo</Label>
-                    <Button variant="outline" className="w-full h-20 flex flex-col gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      ref={fireSafetyPhotoInputRef}
+                      onChange={(e) => handleSurveyImageUpload(e, 'fireSafetyPhoto')}
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      className="w-full h-20 flex flex-col gap-1"
+                      onClick={() => fireSafetyPhotoInputRef.current?.click()}
+                    >
                       <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">Upload</span>
+                      <span className="text-xs text-slate-500">
+                        {surveyImages.fireSafetyPhoto.fileName || 'Upload'}
+                      </span>
                     </Button>
+                    {surveyImages.fireSafetyPhoto.fileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => clearSurveyImage('fireSafetyPhoto')}
+                      >
+                        Clear
+                      </Button>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label className="text-xs">Rain Water Harvesting Photo</Label>
-                    <Button variant="outline" className="w-full h-20 flex flex-col gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      ref={rainWaterHarvestingPhotoInputRef}
+                      onChange={(e) => handleSurveyImageUpload(e, 'rainWaterHarvestingPhoto')}
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      className="w-full h-20 flex flex-col gap-1"
+                      onClick={() => rainWaterHarvestingPhotoInputRef.current?.click()}
+                    >
                       <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">Upload</span>
+                      <span className="text-xs text-slate-500">
+                        {surveyImages.rainWaterHarvestingPhoto.fileName || 'Upload'}
+                      </span>
                     </Button>
+                    {surveyImages.rainWaterHarvestingPhoto.fileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => clearSurveyImage('rainWaterHarvestingPhoto')}
+                      >
+                        Clear
+                      </Button>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label className="text-xs">Parking Photo</Label>
-                    <Button variant="outline" className="w-full h-20 flex flex-col gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      ref={parkingPhotoInputRef}
+                      onChange={(e) => handleSurveyImageUpload(e, 'parkingPhoto')}
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      className="w-full h-20 flex flex-col gap-1"
+                      onClick={() => parkingPhotoInputRef.current?.click()}
+                    >
                       <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">Upload</span>
+                      <span className="text-xs text-slate-500">
+                        {surveyImages.parkingPhoto.fileName || 'Upload'}
+                      </span>
                     </Button>
+                    {surveyImages.parkingPhoto.fileName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => clearSurveyImage('parkingPhoto')}
+                      >
+                        Clear
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
