@@ -130,13 +130,6 @@ export default function MapCanvas({
 
   const selectedFeatureGeometry = selectedFeature ? projectedGeometries.get(selectedFeature.id) ?? null : null;
 
-<<<<<<< HEAD
-  useEffect(() => {
-    if (!isMapReady || !mapRef.current) return;
-
-    const wgsFeatures = features.filter(
-      feature => feature.coordinateSystem === 'wgs84' && feature.latLngGeometry && feature.latLngGeometry.length > 0
-=======
   // Auto-fit all WGS84 features when map is ready (initial load).
   // When a specific feature is selected (e.g. from QA/QC "Edit in Map View"),
   // a separate effect below will zoom just to that feature instead.
@@ -154,7 +147,6 @@ export default function MapCanvas({
         feature.coordinateSystem === 'wgs84' &&
         feature.latLngGeometry &&
         feature.latLngGeometry.length > 0
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
     );
 
     if (wgsFeatures.length === 0) {
@@ -204,9 +196,6 @@ export default function MapCanvas({
         { padding: [80, 80] }
       );
     }
-<<<<<<< HEAD
-  }, [features, isMapReady]);
-=======
   }, [features, isMapReady, selectedFeature]);
 
   // When coming from QA/QC "Edit in Map View", App passes selectedFeatureId,
@@ -237,7 +226,6 @@ export default function MapCanvas({
       setDrawingPoints([]);
     }
   }, [selectedFeature, isMapReady]);
->>>>>>> fab4c1b557ca2ba827f217ba72fb36e77abef129
 
   // Calculate area of polygon
   const calculateArea = (points: Point[]): number => {

@@ -5,7 +5,7 @@ import { Label } from '../../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
 import { Switch } from '../../ui/switch';
 import { Textarea } from '../../ui/textarea';
-import { Camera, FileText, Home } from 'lucide-react';
+import { Camera, Edit3, FileText, Home } from 'lucide-react';
 import { Button } from '../../ui/button';
 import { Badge } from '../../ui/badge';
 import { Separator } from '../../ui/separator';
@@ -46,7 +46,15 @@ export type BuildingFormHandle = {
 };
 
 const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
-  ({ feature, onUpdate, portions, parentParcel = null, readOnly = false, isEditModeActive = false }, ref) => {
+  ({
+    feature,
+    onUpdate,
+    portions,
+    parentParcel = null,
+    readOnly = false,
+    isEditModeActive = false,
+    onEditPortion,
+  }, ref) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [apiSuccess, setApiSuccess] = useState(false);

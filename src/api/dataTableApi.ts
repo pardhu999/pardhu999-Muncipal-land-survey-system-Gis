@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../constants/api';
+import { API_BASE_URL, getAuthHeaders } from '../constants/api';
 
 const BUILDINGS_ENDPOINT = `${API_BASE_URL}/api/buildings`;
 const PORTIONS_ENDPOINT = `${API_BASE_URL}/api/portions`;
@@ -73,6 +73,7 @@ const requestJson = async <T>(url: string): Promise<T> => {
     method: 'GET',
     headers: {
       accept: '*/*',
+      ...getAuthHeaders(),
     },
   });
 

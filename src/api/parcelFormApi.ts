@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../constants/api';
+import { API_BASE_URL, getAuthHeaders } from '../constants/api';
 
 const PARCELS_ENDPOINT = `${API_BASE_URL}/api/parcels`;
 
@@ -87,6 +87,7 @@ const requestJson = async <T>(
     method,
     headers: {
       Accept: 'application/json, */*',
+      ...getAuthHeaders(),
       ...(method !== 'GET' && body ? { 'Content-Type': 'application/json' } : {}),
     },
     ...(method !== 'GET' && body ? { body: JSON.stringify(body) } : {}),
@@ -182,6 +183,9 @@ export const uploadParcelAttachments = async (
 
   const response = await fetch(getAttachmentsEndpoint(parcelId), {
     method: 'POST',
+    headers: {
+      ...getAuthHeaders(),
+    },
     body: formData,
   });
 

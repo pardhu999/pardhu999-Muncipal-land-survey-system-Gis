@@ -1,5 +1,5 @@
 import { Feature, FeatureStatus, LatLngTuple } from '../components/types';
-import { API_BASE_URL } from '../constants/api';
+import { API_BASE_URL, getAuthHeaders } from '../constants/api';
 
 const PARCELS_ENDPOINT = `${API_BASE_URL}/api/parcels`;
 const BUILDINGS_ENDPOINT = `${API_BASE_URL}/api/buildings`;
@@ -342,6 +342,7 @@ const fetchFromEndpoint = async (
     method: 'GET',
     headers: {
       Accept: 'application/json, */*',
+      ...getAuthHeaders(),
     },
     signal,
   });
@@ -394,33 +395,7 @@ export const fetchQAQCItems = async (
         throw error;
       }
     }
-  // Use allSettled to continue even if some endpoints fail
-  const results = await Promise.allSettled([
-    fetchFromEndpoint(PARCELS_ENDPOINT, signal),
-    fetchFromEndpoint(BUILDINGS_ENDPOINT, signal),
-  ]);
-
-  // Collect successful results
-  const allItems: RawQAQCItem[] = [];
-  results.forEach((result) => {
-    if (result.status === 'fulfilled') {
-      allItems.push(...result.value);
-    } else {
-      // Log error but continue with other endpoints
-      console.warn('Failed to fetch from one of the QA/QC endpoints:', result.reason);
-    }
-  });
-
-  // If all endpoints failed, throw an error
-  if (allItems.length === 0 && results.every(r => r.status === 'rejected')) {
-    const firstError = results.find(r => r.status === 'rejected');
-    throw firstError?.status === 'rejected' ? firstError.reason : new Error('All QA/QC endpoints failed');
   }
-
-  // Normalize and filter
-  return allItems
-    .map((item, index) => normalizeQAQCItem(item, index))
-    .filter((feature): feature is Feature => feature !== null);
 };
 
 type QAQCStatus = 'ACTIVE' | 'REJECTED';
@@ -451,6 +426,7 @@ export const updateParcelQAQCStatus = async (
     method: 'PUT',
     headers: {
       Accept: '*/*',
+      ...getAuthHeaders(),
     },
   });
 
@@ -485,6 +461,7 @@ export const updatePortionQAQCStatus = async (
     method: 'PUT',
     headers: {
       Accept: '*/*',
+      ...getAuthHeaders(),
     },
   });
 
@@ -519,6 +496,7 @@ export const updateBuildingQAQCStatus = async (
     method: 'PUT',
     headers: {
       Accept: '*/*',
+      ...getAuthHeaders(),
     },
   });
 

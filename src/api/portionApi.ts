@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../constants/api';
+import { API_BASE_URL, getAuthHeaders } from '../constants/api';
 
 const PORTIONS_ENDPOINT = `${API_BASE_URL}/api/portions`;
 
@@ -121,6 +121,7 @@ export const createPortion = async (
     headers: {
       Accept: '*/*',
       'Content-Type': 'application/json',
+      ...getAuthHeaders(),
     },
     body: JSON.stringify(payload),
   });
@@ -150,7 +151,8 @@ export const updatePortion = async (
     method: 'PUT',
     headers: {
       Accept: '*/*',
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
     },
     body: JSON.stringify(payload)
   });

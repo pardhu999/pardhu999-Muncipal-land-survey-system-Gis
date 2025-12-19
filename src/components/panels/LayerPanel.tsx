@@ -189,7 +189,12 @@ export default function LayerPanel({
                 <h2 className="text-slate-800">Layers</h2>
               </div>
               <button
-                onClick={onToggle}
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onToggle();
+                }}
                 className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors"
               >
                 <ChevronLeft className="w-4 h-4 text-slate-600" />
@@ -404,8 +409,13 @@ export default function LayerPanel({
       {/* Toggle Button when Closed */}
       {!isOpen && (
         <button
-          onClick={onToggle}
-          className="absolute left-0 top-20 bg-white border border-slate-200 rounded-r-xl p-3 shadow-lg hover:bg-blue-50 hover:border-blue-300 transition-all z-10 group"
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onToggle();
+          }}
+          className="absolute left-0 top-20 bg-white border border-slate-200 rounded-r-xl p-3 shadow-lg hover:bg-blue-50 hover:border-blue-300 transition-all z-50 group"
           title="Show Layers Panel"
         >
           <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-blue-600" />

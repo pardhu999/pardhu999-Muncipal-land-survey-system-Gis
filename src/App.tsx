@@ -3,14 +3,42 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs';
 import MapView from './components/map/MapView';
 import DataTableView from './components/datatable/DataTableView';
 import QAQCView from './components/qaqc/QAQCView';
-import { MapIcon, TableIcon, ClipboardCheckIcon } from 'lucide-react';
+import { MapIcon, TableIcon, ClipboardCheckIcon, LogOut } from 'lucide-react';
 import { Feature } from './components/types';
 import { mergePortionFeatures } from './utils/portionFeatures';
+import LoginPage from './components/auth/LoginPage';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './components/ui/alert-dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from './components/ui/dropdown-menu';
 
 export default function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return !!localStorage.getItem('auth_token');
+  });
+  const [userEmail, setUserEmail] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return localStorage.getItem('auth_email');
+  });
   const [activeTab, setActiveTab] = useState('map');
   const [selectedFeatureIdForEdit, setSelectedFeatureIdForEdit] = useState<string | null>(null);
   const [features, setFeatures] = useState<Feature[]>([]);
+  const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
   
   // Features are loaded from backend API only - no localStorage or mock data
   // MapView component handles loading data from API on mount
@@ -78,6 +106,24 @@ export default function App() {
     }
   }, [activeTab, selectedFeatureIdForEdit]);
 
+  if (!isAuthenticated) {
+    return (
+      <LoginPage
+        onLoginSuccess={(result, email) => {
+          // Allow backend to drive auth; we already stored token in LoginPage if present
+          if (result?.token) {
+            localStorage.setItem('auth_token', result.token);
+          }
+          if (email) {
+            localStorage.setItem('auth_email', email);
+            setUserEmail(email);
+          }
+          setIsAuthenticated(true);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="h-screen w-full overflow-x-hidden flex flex-col bg-slate-50">
       {/* Header */}
@@ -92,10 +138,80 @@ export default function App() {
           </div>
         </div>
         <div className="flex items-center gap-4">
-          <span className="text-slate-300 text-sm">John Surveyor</span>
-          <div className="w-9 h-9 bg-blue-600 rounded-full flex items-center justify-center ring-2 ring-blue-400/30">
-            <span className="text-white text-sm">JS</span>
-          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="flex items-center gap-3 rounded-full px-1 py-1 hover:bg-slate-800/60 transition-colors">
+                <div className="w-9 h-9 bg-blue-600 rounded-full flex items-center justify-center ring-2 ring-blue-400/30">
+                  <span className="text-white text-sm">
+                    {userEmail
+                      ? userEmail
+                          .split('@')[0]
+                          .slice(0, 1)
+                          .toUpperCase()
+                      : 'U'}
+                  </span>
+                </div>
+                <div className="flex flex-col leading-tight text-left">
+                  <span className="text-sm font-semibold text-slate-100">
+                    {userEmail ? userEmail.split('@')[0] : 'User'}
+                  </span>
+                  <span className="text-xs text-slate-400">
+                    {userEmail ?? '—'}
+                  </span>
+                </div>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="min-w-56 bg-slate-900 border-slate-700 text-slate-50">
+              <DropdownMenuLabel className="flex flex-col gap-0.5">
+                <span className="text-sm font-semibold">
+                  {userEmail ? userEmail.split('@')[0] : 'User'}
+                </span>
+                <span className="text-xs text-slate-400">
+                  {userEmail ?? '—'}
+                </span>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                className="text-red-500 cursor-pointer"
+                onSelect={(event) => {
+                  event.preventDefault();
+                  setLogoutDialogOpen(true);
+                }}
+              >
+                <LogOut className="w-4 h-4" />
+                Logout
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <AlertDialog open={logoutDialogOpen} onOpenChange={setLogoutDialogOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Log out?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  You&apos;ll be signed out of the Municipal Land Survey System and will need to
+                  log in again to continue.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={async () => {
+                    const { apiService } = await import('./api/ApiService');
+                    await apiService.logout();
+                    localStorage.removeItem('auth_token');
+                    localStorage.removeItem('auth_email');
+                    setUserEmail(null);
+                    setIsAuthenticated(false);
+                  }}
+                  className="bg-red-600 hover:bg-red-700"
+                >
+                  Log out
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
       </header>
 

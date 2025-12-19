@@ -1,5 +1,5 @@
 import { Feature, LatLngTuple, CoordinateSystem } from '../components/types';
-import { API_BASE_URL } from "../constants/api";
+import { API_BASE_URL, getAuthHeaders } from "../constants/api";
 // GeoJSON types
 interface GeoJSONPoint {
   type: 'Point';
@@ -541,7 +541,8 @@ export const fetchGeoJSONData = async (timeoutMs: number = 30000): Promise<Featu
     const response = await fetch(apiUrl, {
       method: 'GET',
       headers: {
-        'accept': '*/*',
+        accept: '*/*',
+        ...getAuthHeaders(),
       },
       signal: controller.signal,
     });

@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../constants/api';
+import { API_BASE_URL, getAuthHeaders } from '../constants/api';
 
 const BUILDINGS_ENDPOINT = `${API_BASE_URL}/api/buildings`;
 
@@ -76,7 +76,8 @@ const requestJson = async <T>(url: string, body: unknown): Promise<T> => {
     method: 'POST',
     headers: {
       Accept: '*/*',
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
     },
     body: JSON.stringify(body)
   });
@@ -134,6 +135,9 @@ export const uploadBuildingAttachments = async (
 
   const response = await fetch(getBuildingAttachmentsEndpoint(buildingId), {
     method: 'POST',
+    headers: {
+      ...getAuthHeaders(),
+    },
     body: formData
   });
 

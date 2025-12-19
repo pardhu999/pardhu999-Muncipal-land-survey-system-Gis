@@ -9,7 +9,12 @@ import { CheckCircle2, XCircle, Clock, MapPin, Building2, Home, Edit, RotateCcw,
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 
 import { Feature } from '../types';
-import { fetchQAQCItems } from '../../api/qaqcapi';
+import {
+  fetchQAQCItems,
+  updateParcelQAQCStatus,
+  updatePortionQAQCStatus,
+  updateBuildingQAQCStatus,
+} from '../../api/qaqcapi';
 
 interface QAQCViewProps {
   features: Feature[];
@@ -23,6 +28,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
   const [qaqcItems, setQaqcItems] = useState<Feature[]>(features);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [isActionInProgress, setIsActionInProgress] = useState(false);
   const hasLoadedRef = useRef(false);
   const SHOW_BOUNDARY_TAB = false;
 
@@ -98,34 +104,44 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
     return feature.properties?.is_zone_boundary === true;
   };
 
-  const handleApprove = () => {
-    if (selectedFeature) {
+  const handleApprove = async () => {
+    if (!selectedFeature) return;
+
+    try {
+      setIsActionInProgress(true);
+
+      // Update backend QA/QC status first
+      if (selectedFeature.type === 'parcel') {
+        const parcelId = selectedFeature.properties.parcel_id;
+        await updateParcelQAQCStatus(parcelId, 'ACTIVE');
+      } else if (selectedFeature.type === 'building') {
+        const buildingId = selectedFeature.properties.building_id;
+        await updateBuildingQAQCStatus(buildingId, 'ACTIVE');
+      } else if (selectedFeature.type === 'portion') {
+        const portionId =
+          selectedFeature.properties.assessment_form_row_id || selectedFeature.id;
+        await updatePortionQAQCStatus(portionId, 'ACTIVE');
+      }
+
       // Refresh data from API to get the latest status from backend
       const refreshedItems = await fetchQAQCItems();
       setQaqcItems(refreshedItems);
       onFeaturesChange(refreshedItems);
-      
-      const updatedItems = qaqcItems.map(f =>
+
+      // Update local state for the approved item
+      const updatedItems = refreshedItems.map(f =>
         f.id === selectedFeature.id
           ? {
               ...f,
               status: 'approved' as const,
               qaqc_approved_by: 'QA Manager',
               qaqc_approved_at: new Date().toISOString(),
-              qaqc_remarks: reviewComment || undefined
+              qaqc_remarks: reviewComment || undefined,
             }
           : f
       );
       setQaqcItems(updatedItems);
       onFeaturesChange(updatedItems);
-      alert(`✓ Approved: ${selectedFeature.type === 'parcel' ? selectedFeature.properties.parcel_id : selectedFeature.properties.building_id}`);
-      setSelectedFeature(null);
-      setReviewComment('');
-    }
-  };
-
-  const handleReject = () => {
-    if (selectedFeature && reviewComment.trim()) {
       alert(
         `✓ Approved: ${
           selectedFeature.type === 'parcel'
@@ -177,25 +193,20 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
       const refreshedItems = await fetchQAQCItems();
       setQaqcItems(refreshedItems);
       onFeaturesChange(refreshedItems);
-      
-      const updatedItems = qaqcItems.map(f =>
+
+      const updatedItems = refreshedItems.map(f =>
         f.id === selectedFeature.id
           ? {
               ...f,
               status: 'rejected' as const,
               qaqc_remarks: reviewComment,
               qaqc_approved_by: 'QA Manager',
-              qaqc_approved_at: new Date().toISOString()
+              qaqc_approved_at: new Date().toISOString(),
             }
           : f
       );
       setQaqcItems(updatedItems);
       onFeaturesChange(updatedItems);
-      alert(`✗ Rejected: ${selectedFeature.type === 'parcel' ? selectedFeature.properties.parcel_id : selectedFeature.properties.building_id}`);
-      setSelectedFeature(null);
-      setReviewComment('');
-    } else {
-      alert('Please provide rejection comments');
       alert(
         `✗ Rejected: ${
           selectedFeature.type === 'parcel'
@@ -216,7 +227,6 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
       );
     } finally {
       setIsActionInProgress(false);
-
     }
   };
 
@@ -670,18 +680,20 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
             {selectedFeature.status === 'pending_qaqc' && (
               <div className="bg-white border-t border-slate-200 p-10">
                 <div className="max-w-3xl flex gap-3">
-                  <Button
-                    variant="outline"
-                    className="flex-1 gap-2 border-red-200 text-red-600 hover:bg-red-50"
-                    onClick={handleReject}
-                  >
+                    <Button
+                      variant="outline"
+                      className="flex-1 gap-2 border-red-200 text-red-600 hover:bg-red-50"
+                      onClick={handleReject}
+                      disabled={isActionInProgress}
+                    >
                     <XCircle className="w-4 h-4" />
                     Reject
                   </Button>
-                  <Button
-                    className="flex-1 gap-2 bg-green-600 hover:bg-green-700"
-                    onClick={handleApprove}
-                  >
+                    <Button
+                      className="flex-1 gap-2 bg-green-600 hover:bg-green-700"
+                      onClick={handleApprove}
+                      disabled={isActionInProgress}
+                    >
                     <CheckCircle2 className="w-4 h-4" />
                     Approve
                   </Button>

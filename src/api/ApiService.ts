@@ -1,11 +1,12 @@
 import { API_ENDPOINTS } from './config/apiEndpoints';
 import { Feature } from '../components/types';
+import { API_BASE_URL, getAuthHeaders } from '../constants/api';
 
 // API Service class for handling all API calls
 class ApiService {
   private baseURL: string;
 
-  constructor(baseURL: string = '') {
+  constructor(baseURL: string = API_BASE_URL) {
     this.baseURL = baseURL;
   }
 
@@ -15,10 +16,11 @@ class ApiService {
     options: RequestInit = {}
   ): Promise<T> {
     const url = `${this.baseURL}${endpoint}`;
-    
+
     const config: RequestInit = {
       headers: {
         'Content-Type': 'application/json',
+        ...getAuthHeaders(),
         ...options.headers,
       },
       ...options,
@@ -65,6 +67,25 @@ class ApiService {
     return this.request<void>(API_ENDPOINTS.features.delete(id), {
       method: 'DELETE',
     });
+  }
+
+  // Authentication
+  async login(payload: { email: string; password: string }): Promise<any> {
+    return this.request('/api/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await this.request('/api/logout', {
+        method: 'POST',
+      });
+    } catch (error) {
+      // Log but don't block local logout if backend is unavailable
+      console.error('Logout request failed:', error);
+    }
   }
 
   // Batch operations
