@@ -23,9 +23,11 @@ spec:
         app: gis-automation-ui
         version: v1
     spec:
+      imagePullSecrets:
+      - name: acr-secret
       containers:
       - name: gis-automation-ui
-        image: allvysharedacr.azurecr.io/gis-automation-ui:latest
+        image: allvysharedacr.azurecr.io/gis-automation-ui:fix1
         imagePullPolicy: IfNotPresent
         ports:
         - name: http
