@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gis-automation-config
+  namespace: gis-automation
+  labels:
+    app: gis-automation-ui
+data:
+  # API Configuration
+  VITE_API_BASE_URL: "http://48.194.28.58"
+  
+  # Feature flags
+  VITE_ENABLE_QAQC: "true"
+  VITE_ENABLE_ANALYTICS: "true"
+  
+  # Logging
+  LOG_LEVEL: "info"
+  
+  # Add more environment variables as needed
+  # VITE_MAP_CENTER_LAT: "11.93"
+  # VITE_MAP_CENTER_LNG: "92.74"

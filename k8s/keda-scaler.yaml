@@ -1,0 +1,28 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: gis-automation-ui
+  namespace: gis-automation
+  labels:
+    app: gis-automation-ui
+spec:
+  scaleTargetRef:
+    name: gis-automation-ui
+    kind: Deployment
+  minReplicaCount: 1
+  maxReplicaCount: 5
+  cooldownPeriod: 300
+  idleReplicaCount: 1
+  pollingInterval: 30
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: cpu
+    metadata:
+      type: Utilization
+      value: "60"
+  - type: memory
+    metadata:
+      type: Utilization
+      value: "80"

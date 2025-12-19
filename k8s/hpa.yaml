@@ -1,0 +1,5 @@
+# This file has been replaced by KEDA ScaledObject configuration
+# See keda-scaler.yaml for the KEDA-based autoscaling configuration
+#
+# KEDA (Kubernetes Event-Driven Autoscaling) provides more advanced
+# autoscaling capabilities including scale-to-zero functionality.
