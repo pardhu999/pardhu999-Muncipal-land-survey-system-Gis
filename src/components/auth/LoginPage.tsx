@@ -5,7 +5,7 @@ import { Label } from '../ui/label';
 import { Button } from '../ui/button';
 import { Alert, AlertDescription } from '../ui/alert';
 import { apiService } from '../../api/ApiService';
-import { Mail, Lock, FileText } from 'lucide-react';
+import { Mail, Lock, FileText, Eye, EyeOff } from 'lucide-react';
 
 interface LoginPageProps {
   onLoginSuccess: (tokenOrUser: any, email: string) => void;
@@ -16,6 +16,7 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [password, setPassword] = useState('admin123');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,41 +45,49 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-slate-50 via-slate-100 to-slate-200">
-      <Card className="w-full max-w-md overflow-hidden shadow-2xl border-0 bg-white">
-        {/* Top blue header */}
-        <div className="bg-blue-600 px-6 py-5 flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-blue-500/90 flex items-center justify-center shadow-lg border border-white/10">
+    <div className="min-h-screen w-full flex items-center justify-center  relative overflow-hidden">
+      {/* Animated background elements */}
+      <div className="absolute inset-0 overflow-hidden">
+        <div className="absolute -top-40 -right-40 w-80 h-80 bg-blue-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob"></div>
+        <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-purple-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob animation-delay-2000"></div>
+        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-80 h-80 bg-indigo-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob animation-delay-4000"></div>
+      </div>
+      
+      <Card className="w-full max-w-md overflow-hidden shadow-2xl border-0 bg-white/95 backdrop-blur-sm relative z-10">
+        {/* Top gradient header */}
+        <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 px-6 py-5 flex items-center gap-4 relative overflow-hidden">
+          <div className="absolute inset-0 bg-gradient-to-r from-blue-500/20 via-indigo-500/20 to-purple-500/20"></div>
+          <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center shadow-lg border border-white/30 relative z-10">
             <FileText className="w-7 h-7 text-white" />
           </div>
-          <div>
-            <p className="text-xs text-blue-100 uppercase tracking-[0.14em]">Municipal GIS</p>
-            <p className="text-lg font-semibold text-white leading-tight">DDN Management System</p>
+          <div className="relative z-10">
+            <p className="text-xs text-blue-100 uppercase tracking-[0.14em] font-medium">Municipal GIS</p>
+            <p className="text-lg font-semibold text-white leading-tight">Municipal Land Survey System</p>
           </div>
         </div>
 
-        <CardHeader className="pb-4 pt-6">
-          <CardTitle className="text-2xl font-semibold text-slate-900 tracking-tight">
-            Welcome Back
+        <CardHeader className="pb-4 pt-6 bg-gradient-to-b from-white to-slate-50/50">
+          <CardTitle className="text-2xl font-semibold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent tracking-tight">
+            Welcome
           </CardTitle>
-          <CardDescription className="text-slate-500 text-sm mt-1">
+          <CardDescription className="text-slate-600 text-sm mt-1">
             Enter your credentials to access the system.
           </CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit}>
-          <CardContent className="space-y-5 pt-2">
+          <CardContent className="space-y-2 pt-0">
             {error && (
               <Alert variant="destructive">
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
 
-            <div className="space-y-1.5">
-              <Label htmlFor="email" className="text-slate-700 text-xs font-medium">
+            <div className="space-y-2">
+              <Label htmlFor="email" className="text-indigo-700 text-xs font-semibold">
                 Email Address
               </Label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-indigo-500">
                   <Mail className="w-4 h-4" />
                 </span>
                 <Input
@@ -87,45 +96,55 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="pl-9 bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-blue-500 focus-visible:ring-2 focus-visible:border-transparent rounded-xl h-11"
+                  className="pl-9 bg-gradient-to-br from-blue-50 to-indigo-50 border-indigo-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-indigo-500 focus-visible:ring-2 focus-visible:border-indigo-400 focus-visible:bg-white transition-all rounded-xl h-11"
                   placeholder="admin@system.com"
                   required
                 />
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="password" className="text-slate-700 text-xs font-medium">
+            <div className="space-y-1.5 mb-3">
+              <Label htmlFor="password" className="text-indigo-700 text-xs font-semibold">
                 Password
               </Label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-indigo-500">
                   <Lock className="w-4 h-4" />
                 </span>
                 <Input
                   id="password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="pl-9 bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-blue-500 focus-visible:ring-2 focus-visible:border-transparent rounded-xl h-11"
+                  className="pl-9 pr-10 bg-gradient-to-br from-blue-50 to-indigo-50 border-indigo-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-indigo-500 focus-visible:ring-2 focus-visible:border-indigo-400 focus-visible:bg-white transition-all rounded-xl h-11"
                   placeholder="••••••••"
                   required
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-indigo-500 hover:text-indigo-700 transition-colors  rounded p-1"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
               </div>
             </div>
           </CardContent>
-          <CardFooter className="flex flex-col gap-3">
+          <CardFooter className="flex flex-col gap-3 mt-3 bg-gradient-to-b from-slate-50/50 to-white">
             <Button
               type="submit"
-              className="w-full bg-blue-600 hover:bg-blue-500 text-sm font-semibold shadow-[0_10px_30px_rgba(37,99,235,0.55)] hover:shadow-[0_14px_40px_rgba(59,130,246,0.7)] transition-all rounded-full h-11"
+              className="w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-500 hover:via-indigo-500 hover:to-purple-500 text-white text-sm font-semibold shadow-[0_10px_30px_rgba(99,102,241,0.4)] hover:shadow-[0_14px_40px_rgba(99,102,241,0.6)] transition-all duration-300 rounded-full h-11 transform hover:scale-[1.02] active:scale-[0.98]"
               disabled={isSubmitting}
             >
               {isSubmitting ? 'Signing in…' : 'Sign in'}
             </Button>
-            <p className="text-[11px] text-slate-500 text-center pb-1">
-              Demo: <span className="font-mono text-slate-700">admin@system.com / admin123</span>
-            </p>
+            
           </CardFooter>
         </form>
       </Card>
