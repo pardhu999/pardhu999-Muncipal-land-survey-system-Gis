@@ -32,12 +32,14 @@ RUN printf 'server {\n\
         try_files $uri $uri/ /index.html;\n\
     }\n\
 \n\
-    # Optional: proxy API calls to a backend service inside the cluster.\n\
-    # Update \"backend-service\" to your actual service name or remove this block\n\
-    # if the frontend talks directly to a public API.\n\
-    # location /api/ {\n\
-    #     proxy_pass http://backend-service;\n\
-    # }\n\
+    # Proxy API calls to backend service\n\
+    location /api/ {\n\
+        proxy_pass http://48.194.28.58/api/;\n\
+        proxy_set_header Host $host;\n\
+        proxy_set_header X-Real-IP $remote_addr;\n\
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n\
+        proxy_set_header X-Forwarded-Proto $scheme;\n\
+    }\n\
 \n\
     access_log  /var/log/nginx/access.log  main;\n\
     error_log   /var/log/nginx/error.log warn;\n\
