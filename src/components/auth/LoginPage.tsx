@@ -33,7 +33,6 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
 
       onLoginSuccess(result, email);
     } catch (err) {
-      console.error('Login failed', err);
       setError(
         err instanceof Error
           ? err.message
@@ -52,7 +51,7 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
         <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-purple-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob animation-delay-2000"></div>
         <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-80 h-80 bg-indigo-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob animation-delay-4000"></div>
       </div>
-      
+
       <Card className="w-full max-w-md overflow-hidden shadow-2xl border-0 bg-white/95 backdrop-blur-sm relative z-10">
         {/* Top gradient header */}
         <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 px-6 py-5 flex items-center gap-4 relative overflow-hidden">
@@ -144,7 +143,7 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
             >
               {isSubmitting ? 'Signing in…' : 'Sign in'}
             </Button>
-            
+
           </CardFooter>
         </form>
       </Card>

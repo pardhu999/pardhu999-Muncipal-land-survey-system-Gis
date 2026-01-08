@@ -524,6 +524,51 @@ const convertGeoJSONFeatureToFeature = (geoFeature: GeoJSONFeature): Feature | n
 };
 
 const GEOJSON_ENDPOINT = `${API_BASE_URL}/api/geojson`;
+const JOBS_ENDPOINT = `${API_BASE_URL}/api/jobs`;
+
+// Job API types
+export interface Job {
+  jobId: string;
+  blobName: string;
+  originalFilename: string;
+  status: string;
+  singlePngUrl: string | null;
+  tilesBaseUrlPattern: string;
+  errorMessage: string | null;
+  minZoom: number;
+  maxZoom: number;
+  minLat: number;
+  maxLat: number;
+  minLon: number;
+  maxLon: number;
+  createdAt: string;
+  processedAt: string;
+}
+
+/**
+ * Fetch jobs from the API
+ * @returns Promise<Job[]> Array of jobs
+ */
+export const fetchJobs = async (): Promise<Job[]> => {
+  try {
+    const response = await fetch(JOBS_ENDPOINT, {
+      method: 'GET',
+      headers: {
+        accept: '*/*',
+        ...getAuthHeaders(),
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status} - ${response.statusText}`);
+    }
+
+    const data: Job[] = await response.json();
+    return Array.isArray(data) ? data : [];
+  } catch (error) {
+    throw error;
+  }
+};
 
 /**
  * Fetch GeoJSON data from the API with timeout

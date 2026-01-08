@@ -9,6 +9,7 @@ interface MapCanvasProps {
   drawMode: DrawMode;
   selectedFeature: Feature | null;
   baseMap: 'osm' | 'satellite' | 'streets';
+  tileLayerUrl: string | null;
   onFeatureCreated: (feature: Feature) => void;
   onFeatureClick: (feature: Feature) => void;
   onFeatureUpdate?: (feature: Feature) => void;
@@ -20,6 +21,7 @@ export default function MapCanvas({
   drawMode,
   selectedFeature,
   baseMap,
+  tileLayerUrl,
   onFeatureCreated,
   onFeatureClick,
   onFeatureUpdate
@@ -32,7 +34,7 @@ export default function MapCanvas({
   const [viewOffset, setViewOffset] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const [lastPanPoint, setLastPanPoint] = useState<Point | null>(null);
-  
+
   // Edit mode state
   const [editingVertex, setEditingVertex] = useState<number | null>(null);
   const [hoveredVertex, setHoveredVertex] = useState<number | null>(null);
@@ -40,6 +42,7 @@ export default function MapCanvas({
   const [isMapReady, setIsMapReady] = useState(false);
   const [mapTransformVersion, setMapTransformVersion] = useState(0);
   const lastAutoFitKeyRef = useRef<string>('');
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
 
   const convertPointsToLatLng = (points: Point[]): LatLngTuple[] | null => {
     if (!mapRef.current) return null;
@@ -193,7 +196,7 @@ export default function MapCanvas({
           [minLat, minLng],
           [maxLat, maxLng]
         ],
-        { padding: [80, 80] }
+        { padding: [20, 20] } // Tighter padding to fill screen
       );
     }
   }, [features, isMapReady, selectedFeature]);
@@ -272,15 +275,15 @@ export default function MapCanvas({
   // Find parent parcel of a building
   const findParentParcel = (building: Feature): Feature | null => {
     if (building.type !== 'building') return null;
-    
+
     const buildingGeometry = projectedGeometries.get(building.id);
     if (!buildingGeometry || buildingGeometry.length === 0) return null;
-    
+
     // Check which parcel contains the building's center point
     const centerX = buildingGeometry.reduce((sum, p) => sum + p.x, 0) / buildingGeometry.length;
     const centerY = buildingGeometry.reduce((sum, p) => sum + p.y, 0) / buildingGeometry.length;
     const center = { x: centerX, y: centerY };
-    
+
     return (
       features.find(f => {
         if (f.type !== 'parcel') return false;
@@ -311,31 +314,31 @@ export default function MapCanvas({
       keyboard: true,
       scrollWheelZoom: true,
       dragging: true, // Enable map dragging with left mouse button
-      touchZoom: true
-    }).setView([11.6670, 92.7364], 13); // Port Blair coordinates
+      touchZoom: true,
+      minZoom: 14, // Allow zooming out slightly more
+      maxBounds: [[11.5, 92.6], [11.8, 92.9]], // Restrict view to Port Blair
+      maxBoundsViscosity: 1.0, // Hard limit on panning
+      crs: L.CRS.EPSG3857 // Standard Web Mercator, compatible with most TIFFs
+    }).setView([11.6670, 92.7364], 18); // Port Blair coordinates - Zoomed in for TIFF focus
 
-    // Add tile layer based on baseMap prop
-    let tileLayer: L.TileLayer;
-    if (baseMap === 'satellite') {
-      tileLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 19
-      });
-    } else if (baseMap === 'streets') {
-      tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '© OpenStreetMap contributors'
-      });
-    } else {
-      // OSM default
-      tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '© OpenStreetMap contributors'
-      });
-    }
+    // Base map layers removed as per requirement to show only TIFF
+    // We just initialize the map object without adding a base tile layer
 
-    tileLayer.addTo(map);
     mapRef.current = map;
     setIsMapReady(true);
+
+    // Add TIFF tile layer overlay if available
+    if (tileLayerUrl) {
+      const tiffTileLayer = L.tileLayer(tileLayerUrl, {
+        maxZoom: 22,
+        minZoom: 15,
+        opacity: 1.0,
+        attribution: 'TIFF Imagery',
+        noWrap: true
+      });
+      tiffTileLayer.addTo(map);
+      tileLayerRef.current = tiffTileLayer;
+    }
 
     const handleMapChanged = () => {
       setMapTransformVersion(prev => prev + 1);
@@ -364,6 +367,10 @@ export default function MapCanvas({
         mapRef.current.off('move', handleMapChanged);
         mapRef.current.off('zoom', handleMapChanged);
         mapRef.current.off('resize', handleMapChanged);
+        if (tileLayerRef.current) {
+          mapRef.current.removeLayer(tileLayerRef.current);
+          tileLayerRef.current = null;
+        }
         mapRef.current.remove();
         mapRef.current = null;
         setIsMapReady(false);
@@ -371,36 +378,36 @@ export default function MapCanvas({
     };
   }, []);
 
-  // Update tile layer when baseMap changes
+  // Update tile layer when baseMap changes - DISABLED
+  // We are removing base map functionality to show only TIFF
+  useEffect(() => {
+    if (!mapRef.current) return;
+    mapRef.current.invalidateSize();
+  }, [baseMap]);
+
+  // Update TIFF tile layer when tileLayerUrl changes
   useEffect(() => {
     if (!mapRef.current) return;
 
-    mapRef.current.eachLayer((layer) => {
-      if (layer instanceof L.TileLayer) {
-        mapRef.current?.removeLayer(layer);
-      }
-    });
-
-    let tileLayer: L.TileLayer;
-    if (baseMap === 'satellite') {
-      tileLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 19
-      });
-    } else if (baseMap === 'streets') {
-      tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '© OpenStreetMap contributors'
-      });
-    } else {
-      tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '© OpenStreetMap contributors'
-      });
+    // Remove existing TIFF tile layer if any
+    if (tileLayerRef.current) {
+      mapRef.current.removeLayer(tileLayerRef.current);
+      tileLayerRef.current = null;
     }
 
-    tileLayer.addTo(mapRef.current);
-    mapRef.current.invalidateSize();
-  }, [baseMap]);
+    // Add new TIFF tile layer if URL is provided
+    if (tileLayerUrl) {
+      const tiffTileLayer = L.tileLayer(tileLayerUrl, {
+        maxZoom: 22,
+        minZoom: 14,
+        opacity: 1.0,
+        attribution: 'TIFF Imagery',
+        noWrap: true
+      });
+      tiffTileLayer.addTo(mapRef.current);
+      tileLayerRef.current = tiffTileLayer;
+    }
+  }, [tileLayerUrl]);
 
   // Draw everything
   useEffect(() => {
@@ -424,7 +431,7 @@ export default function MapCanvas({
     // Draw features - parcels first, then buildings on top
     const parcels = features.filter(f => f.type === 'parcel' && projectedGeometries.has(f.id));
     const buildings = features.filter(f => f.type === 'building' && projectedGeometries.has(f.id));
-    
+
     // Draw parcels first
     parcels.forEach(feature => {
       const layer = layers.find(l => l.id === 'parcels');
@@ -433,7 +440,7 @@ export default function MapCanvas({
       if (!geometry) return;
       drawPolygon(ctx, feature, geometry, layer.color, feature.id === selectedFeature?.id, feature.id === hoveredFeature?.id);
     });
-    
+
     // Draw buildings on top
     buildings.forEach(feature => {
       const layer = layers.find(l => l.id === 'buildings');
@@ -466,7 +473,7 @@ export default function MapCanvas({
         const area = calculateArea(drawingPoints);
         const centerX = drawingPoints.reduce((sum, p) => sum + p.x, 0) / drawingPoints.length;
         const centerY = drawingPoints.reduce((sum, p) => sum + p.y, 0) / drawingPoints.length;
-        
+
         ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
         ctx.font = '12px sans-serif';
         const text = `${area.toFixed(0)} m²`;
@@ -484,7 +491,7 @@ export default function MapCanvas({
       if (parentParcel && parentGeometry && parentGeometry.length > 0) {
         ctx.save();
         ctx.translate(viewOffset.x, viewOffset.y);
-        
+
         // Draw highlighted parcel boundary
         ctx.beginPath();
         ctx.moveTo(parentGeometry[0].x, parentGeometry[0].y);
@@ -492,14 +499,14 @@ export default function MapCanvas({
           ctx.lineTo(point.x, point.y);
         });
         ctx.closePath();
-        
+
         // Draw dashed boundary
         ctx.setLineDash([8, 4]);
         ctx.strokeStyle = isConstraintViolated ? '#ef4444' : '#3b82f6';
         ctx.lineWidth = 2;
         ctx.stroke();
         ctx.setLineDash([]);
-        
+
         ctx.restore();
       }
     }
@@ -519,9 +526,9 @@ export default function MapCanvas({
     if (!geometry || geometry.length === 0) return;
 
     // Buildings should always be orange, parcels use red for wgs84 or layer color otherwise
-    const baseColor = feature.type === 'building' 
+    const baseColor = feature.type === 'building'
       ? '#f97316' // Orange for buildings
-      : feature.coordinateSystem === 'wgs84' 
+      : feature.coordinateSystem === 'wgs84'
         ? '#ef4444' // Red for wgs84 parcels
         : color; // Layer color for other cases
 
@@ -566,10 +573,10 @@ export default function MapCanvas({
         const isEditing = drawMode === 'edit' && editingVertex === index;
         const isViolated = isEditing && isConstraintViolated;
         const vertexColor = baseColor;
-        
+
         ctx.beginPath();
         ctx.arc(point.x, point.y, isHovered || isEditing ? 7 : isSelected ? 5 : 4, 0, Math.PI * 2);
-        
+
         // Fill color
         if (isViolated) {
           ctx.fillStyle = '#ef4444'; // Red for constraint violation
@@ -581,12 +588,12 @@ export default function MapCanvas({
           ctx.fillStyle = isSelected ? '#1e40af' : vertexColor;
         }
         ctx.fill();
-        
+
         // Stroke
         ctx.strokeStyle = 'white';
         ctx.lineWidth = isHovered || isEditing ? 3 : 2;
         ctx.stroke();
-        
+
         // Add a cursor indicator
         if (isHovered || isEditing) {
           ctx.beginPath();
@@ -602,7 +609,7 @@ export default function MapCanvas({
     if (isSelected && feature.properties) {
       const centerX = geometry.reduce((sum, p) => sum + p.x, 0) / geometry.length;
       const centerY = geometry.reduce((sum, p) => sum + p.y, 0) / geometry.length;
-      
+
       let label = '';
       if (feature.type === 'parcel') {
         label =
@@ -611,7 +618,7 @@ export default function MapCanvas({
           feature.id;
       }
       else if (feature.type === 'building') label = feature.properties.building_id;
-      
+
       if (label) {
         ctx.font = 'bold 14px sans-serif';
         const metrics = ctx.measureText(label);
@@ -667,7 +674,7 @@ export default function MapCanvas({
       const geometry = drawingPoints;
       const area = calculateArea(geometry);
       const timestamp = new Date().toISOString();
-      
+
       // Generate ID
       let newId = '';
       let parentParcelForBuilding: Feature | null = null;
@@ -693,10 +700,10 @@ export default function MapCanvas({
         // Prefer the smallest parcel if multiple contain the building (temporary heuristic)
         parentParcelForBuilding = containingParcels.reduce((smallest, parcel) => {
           if (!smallest) return parcel;
-        const smallestGeometry = projectedGeometries.get(smallest.id) ?? smallest.geometry ?? [];
-        const parcelGeometry = projectedGeometries.get(parcel.id) ?? parcel.geometry ?? [];
-        const smallestArea = smallest.area ?? calculateArea(smallestGeometry);
-        const currentArea = parcel.area ?? calculateArea(parcelGeometry);
+          const smallestGeometry = projectedGeometries.get(smallest.id) ?? smallest.geometry ?? [];
+          const parcelGeometry = projectedGeometries.get(parcel.id) ?? parcel.geometry ?? [];
+          const smallestArea = smallest.area ?? calculateArea(smallestGeometry);
+          const currentArea = parcel.area ?? calculateArea(parcelGeometry);
           return currentArea < smallestArea ? parcel : smallest;
         }, containingParcels[0]);
 
@@ -732,7 +739,7 @@ export default function MapCanvas({
       if (isMapReady && mapRef.current) {
         latLngGeometry = convertPointsToLatLng(geometry);
       }
-      
+
       // If we have lat/lng, use WGS84 coordinate system, otherwise use pixel
       // But always store pixel geometry for immediate rendering
       const newFeature: Feature = {
@@ -816,10 +823,10 @@ export default function MapCanvas({
     if (isPanning && lastPanPoint) {
       const dx = e.clientX - rect.left - lastPanPoint.x;
       const dy = e.clientY - rect.top - lastPanPoint.y;
-      
+
       // Update canvas offset
       setViewOffset({ x: viewOffset.x + dx, y: viewOffset.y + dy });
-      
+
       // Also pan the Leaflet map
       if (mapRef.current) {
         const map = mapRef.current;
@@ -831,7 +838,7 @@ export default function MapCanvas({
         const newLatLng = map.containerPointToLatLng(newPoint);
         map.panTo(newLatLng, { animate: false });
       }
-      
+
       setLastPanPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top });
       return;
     }
@@ -840,7 +847,7 @@ export default function MapCanvas({
     if (drawMode === 'edit' && editingVertex !== null && selectedFeature && selectedFeatureGeometry) {
       const updatedGeometry = [...selectedFeatureGeometry];
       updatedGeometry[editingVertex] = { x, y };
-      
+
       // Check constraint: buildings must stay inside their parent parcel
       if (selectedFeature.type === 'building') {
         const parentParcel = findParentParcel(selectedFeature);
@@ -848,14 +855,14 @@ export default function MapCanvas({
         if (parentParcel && parentGeometry) {
           const isValid = isBuildingInsideParcel(updatedGeometry, parentGeometry);
           setIsConstraintViolated(!isValid);
-          
+
           // Don't update if constraint is violated
           if (!isValid) {
             return;
           }
         }
       }
-      
+
       // Update the feature with new geometry
       const updatedArea = calculateArea(updatedGeometry);
       let updatedLatLngGeometry = selectedFeature.latLngGeometry;
@@ -882,7 +889,7 @@ export default function MapCanvas({
             : { building_area: updatedArea })
         }
       };
-      
+
       // Use onFeatureUpdate if available, otherwise use onFeatureClick
       if (onFeatureUpdate) {
         onFeatureUpdate(updatedFeature);
@@ -927,7 +934,7 @@ export default function MapCanvas({
       }
       return;
     }
-    
+
     // Handle panning with middle click or Shift+Left click
     if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
       e.preventDefault();
@@ -943,11 +950,11 @@ export default function MapCanvas({
     if (drawMode === 'edit' && selectedFeature && selectedFeatureGeometry && e.button === 0) {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      
+
       const rect = canvas.getBoundingClientRect();
       const x = e.clientX - rect.left - viewOffset.x;
       const y = e.clientY - rect.top - viewOffset.y;
-      
+
       const vertexIndex = findVertexUnderCursor({ x, y }, selectedFeatureGeometry);
       if (vertexIndex !== null) {
         setEditingVertex(vertexIndex);
@@ -993,12 +1000,12 @@ export default function MapCanvas({
   return (
     <div className="relative w-full h-full">
       {/* Leaflet Map Background */}
-      <div 
-        ref={mapContainerRef} 
+      <div
+        ref={mapContainerRef}
         className="absolute inset-0 w-full h-full z-0"
         style={{ pointerEvents: 'auto', cursor: 'grab' }}
       />
-      
+
       {/* Zoom Controls */}
       <div className="absolute top-4 right-4 z-20 bg-white rounded-lg shadow-lg border border-slate-200 flex flex-col overflow-hidden">
         <button
@@ -1016,7 +1023,7 @@ export default function MapCanvas({
           <ZoomOut className="w-5 h-5 text-slate-700 group-hover:text-blue-600" />
         </button>
       </div>
-      
+
       {/* Canvas Overlay for Drawing */}
       <canvas
         ref={canvasRef}
@@ -1028,12 +1035,12 @@ export default function MapCanvas({
         onMouseLeave={handleMouseUp}
         onWheel={handleWheel}
         className="absolute inset-0 w-full h-full z-10"
-        style={{ 
+        style={{
           background: 'transparent',
           cursor: drawMode ? 'crosshair' : isPanning ? 'grabbing' : 'grab'
         }}
       />
-      
+
       {/* Drawing Instruction */}
       {(drawMode === 'parcel' || drawMode === 'building') && (
         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-linear-to-r from-blue-600 to-blue-700 text-white px-6 py-3 rounded-xl shadow-2xl text-sm border border-blue-500/50 backdrop-blur-sm">
@@ -1053,11 +1060,10 @@ export default function MapCanvas({
 
       {/* Edit Mode Instruction */}
       {drawMode === 'edit' && selectedFeature && (
-        <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 px-6 py-3 rounded-xl shadow-2xl text-sm border backdrop-blur-sm transition-all duration-300 ${
-          isConstraintViolated 
-            ? 'bg-linear-to-r from-red-600 to-red-700 border-red-500/50' 
-            : 'bg-linear-to-r from-orange-600 to-orange-700 border-orange-500/50'
-        }`}>
+        <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 px-6 py-3 rounded-xl shadow-2xl text-sm border backdrop-blur-sm transition-all duration-300 ${isConstraintViolated
+          ? 'bg-linear-to-r from-red-600 to-red-700 border-red-500/50'
+          : 'bg-linear-to-r from-orange-600 to-orange-700 border-orange-500/50'
+          }`}>
           <div className="flex items-center gap-3 text-white">
             {isConstraintViolated ? (
               <>
@@ -1083,7 +1089,7 @@ export default function MapCanvas({
                     {selectedFeature.type === 'building' && (
                       <span className="mr-2">🔒 Must stay inside parcel (blue dashed line) •</span>
                     )}
-                    Drag vertices to modify shape • 
+                    Drag vertices to modify shape •
                     <span className="ml-1 px-1.5 py-0.5 bg-white/20 rounded">Esc</span> to exit
                   </div>
                 </div>

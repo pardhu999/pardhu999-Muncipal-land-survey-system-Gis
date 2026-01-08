@@ -28,14 +28,13 @@ class ApiService {
 
     try {
       const response = await fetch(url, config);
-      
+
       if (!response.ok) {
         throw new Error(`API Error: ${response.status} ${response.statusText}`);
       }
 
       return await response.json();
     } catch (error) {
-      console.error('API Request failed:', error);
       throw error;
     }
   }
@@ -84,7 +83,6 @@ class ApiService {
       });
     } catch (error) {
       // Log but don't block local logout if backend is unavailable
-      console.error('Logout request failed:', error);
     }
   }
 

@@ -39,7 +39,7 @@ export default function App() {
   const [selectedFeatureIdForEdit, setSelectedFeatureIdForEdit] = useState<string | null>(null);
   const [features, setFeatures] = useState<Feature[]>([]);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
-  
+
   // Features are loaded from backend API only - no localStorage or mock data
   // MapView component handles loading data from API on mount
 
@@ -48,7 +48,7 @@ export default function App() {
     const handleSwitchToQAQC = () => {
       setActiveTab('qaqc');
     };
-    
+
     window.addEventListener('switchToQAQC', handleSwitchToQAQC);
     return () => window.removeEventListener('switchToQAQC', handleSwitchToQAQC);
   }, []);
@@ -82,7 +82,7 @@ export default function App() {
         }
       })
       .catch(error => {
-        console.error('[App] Failed to augment features with portions:', error);
+        // Failed to augment features with portions
       });
 
     return () => {
@@ -145,9 +145,9 @@ export default function App() {
                   <span className="text-white text-sm">
                     {userEmail
                       ? userEmail
-                          .split('@')[0]
-                          .slice(0, 1)
-                          .toUpperCase()
+                        .split('@')[0]
+                        .slice(0, 1)
+                        .toUpperCase()
                       : 'U'}
                   </span>
                 </div>
@@ -240,8 +240,8 @@ export default function App() {
         </div>
 
         <TabsContent value="map" className="flex-1 m-0">
-          <MapView 
-            features={features} 
+          <MapView
+            features={features}
             onFeaturesChange={handleFeaturesChange}
             selectedFeatureId={selectedFeatureIdForEdit}
           />
@@ -252,8 +252,8 @@ export default function App() {
         </TabsContent>
 
         <TabsContent value="qaqc" className="flex-1 m-0">
-          <QAQCView 
-            features={features} 
+          <QAQCView
+            features={features}
             onFeaturesChange={handleFeaturesChange}
             onEditFeature={handleEditFeature}
           />
