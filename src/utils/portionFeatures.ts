@@ -127,7 +127,6 @@ export const mergePortionFeatures = async (baseFeatures: Feature[]): Promise<Fea
 
     return [...baseFeatures, ...portionFeatures];
   } catch (error) {
-    console.error('[portionFeatures] Portion data load failed:', error);
     return baseFeatures;
   }
 };

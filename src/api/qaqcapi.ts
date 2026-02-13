@@ -74,9 +74,8 @@ const parseStatus = (item: RawQAQCItem): FeatureStatus => {
   if (item.status || item.qaqc_status || item.qaqcStatus) {
     // Status field exists but wasn't recognized - this shouldn't happen, but if it does,
     // we should log it and default to pending to be safe
-    console.warn('Unrecognized status value:', item.status || item.qaqc_status || item.qaqcStatus);
   }
-  
+
   return 'pending_qaqc';
 };
 
@@ -186,25 +185,25 @@ const calculateArea = (points: { x: number; y: number }[]): number => {
 const normalizeId = (item: RawQAQCItem, index: number): string => {
   // Determine type first to prioritize the right ID
   const featureType = determineFeatureType(item);
-  
+
   const candidates = featureType === 'building'
     ? [
-        item.id,
-        item.building_id,
-        item.buildingId,
-        item.building_row_id,
-        item.buildingRowId,
-        item.parcel_id,
-        item.parcelId,
-      ]
+      item.id,
+      item.building_id,
+      item.buildingId,
+      item.building_row_id,
+      item.buildingRowId,
+      item.parcel_id,
+      item.parcelId,
+    ]
     : featureType === 'portion'
-    ? [
+      ? [
         item.id,
         item.assessment_form_row_id,
         item.assessmentFormRowId,
         item.ptin,
       ]
-    : [
+      : [
         item.id,
         item.parcel_id,
         item.parcelId,
@@ -224,8 +223,8 @@ const normalizeId = (item: RawQAQCItem, index: number): string => {
 const determineFeatureType = (item: RawQAQCItem): Feature['type'] => {
   // Check for building identifiers (primary: building_id, secondary: building_row_id)
   if (
-    item.building_id || 
-    item.buildingId || 
+    item.building_id ||
+    item.buildingId ||
     item.building_row_id ||
     item.buildingRowId
   ) {
@@ -283,7 +282,7 @@ const normalizeQAQCItem = (
   // Determine area based on feature type
   const featureType = determineFeatureType(item);
   let area: number | undefined;
-  
+
   if (geometry && geometry.length > 0) {
     area = calculateArea(geometry);
   } else if (featureType === 'building') {

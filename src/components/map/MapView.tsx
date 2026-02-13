@@ -5,17 +5,17 @@ import FeaturePanel from '../panels/FeaturePanel';
 import MapCanvas from './MapCanvas';
 import WelcomeGuide from '../dashboard/WelcomeGuide';
 import { Feature, DrawMode, Layer } from '../types';
-import { 
-  AlertDialog, 
-  AlertDialogContent, 
-  AlertDialogDescription, 
-  AlertDialogFooter, 
-  AlertDialogHeader, 
-  AlertDialogTitle 
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle
 } from '../ui/alert-dialog';
 import { Button } from '../ui/button';
 import { CheckCircle2, MapIcon, ClipboardCheckIcon, Loader2 } from 'lucide-react';
-import { fetchGeoJSONDataWithRetry } from '../../api/mapViewapi';
+import { fetchGeoJSONDataWithRetry, fetchJobs } from '../../api/mapViewapi';
 import { mergePortionFeatures } from '../../utils/portionFeatures';
 
 interface MapViewProps {
@@ -45,6 +45,25 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   const [isLoadingGeoJSON, setIsLoadingGeoJSON] = useState(false);
   const [geoJSONError, setGeoJSONError] = useState<string | null>(null);
   const [hasLoadedGeoJSON, setHasLoadedGeoJSON] = useState(() => features.length > 0);
+  const [tileLayerUrl, setTileLayerUrl] = useState<string | null>(null);
+
+  // Load jobs to get tile layer URL
+  useEffect(() => {
+    const loadJobs = async () => {
+      try {
+        const jobs = await fetchJobs();
+        // Get the first completed job with tilesBaseUrlPattern
+        const completedJob = jobs.find(job => job.status === 'COMPLETED' && job.tilesBaseUrlPattern);
+        if (completedJob) {
+          setTileLayerUrl(completedJob.tilesBaseUrlPattern);
+        }
+      } catch (error) {
+        // Don't set error state, just log - tile layer is optional
+      }
+    };
+
+    loadJobs();
+  }, []);
 
   // Load GeoJSON data from API on component mount
   // Only show data from backend API, no localStorage or mock data
@@ -52,28 +71,22 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     const loadGeoJSONData = async () => {
       // Only load once
       if (hasLoadedGeoJSON) {
-        console.log('[MapView] GeoJSON already loaded for this session, skipping auto-fetch.');
         return;
       }
 
-      console.log('[MapView] Starting GeoJSON data load from API...');
       setIsLoadingGeoJSON(true);
       setGeoJSONError(null);
 
       try {
         const apiFeatures = await fetchGeoJSONDataWithRetry(1, 30000); // Single attempt with 30s timeout
-        console.log('[MapView] Loaded', apiFeatures.length, 'features from API');
         const enrichedFeatures = await mergePortionFeatures(apiFeatures);
-        console.log('[MapView] Loaded', enrichedFeatures.filter(f => f.type === 'portion').length, 'portion record(s) from API');
-        
+
         // Replace all features with API data only (no merging with localStorage)
         onFeaturesChange(enrichedFeatures);
-        
+
         setHasLoadedGeoJSON(true);
-        console.log('[MapView] GeoJSON load completed successfully');
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : 'Failed to load GeoJSON data';
-        console.error('[MapView] GeoJSON load error:', errorMessage, error);
         setGeoJSONError(errorMessage);
         // Clear features on error to ensure only API data is shown
         onFeaturesChange([]);
@@ -83,8 +96,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     };
 
     loadGeoJSONData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Only run on mount
+  }, [hasLoadedGeoJSON, onFeaturesChange]); // Only run on mount
 
   // Handle programmatic feature selection from QA/QC view
   useEffect(() => {
@@ -108,14 +120,14 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
       }
       // Delete key to delete selected feature
       if (e.key === 'Delete' && selectedFeature) {
-        const featureName = selectedFeature.type === 'parcel' ? selectedFeature.properties.parcel_id : 
-                            selectedFeature.type === 'building' ? selectedFeature.properties.building_id : 
-                            'Portion';
-        
+        const featureName = selectedFeature.type === 'parcel' ? selectedFeature.properties.parcel_id :
+          selectedFeature.type === 'building' ? selectedFeature.properties.building_id :
+            'Portion';
+
         // Count children that will also be deleted
         let childrenCount = 0;
         let childrenText = '';
-        
+
         if (selectedFeature.type === 'parcel') {
           const buildings = features.filter(f => f.type === 'building' && f.parentId === selectedFeature.id);
           const portions = features.filter(f => f.type === 'portion' && buildings.some(b => b.id === f.parentId));
@@ -130,7 +142,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
             childrenText = `\n\nThis will also delete ${portions.length} portion(s).`;
           }
         }
-        
+
         if (confirm(`⚠️ Delete ${selectedFeature.type} "${featureName}"?${childrenText}\n\nThis action cannot be undone.`)) {
           handleFeatureDelete(selectedFeature.id);
         }
@@ -167,14 +179,14 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     // Also delete child features (buildings when deleting parcel, portions when deleting building)
     const featureToDelete = features.find(f => f.id === featureId);
     const idsToDelete = [featureId];
-    
+
     if (featureToDelete?.type === 'parcel') {
       // Find all buildings in this parcel
       const buildingIds = features
         .filter(f => f.type === 'building' && f.parentId === featureId)
         .map(b => b.id);
       idsToDelete.push(...buildingIds);
-      
+
       // Find all portions in those buildings
       const portionIds = features
         .filter(f => f.type === 'portion' && buildingIds.includes(f.parentId || ''))
@@ -187,7 +199,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
         .map(p => p.id);
       idsToDelete.push(...portionIds);
     }
-    
+
     onFeaturesChange(features.filter(f => !idsToDelete.includes(f.id)));
     setSelectedFeature(null);
     setIsFeaturePanelOpen(false);
@@ -222,22 +234,22 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   };
 
   const toggleLayer = (layerId: string) => {
-    setLayers(layers.map(layer => 
+    setLayers(layers.map(layer =>
       layer.id === layerId ? { ...layer, visible: !layer.visible } : layer
     ));
   };
 
   const handleToolbarDelete = () => {
     if (!selectedFeature) return;
-    
-    const featureName = selectedFeature.type === 'parcel' ? selectedFeature.properties.parcel_id : 
-                        selectedFeature.type === 'building' ? selectedFeature.properties.building_id : 
-                        'Portion';
-    
+
+    const featureName = selectedFeature.type === 'parcel' ? selectedFeature.properties.parcel_id :
+      selectedFeature.type === 'building' ? selectedFeature.properties.building_id :
+        'Portion';
+
     // Count children that will also be deleted
     let childrenCount = 0;
     let childrenText = '';
-    
+
     if (selectedFeature.type === 'parcel') {
       const buildings = features.filter(f => f.type === 'building' && f.parentId === selectedFeature.id);
       const portions = features.filter(f => f.type === 'portion' && buildings.some(b => b.id === f.parentId));
@@ -252,7 +264,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
         childrenText = `\n\nThis will also delete ${portions.length} portion(s).`;
       }
     }
-    
+
     if (confirm(`⚠️ Delete ${selectedFeature.type} "${featureName}"?${childrenText}\n\nThis action cannot be undone.`)) {
       handleFeatureDelete(selectedFeature.id);
     }
@@ -270,14 +282,14 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
       alert('ℹ No new items to submit. All items are already in QA/QC queue.');
       return;
     }
-    
+
     if (confirm(`📤 Submit ${itemsToSubmit.length} item(s) to QA/QC for review?`)) {
-      const updatedFeatures = features.map(f => 
+      const updatedFeatures = features.map(f =>
         f.status === 'draft' ? {
           ...f,
           status: 'pending_qaqc' as const,
-          properties: { 
-            ...f.properties, 
+          properties: {
+            ...f.properties,
             send_to_qaqc: true,
             updated_at: new Date().toISOString(),
             updated_by: f.properties.created_by || 'John Surveyor'
@@ -285,12 +297,12 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
         } : f
       );
       onFeaturesChange(updatedFeatures);
-      
+
       // Clear selection and drawing state for fresh start
       setSelectedFeature(null);
       setIsFeaturePanelOpen(false);
       setDrawMode(null);
-      
+
       // Show submission success dialog
       setSubmittedCount(itemsToSubmit.length);
       setShowSubmissionDialog(true);
@@ -317,10 +329,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
       setSelectedFeature(null);
       setIsFeaturePanelOpen(false);
       setDrawMode(null);
-      
+
       // Force canvas remount to clear any drawing state
       setCanvasKey(prev => prev + 1);
-      
+
       // Reload data from API
       setHasLoadedGeoJSON(false);
       handleReloadGeoJSON();
@@ -334,14 +346,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     setHasLoadedGeoJSON(false); // Reset flag to allow reload
 
     try {
-      console.log('[MapView] Manual reload triggered');
       const apiFeatures = await fetchGeoJSONDataWithRetry(1, 30000); // Single attempt with 30s timeout
       const enrichedFeatures = await mergePortionFeatures(apiFeatures);
-      
+
       // Replace all features with API data only (no merging)
       onFeaturesChange(enrichedFeatures);
       setHasLoadedGeoJSON(true);
-      
+
       if (enrichedFeatures.length > 0) {
         alert(`✓ Successfully loaded ${enrichedFeatures.length} feature(s) from API`);
       } else {
@@ -349,7 +360,6 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
       }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to load GeoJSON data';
-      console.error('[MapView] Reload error:', error);
       setGeoJSONError(errorMessage);
       // Clear features on error
       onFeaturesChange([]);
@@ -407,7 +417,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     <div className="flex h-full relative flex-col">
       {/* Welcome Guide */}
       <WelcomeGuide isOpen={showWelcome} onClose={handleWelcomeClose} />
-      
+
       {/* Loading Indicator */}
       {isLoadingGeoJSON && (
         <div className="absolute top-20 left-1/2 -translate-x-1/2 z-50 bg-white rounded-lg shadow-lg px-4 py-3 flex items-center gap-3 border border-blue-200">
@@ -416,7 +426,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
         </div>
       )}
 
-      
+
       {/* Submission Success Dialog */}
       <AlertDialog open={showSubmissionDialog} onOpenChange={setShowSubmissionDialog}>
         <AlertDialogContent className="sm:max-w-md">
@@ -433,24 +443,24 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
               </div>
             </div>
           </AlertDialogHeader>
-          
+
           <div className="py-4 px-4 bg-slate-50 rounded-lg">
             <p className="text-sm text-slate-600">
-              Your features have been submitted for quality assurance review. 
+              Your features have been submitted for quality assurance review.
               You can now continue creating new features or review submitted items.
             </p>
           </div>
-          
+
           <AlertDialogFooter className="flex-col sm:flex-row gap-2">
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               onClick={handleContinueMapping}
               className="gap-2 flex-1"
             >
               <MapIcon className="w-4 h-4" />
               Continue Mapping
             </Button>
-            <Button 
+            <Button
               onClick={handleViewQAQC}
               className="gap-2 flex-1 bg-blue-600 hover:bg-blue-700"
             >
@@ -460,47 +470,48 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      
+
       <div className="flex-1 flex relative overflow-hidden">
         {/* Left Sidebar - Layer Panel */}
         <LayerPanel
-        layers={layers}
-        features={features}
-        isOpen={isPanelOpen}
-        onToggle={() => setIsPanelOpen(!isPanelOpen)}
-        onLayerToggle={toggleLayer}
-        onFeatureSelect={handleFeatureClick}
-      />
-
-      {/* Main Map Area */}
-      <div className="flex-1 relative">
-        {/* Top Toolbar */}
-        <MapToolbar
-          drawMode={drawMode}
-          onDrawModeChange={setDrawMode}
-          selectedFeature={selectedFeature}
-          baseMap={baseMap}
-          onBaseMapChange={setBaseMap}
-          onDelete={handleToolbarDelete}
-          onSave={handleSave}
-          onSubmit={handleSubmit}
-          onUploadPhoto={handleUploadPhoto}
-          onNewSession={handleNewSession}
-        />
-
-        {/* Map Canvas */}
-        <MapCanvas
-          key={canvasKey}
-          features={features}
           layers={layers}
-          drawMode={drawMode}
-          selectedFeature={selectedFeature}
-          baseMap={baseMap}
-          onFeatureCreated={handleFeatureCreated}
-          onFeatureClick={handleFeatureClick}
-          onFeatureUpdate={handleFeatureUpdate}
+          features={features}
+          isOpen={isPanelOpen}
+          onToggle={() => setIsPanelOpen(!isPanelOpen)}
+          onLayerToggle={toggleLayer}
+          onFeatureSelect={handleFeatureClick}
         />
-      </div>
+
+        {/* Main Map Area */}
+        <div className="flex-1 relative">
+          {/* Top Toolbar */}
+          <MapToolbar
+            drawMode={drawMode}
+            onDrawModeChange={setDrawMode}
+            selectedFeature={selectedFeature}
+            baseMap={baseMap}
+            onBaseMapChange={setBaseMap}
+            onDelete={handleToolbarDelete}
+            onSave={handleSave}
+            onSubmit={handleSubmit}
+            onUploadPhoto={handleUploadPhoto}
+            onNewSession={handleNewSession}
+          />
+
+          {/* Map Canvas */}
+          <MapCanvas
+            key={canvasKey}
+            features={features}
+            layers={layers}
+            drawMode={drawMode}
+            selectedFeature={selectedFeature}
+            baseMap={baseMap}
+            tileLayerUrl={tileLayerUrl}
+            onFeatureCreated={handleFeatureCreated}
+            onFeatureClick={handleFeatureClick}
+            onFeatureUpdate={handleFeatureUpdate}
+          />
+        </div>
 
         {/* Right Panel - Feature Details */}
         <FeaturePanel
@@ -553,11 +564,11 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
               Selected:{' '}
               {selectedFeature.type === 'parcel'
                 ? selectedFeature.properties.parcel_id ||
-                  selectedFeature.properties.parcel_row_id ||
-                  selectedFeature.id
+                selectedFeature.properties.parcel_row_id ||
+                selectedFeature.id
                 : selectedFeature.type === 'building'
-                ? selectedFeature.properties.building_id
-                : 'Portion'}
+                  ? selectedFeature.properties.building_id
+                  : 'Portion'}
             </span>
           )}
           {drawMode && (

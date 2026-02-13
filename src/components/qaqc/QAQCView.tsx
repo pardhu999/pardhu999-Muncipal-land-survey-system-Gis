@@ -38,7 +38,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
   // Load QA/QC items from API only once when component mounts
   useEffect(() => {
     if (hasLoadedRef.current) return;
-    
+
     const loadQAQCQueue = async () => {
       setIsLoading(true);
       setLoadError(null);
@@ -49,7 +49,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
         setQaqcItems(filteredItems);
         onFeaturesChange(items);
         hasLoadedRef.current = true;
-        
+
         // Auto-select first pending item if available
         const pending = filteredItems.filter(f => !f.properties?.is_zone_boundary && f.status === 'pending_qaqc');
         if (pending.length > 0) {
@@ -58,7 +58,6 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unable to load QA/QC queue';
         setLoadError(message);
-        console.error('QA/QC load error:', error);
       } finally {
         setIsLoading(false);
       }
@@ -84,7 +83,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
       const filteredItems = filterSupportedItems(items);
       setQaqcItems(filteredItems);
       onFeaturesChange(items);
-      
+
       // Update selected feature if it still exists
       if (selectedFeature) {
         const updated = items.find(item => item.id === selectedFeature.id);
@@ -93,7 +92,6 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to refresh QA/QC queue';
       setLoadError(message);
-      console.error('QA/QC refresh error:', error);
     } finally {
       setIsLoading(false);
     }
@@ -132,29 +130,27 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
       const updatedItems = refreshedItems.map(f =>
         f.id === selectedFeature.id
           ? {
-              ...f,
-              status: 'approved' as const,
-              qaqc_approved_by: 'QA Manager',
-              qaqc_approved_at: new Date().toISOString(),
-              qaqc_remarks: reviewComment || undefined,
-            }
+            ...f,
+            status: 'approved' as const,
+            qaqc_approved_by: 'QA Manager',
+            qaqc_approved_at: new Date().toISOString(),
+            qaqc_remarks: reviewComment || undefined,
+          }
           : f
       );
       setQaqcItems(updatedItems);
       onFeaturesChange(updatedItems);
       alert(
-        `✓ Approved: ${
-          selectedFeature.type === 'parcel'
-            ? selectedFeature.properties.parcel_id
-            : selectedFeature.type === 'building'
-              ? selectedFeature.properties.building_id
-              : selectedFeature.properties.assessment_form_row_id
+        `✓ Approved: ${selectedFeature.type === 'parcel'
+          ? selectedFeature.properties.parcel_id
+          : selectedFeature.type === 'building'
+            ? selectedFeature.properties.building_id
+            : selectedFeature.properties.assessment_form_row_id
         }`
       );
       setSelectedFeature(null);
       setReviewComment('');
     } catch (error) {
-      console.error('Approve QA/QC item failed:', error);
       alert(
         error instanceof Error
           ? error.message
@@ -197,29 +193,27 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
       const updatedItems = refreshedItems.map(f =>
         f.id === selectedFeature.id
           ? {
-              ...f,
-              status: 'rejected' as const,
-              qaqc_remarks: reviewComment,
-              qaqc_approved_by: 'QA Manager',
-              qaqc_approved_at: new Date().toISOString(),
-            }
+            ...f,
+            status: 'rejected' as const,
+            qaqc_remarks: reviewComment,
+            qaqc_approved_by: 'QA Manager',
+            qaqc_approved_at: new Date().toISOString(),
+          }
           : f
       );
       setQaqcItems(updatedItems);
       onFeaturesChange(updatedItems);
       alert(
-        `✗ Rejected: ${
-          selectedFeature.type === 'parcel'
-            ? selectedFeature.properties.parcel_id
-            : selectedFeature.type === 'building'
-              ? selectedFeature.properties.building_id
-              : selectedFeature.properties.assessment_form_row_id
+        `✗ Rejected: ${selectedFeature.type === 'parcel'
+          ? selectedFeature.properties.parcel_id
+          : selectedFeature.type === 'building'
+            ? selectedFeature.properties.building_id
+            : selectedFeature.properties.assessment_form_row_id
         }`
       );
       setSelectedFeature(null);
       setReviewComment('');
     } catch (error) {
-      console.error('Reject QA/QC item failed:', error);
       alert(
         error instanceof Error
           ? error.message
@@ -235,14 +229,14 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
       const updatedItems = qaqcItems.map(f =>
         f.id === selectedFeature.id
           ? {
-              ...f,
-              status: 'draft' as const,
-              properties: {
-                ...f.properties,
-                updated_at: new Date().toISOString(),
-                updated_by: f.properties.created_by || 'John Surveyor'
-              }
+            ...f,
+            status: 'draft' as const,
+            properties: {
+              ...f.properties,
+              updated_at: new Date().toISOString(),
+              updated_by: f.properties.created_by || 'John Surveyor'
             }
+          }
           : f
       );
       setQaqcItems(updatedItems);
@@ -258,14 +252,14 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
       const updatedItems = qaqcItems.map(f =>
         f.id === selectedFeature.id
           ? {
-              ...f,
-              status: 'draft' as const,
-              properties: {
-                ...f.properties,
-                updated_at: new Date().toISOString(),
-                updated_by: f.properties.created_by || 'John Surveyor'
-              }
+            ...f,
+            status: 'draft' as const,
+            properties: {
+              ...f.properties,
+              updated_at: new Date().toISOString(),
+              updated_by: f.properties.created_by || 'John Surveyor'
             }
+          }
           : f
       );
       setQaqcItems(updatedItems);
@@ -316,12 +310,11 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
           ? item.properties.building_id
           : item.properties.assessment_form_row_id;
     const typeLabel = boundary ? 'Boundary' : item.type;
-    
+
     return (
       <Card
-        className={`cursor-pointer transition-all hover:shadow-md ${
-          selectedFeature?.id === item.id ? 'ring-2 ring-blue-500' : ''
-        }`}
+        className={`cursor-pointer transition-all hover:shadow-md ${selectedFeature?.id === item.id ? 'ring-2 ring-blue-500' : ''
+          }`}
         onClick={() => setSelectedFeature(item)}
       >
         <CardHeader className="pb-3">
@@ -339,7 +332,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
           </div>
         </CardHeader>
         <CardContent className="pb-3">
-            <div className="space-y-1 text-sm text-slate-600">
+          <div className="space-y-1 text-sm text-slate-600">
             {item.type === 'parcel' && !boundary && (
               <>
                 <div className="flex justify-between">
@@ -518,8 +511,8 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                       <h2 className="text-xl text-slate-800">
                         {isBoundaryFeature(selectedFeature)
                           ? (selectedFeature.properties.name ||
-                             selectedFeature.properties.parcel_id ||
-                             selectedFeature.id)
+                            selectedFeature.properties.parcel_id ||
+                            selectedFeature.id)
                           : selectedFeature.type === 'parcel'
                             ? selectedFeature.properties.parcel_id
                             : selectedFeature.type === 'building'
@@ -680,20 +673,20 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
             {selectedFeature.status === 'pending_qaqc' && (
               <div className="bg-white border-t border-slate-200 p-10">
                 <div className="max-w-3xl flex gap-3">
-                    <Button
-                      variant="outline"
-                      className="flex-1 gap-2 border-red-200 text-red-600 hover:bg-red-50"
-                      onClick={handleReject}
-                      disabled={isActionInProgress}
-                    >
+                  <Button
+                    variant="outline"
+                    className="flex-1 gap-2 border-red-200 text-red-600 hover:bg-red-50"
+                    onClick={handleReject}
+                    disabled={isActionInProgress}
+                  >
                     <XCircle className="w-4 h-4" />
                     Reject
                   </Button>
-                    <Button
-                      className="flex-1 gap-2 bg-green-600 hover:bg-green-700"
-                      onClick={handleApprove}
-                      disabled={isActionInProgress}
-                    >
+                  <Button
+                    className="flex-1 gap-2 bg-green-600 hover:bg-green-700"
+                    onClick={handleApprove}
+                    disabled={isActionInProgress}
+                  >
                     <CheckCircle2 className="w-4 h-4" />
                     Approve
                   </Button>
