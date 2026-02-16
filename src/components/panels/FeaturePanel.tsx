@@ -271,7 +271,7 @@ export default function FeaturePanel({
 
   return (
     <>
-      <div className="w-96 bg-white border-l border-slate-200 flex flex-col shadow-2xl">
+      <div className="w-96 min-h-0 bg-white border-l border-slate-200 flex flex-col shadow-2xl">
         {/* Panel Header */}
         <div className="px-4 py-4 border-b border-slate-200 bg-linear-to-r from-slate-50 to-white">
           <div className="flex items-center justify-between">
@@ -333,8 +333,8 @@ export default function FeaturePanel({
           </div>
         )}
 
-        {/* Form Content */}
-        <ScrollArea className="flex-1">
+        {/* Form Content - only this area scrolls; map stays fixed */}
+        <ScrollArea className="flex-1 min-h-0 overflow-hidden">
           <div className="p-4">
             {feature.type === 'parcel' && (
               <ParcelForm

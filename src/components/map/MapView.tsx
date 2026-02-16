@@ -414,7 +414,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   };
 
   return (
-    <div className="flex h-full relative flex-col">
+    <div className="flex h-full min-h-0 relative flex-col overflow-hidden">
       {/* Welcome Guide */}
       <WelcomeGuide isOpen={showWelcome} onClose={handleWelcomeClose} />
 
@@ -471,7 +471,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
         </AlertDialogContent>
       </AlertDialog>
 
-      <div className="flex-1 flex relative overflow-hidden">
+      <div className="flex-1 flex relative overflow-hidden min-h-0">
         {/* Left Sidebar - Layer Panel */}
         <LayerPanel
           layers={layers}
@@ -482,8 +482,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
           onFeatureSelect={handleFeatureClick}
         />
 
-        {/* Main Map Area */}
-        <div className="flex-1 relative">
+        {/* Main Map Area - static, no scroll */}
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
           {/* Top Toolbar */}
           <MapToolbar
             drawMode={drawMode}
@@ -498,7 +498,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
             onNewSession={handleNewSession}
           />
 
-          {/* Map Canvas */}
+          {/* Map Canvas - fills remaining space, does not scroll */}
+          <div className="flex-1 min-h-0 relative">
           <MapCanvas
             key={canvasKey}
             features={features}
@@ -511,9 +512,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
             onFeatureClick={handleFeatureClick}
             onFeatureUpdate={handleFeatureUpdate}
           />
+          </div>
         </div>
 
-        {/* Right Panel - Feature Details */}
+        {/* Right Panel - Feature Details (only this panel scrolls) */}
         <FeaturePanel
           feature={selectedFeature}
           isOpen={isFeaturePanelOpen}
