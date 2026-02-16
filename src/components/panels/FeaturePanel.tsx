@@ -333,9 +333,9 @@ export default function FeaturePanel({
           </div>
         )}
 
-        {/* Form Content - only this area scrolls; map stays fixed */}
+        {/* Form Content - entire form scrolls including buttons; map stays fixed */}
         <ScrollArea className="flex-1 min-h-0 overflow-hidden">
-          <div className="p-4">
+          <div className="p-4 pb-4 flex flex-col gap-4">
             {feature.type === 'parcel' && (
               <ParcelForm
                 feature={feature}
@@ -387,11 +387,9 @@ export default function FeaturePanel({
             {feature.type === 'portion' && (
               <PortionDetailsView feature={feature} />
             )}
-          </div>
-        </ScrollArea>
 
-        {/* Action Buttons */}
-        <div className="border-t border-slate-200 p-4 space-y-2">
+            {/* Action Buttons - inside scroll so whole form scrolls together */}
+            <div className="border-t border-slate-200 pt-4 mt-2 space-y-2">
           {feature.type === 'building' && canEdit && (
             <>
               <Button
@@ -462,7 +460,9 @@ export default function FeaturePanel({
               </p>
             </>
           ) : null}
-        </div>
+            </div>
+          </div>
+        </ScrollArea>
       </div>
 
       {/* Portion Dialog */}
