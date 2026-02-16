@@ -10,6 +10,8 @@ interface MapCanvasProps {
   selectedFeature: Feature | null;
   baseMap: 'osm' | 'satellite' | 'streets';
   tileLayerUrl: string | null;
+  /** Server's max zoom for TIFF tiles; used as maxNativeZoom so zooming in further scales tiles instead of going grey */
+  tileLayerMaxZoom?: number | null;
   onFeatureCreated: (feature: Feature) => void;
   onFeatureClick: (feature: Feature) => void;
   onFeatureUpdate?: (feature: Feature) => void;
@@ -22,6 +24,7 @@ export default function MapCanvas({
   selectedFeature,
   baseMap,
   tileLayerUrl,
+  tileLayerMaxZoom = null,
   onFeatureCreated,
   onFeatureClick,
   onFeatureUpdate
@@ -334,31 +337,34 @@ export default function MapCanvas({
     mapRef.current = map;
     setIsMapReady(true);
 
-    // Add TIFF tile layer overlay if available (same zoom range as map to avoid blank area)
-    if (tileLayerUrl) {
-      const tiffTileLayer = L.tileLayer(tileLayerUrl, {
-        maxZoom: 22,
-        minZoom: 17,
-        opacity: 1.0,
-        attribution: 'TIFF Imagery',
-        noWrap: true
-      });
-      tiffTileLayer.addTo(map);
-      tileLayerRef.current = tiffTileLayer;
-    }
+    // TIFF layer is added in the effect when tileLayerUrl (and tileLayerMaxZoom) are available
 
     const handleMapChanged = () => {
       setMapTransformVersion(prev => prev + 1);
     };
 
-    // After zoom, repaint map so TIFF tiles don't go blank
+    // During zoom, repaint so TIFF doesn't go grey mid-zoom
+    const handleZoom = () => {
+      map.invalidateSize();
+    };
+
+    // After zoom, repaint so TIFF stays visible (avoids going grey when zooming in for clarity)
     const handleZoomEnd = () => {
       map.invalidateSize();
       const tileLayer = tileLayerRef.current;
       if (tileLayer && typeof (tileLayer as L.TileLayer & { redraw?: () => void }).redraw === 'function') {
         (tileLayer as L.TileLayer & { redraw: () => void }).redraw();
       }
-      setTimeout(() => map.invalidateSize(), 50);
+      requestAnimationFrame(() => {
+        map.invalidateSize();
+        requestAnimationFrame(() => {
+          map.invalidateSize();
+          if (tileLayer && typeof (tileLayer as L.TileLayer & { redraw?: () => void }).redraw === 'function') {
+            (tileLayer as L.TileLayer & { redraw: () => void }).redraw();
+          }
+        });
+      });
+      setTimeout(() => map.invalidateSize(), 120);
     };
 
     // Keep view inside TIFF bounds so pan/zoom never reveal grey/blank around the image
@@ -373,6 +379,7 @@ export default function MapCanvas({
 
     map.on('move', handleMapChanged);
     map.on('zoom', handleMapChanged);
+    map.on('zoom', handleZoom);
     map.on('zoomend', handleZoomEnd);
     map.on('moveend', handleMoveEnd);
     map.on('resize', handleMapChanged);
@@ -395,6 +402,7 @@ export default function MapCanvas({
       if (mapRef.current) {
         mapRef.current.off('move', handleMapChanged);
         mapRef.current.off('zoom', handleMapChanged);
+        mapRef.current.off('zoom', handleZoom);
         mapRef.current.off('zoomend', handleZoomEnd);
         mapRef.current.off('moveend', handleMoveEnd);
         mapRef.current.off('resize', handleMapChanged);
@@ -428,17 +436,22 @@ export default function MapCanvas({
 
     // Add new TIFF tile layer if URL is provided
     if (tileLayerUrl) {
+      const nativeZoom = tileLayerMaxZoom ?? 18;
       const tiffTileLayer = L.tileLayer(tileLayerUrl, {
         maxZoom: 22,
+        maxNativeZoom: nativeZoom, // Use server's max; beyond this Leaflet scales tiles (avoids grey on zoom in)
         minZoom: 17,
         opacity: 1.0,
         attribution: 'TIFF Imagery',
-        noWrap: true
+        noWrap: true,
+        updateWhenIdle: false, // Update tiles immediately during zoom so TIFF doesn't go grey
+        updateWhenZooming: true,
       });
       tiffTileLayer.addTo(mapRef.current);
       tileLayerRef.current = tiffTileLayer;
+      mapRef.current.invalidateSize();
     }
-  }, [tileLayerUrl]);
+  }, [tileLayerUrl, tileLayerMaxZoom]);
 
   // Keep TIFF visible after drawing: recalc map size and redraw tiles when features change
   useEffect(() => {
@@ -1047,6 +1060,13 @@ export default function MapCanvas({
         className="absolute inset-0 w-full h-full min-h-0 z-0"
         style={{ pointerEvents: 'none' }}
       />
+
+      {/* Message when TIFF is not loaded yet (avoids confusion about grey map) */}
+      {!tileLayerUrl && isMapReady && (
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 px-4 py-2 bg-slate-800/90 text-white text-sm rounded-lg shadow-lg pointer-events-none">
+          TIFF imagery will appear when a processing job has completed. Draw and zoom will work once tiles load.
+        </div>
+      )}
 
       {/* Zoom Controls */}
       <div className="absolute top-4 right-4 z-20 bg-white rounded-lg shadow-lg border border-slate-200 flex flex-col overflow-hidden">

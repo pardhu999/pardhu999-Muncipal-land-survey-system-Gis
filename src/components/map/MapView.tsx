@@ -46,16 +46,17 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   const [geoJSONError, setGeoJSONError] = useState<string | null>(null);
   const [hasLoadedGeoJSON, setHasLoadedGeoJSON] = useState(() => features.length > 0);
   const [tileLayerUrl, setTileLayerUrl] = useState<string | null>(null);
+  const [tileLayerMaxZoom, setTileLayerMaxZoom] = useState<number | null>(null);
 
-  // Load jobs to get tile layer URL
+  // Load jobs to get tile layer URL and zoom range (so zoom-in doesn't go grey)
   useEffect(() => {
     const loadJobs = async () => {
       try {
         const jobs = await fetchJobs();
-        // Get the first completed job with tilesBaseUrlPattern
         const completedJob = jobs.find(job => job.status === 'COMPLETED' && job.tilesBaseUrlPattern);
         if (completedJob) {
           setTileLayerUrl(completedJob.tilesBaseUrlPattern);
+          setTileLayerMaxZoom(completedJob.maxZoom ?? null);
         }
       } catch (error) {
         // Don't set error state, just log - tile layer is optional
@@ -508,6 +509,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
             selectedFeature={selectedFeature}
             baseMap={baseMap}
             tileLayerUrl={tileLayerUrl}
+            tileLayerMaxZoom={tileLayerMaxZoom}
             onFeatureCreated={handleFeatureCreated}
             onFeatureClick={handleFeatureClick}
             onFeatureUpdate={handleFeatureUpdate}

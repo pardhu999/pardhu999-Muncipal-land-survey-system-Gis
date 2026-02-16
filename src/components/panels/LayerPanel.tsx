@@ -215,6 +215,7 @@ export default function LayerPanel({
 
           {/* Layers List - only this area scrolls; map stays fixed */}
           <ScrollArea className="flex-1 min-h-0 overflow-hidden">
+            <div className="flex flex-col">
             <div className="p-2">
               {layers.map((layer) => {
                 const layerFeatures = getLayerFeatures(layer.id);
@@ -380,29 +381,30 @@ export default function LayerPanel({
                 </div>
               )}
             </div>
-          </ScrollArea>
 
-          {/* Legend */}
-          <div className="border-t border-slate-200 p-3">
-            <div className="flex items-center gap-2 mb-2">
-              <Info className="w-4 h-4 text-slate-500" />
-              <span className="text-xs text-slate-600">Legend</span>
-            </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-xs">
-                <div className="w-3 h-3 border-2 border-blue-500 bg-blue-500/20 rounded"></div>
-                <span className="text-slate-600">Parcels (Draw)</span>
+            {/* Legend - inside scroll area so it scrolls with the form */}
+            <div className="border-t border-slate-200 p-3 mt-2">
+              <div className="flex items-center gap-2 mb-2">
+                <Info className="w-4 h-4 text-slate-500" />
+                <span className="text-xs text-slate-600">Legend</span>
               </div>
-              <div className="flex items-center gap-2 text-xs">
-                <div className="w-3 h-3 border-2 border-orange-500 bg-orange-500/40 rounded"></div>
-                <span className="text-slate-600">Buildings (Draw)</span>
-              </div>
-              <div className="flex items-center gap-2 text-xs">
-                <div className="w-3 h-3 bg-purple-500 rounded"></div>
-                <span className="text-slate-600">Portions (Data Only)</span>
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 text-xs">
+                  <div className="w-3 h-3 border-2 border-blue-500 bg-blue-500/20 rounded"></div>
+                  <span className="text-slate-600">Parcels (Draw)</span>
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  <div className="w-3 h-3 border-2 border-orange-500 bg-orange-500/40 rounded"></div>
+                  <span className="text-slate-600">Buildings (Draw)</span>
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  <div className="w-3 h-3 bg-purple-500 rounded"></div>
+                  <span className="text-slate-600">Portions (Data Only)</span>
+                </div>
               </div>
             </div>
           </div>
+          </ScrollArea>
         </div>
       )}
 
