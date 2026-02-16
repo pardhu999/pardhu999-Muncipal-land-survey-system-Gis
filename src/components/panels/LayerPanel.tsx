@@ -178,7 +178,7 @@ export default function LayerPanel({
   return (
     <>
       {isOpen && (
-        <div className="w-80 bg-white border-r border-slate-200 flex flex-col shadow-lg">
+        <div className="w-80 min-h-0 bg-white border-r border-slate-200 flex flex-col shadow-lg overflow-hidden">
           {/* Panel Header */}
           <div className="px-4 py-4 border-b border-slate-200 bg-linear-to-r from-slate-50 to-white">
             <div className="flex items-center justify-between mb-3">
@@ -213,8 +213,8 @@ export default function LayerPanel({
             </div>
           </div>
 
-          {/* Layers List */}
-          <ScrollArea className="flex-1">
+          {/* Layers List - only this area scrolls; map stays fixed */}
+          <ScrollArea className="flex-1 min-h-0 overflow-hidden">
             <div className="p-2">
               {layers.map((layer) => {
                 const layerFeatures = getLayerFeatures(layer.id);

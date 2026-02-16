@@ -306,20 +306,27 @@ export default function MapCanvas({
     if (!mapContainerRef.current || mapRef.current) return;
 
     // Initialize map centered on Port Blair, India
+    // Keep view within TIFF coverage so zoom-out/pan don't show grey/blank around the image
+    const TIFF_CENTER: [number, number] = [11.6670, 92.7364];
+    const TIFF_BOUNDS = L.latLngBounds(
+      [11.62, 92.70],   // SW - tighter so pan doesn't reveal blank area
+      [11.72, 92.78]   // NE
+    );
     const map = L.map(mapContainerRef.current, {
-      zoomControl: false, // We'll add custom zoom controls
+      zoomControl: false,
       attributionControl: false,
       doubleClickZoom: true,
       boxZoom: true,
       keyboard: true,
       scrollWheelZoom: true,
-      dragging: true, // Enable map dragging with left mouse button
+      dragging: false, // Pan via canvas so only map content moves inside viewport
       touchZoom: true,
-      minZoom: 14, // Allow zooming out slightly more
-      maxBounds: [[11.5, 92.6], [11.8, 92.9]], // Restrict view to Port Blair
-      maxBoundsViscosity: 1.0, // Hard limit on panning
-      crs: L.CRS.EPSG3857 // Standard Web Mercator, compatible with most TIFFs
-    }).setView([11.6670, 92.7364], 18); // Port Blair coordinates - Zoomed in for TIFF focus
+      minZoom: 17,     // Don't zoom out past TIFF coverage (avoids grey/blank around image)
+      maxZoom: 22,
+      maxBounds: TIFF_BOUNDS,
+      maxBoundsViscosity: 1.0, // Hard limit - total TIFF area doesn't move off screen
+      crs: L.CRS.EPSG3857
+    }).setView(TIFF_CENTER, 18);
 
     // Base map layers removed as per requirement to show only TIFF
     // We just initialize the map object without adding a base tile layer
@@ -327,11 +334,11 @@ export default function MapCanvas({
     mapRef.current = map;
     setIsMapReady(true);
 
-    // Add TIFF tile layer overlay if available
+    // Add TIFF tile layer overlay if available (same zoom range as map to avoid blank area)
     if (tileLayerUrl) {
       const tiffTileLayer = L.tileLayer(tileLayerUrl, {
         maxZoom: 22,
-        minZoom: 15,
+        minZoom: 17,
         opacity: 1.0,
         attribution: 'TIFF Imagery',
         noWrap: true
@@ -344,8 +351,30 @@ export default function MapCanvas({
       setMapTransformVersion(prev => prev + 1);
     };
 
+    // After zoom, repaint map so TIFF tiles don't go blank
+    const handleZoomEnd = () => {
+      map.invalidateSize();
+      const tileLayer = tileLayerRef.current;
+      if (tileLayer && typeof (tileLayer as L.TileLayer & { redraw?: () => void }).redraw === 'function') {
+        (tileLayer as L.TileLayer & { redraw: () => void }).redraw();
+      }
+      setTimeout(() => map.invalidateSize(), 50);
+    };
+
+    // Keep view inside TIFF bounds so pan/zoom never reveal grey/blank around the image
+    const handleMoveEnd = () => {
+      const c = map.getCenter();
+      const lat = Math.max(TIFF_BOUNDS.getSouth(), Math.min(TIFF_BOUNDS.getNorth(), c.lat));
+      const lng = Math.max(TIFF_BOUNDS.getWest(), Math.min(TIFF_BOUNDS.getEast(), c.lng));
+      if (c.lat !== lat || c.lng !== lng) {
+        map.setView([lat, lng], map.getZoom(), { animate: false });
+      }
+    };
+
     map.on('move', handleMapChanged);
     map.on('zoom', handleMapChanged);
+    map.on('zoomend', handleZoomEnd);
+    map.on('moveend', handleMoveEnd);
     map.on('resize', handleMapChanged);
 
     // Invalidate size to ensure map renders correctly
@@ -366,6 +395,8 @@ export default function MapCanvas({
       if (mapRef.current) {
         mapRef.current.off('move', handleMapChanged);
         mapRef.current.off('zoom', handleMapChanged);
+        mapRef.current.off('zoomend', handleZoomEnd);
+        mapRef.current.off('moveend', handleMoveEnd);
         mapRef.current.off('resize', handleMapChanged);
         if (tileLayerRef.current) {
           mapRef.current.removeLayer(tileLayerRef.current);
@@ -399,7 +430,7 @@ export default function MapCanvas({
     if (tileLayerUrl) {
       const tiffTileLayer = L.tileLayer(tileLayerUrl, {
         maxZoom: 22,
-        minZoom: 14,
+        minZoom: 17,
         opacity: 1.0,
         attribution: 'TIFF Imagery',
         noWrap: true
@@ -408,6 +439,18 @@ export default function MapCanvas({
       tileLayerRef.current = tiffTileLayer;
     }
   }, [tileLayerUrl]);
+
+  // Keep TIFF visible after drawing: recalc map size and redraw tiles when features change
+  useEffect(() => {
+    if (!mapRef.current) return;
+    mapRef.current.invalidateSize();
+    const tileLayer = tileLayerRef.current;
+    if (tileLayer && typeof (tileLayer as L.TileLayer & { redraw?: () => void }).redraw === 'function') {
+      (tileLayer as L.TileLayer & { redraw: () => void }).redraw();
+    }
+    const t = setTimeout(() => mapRef.current?.invalidateSize(), 80);
+    return () => clearTimeout(t);
+  }, [features.length]);
 
   // Draw everything
   useEffect(() => {
@@ -925,8 +968,9 @@ export default function MapCanvas({
   };
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    // Handle panning with left mouse button (when not in drawing mode)
-    if (e.button === 0 && !drawMode) { // Left click when not drawing
+    // Pan only the map content (TIFF + overlay) inside the viewport; overall layout stays fixed
+    if (e.button === 0 && !drawMode) {
+      e.preventDefault();
       setIsPanning(true);
       const rect = canvasRef.current?.getBoundingClientRect();
       if (rect) {
@@ -934,8 +978,6 @@ export default function MapCanvas({
       }
       return;
     }
-
-    // Handle panning with middle click or Shift+Left click
     if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
       e.preventDefault();
       setIsPanning(true);
@@ -1002,8 +1044,8 @@ export default function MapCanvas({
       {/* Leaflet Map Background */}
       <div
         ref={mapContainerRef}
-        className="absolute inset-0 w-full h-full z-0"
-        style={{ pointerEvents: 'auto', cursor: 'grab' }}
+        className="absolute inset-0 w-full h-full min-h-0 z-0"
+        style={{ pointerEvents: 'none' }}
       />
 
       {/* Zoom Controls */}
@@ -1037,7 +1079,7 @@ export default function MapCanvas({
         className="absolute inset-0 w-full h-full z-10"
         style={{
           background: 'transparent',
-          cursor: drawMode ? 'crosshair' : isPanning ? 'grabbing' : 'grab'
+          cursor: drawMode ? 'crosshair' : (hoveredFeature ? 'pointer' : (isPanning ? 'grabbing' : 'grab'))
         }}
       />
 

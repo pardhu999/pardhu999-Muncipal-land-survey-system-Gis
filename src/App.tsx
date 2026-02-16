@@ -216,7 +216,7 @@ export default function App() {
       </header>
 
       {/* Main Navigation Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <div className="bg-white border-b border-slate-200 px-6 shadow-sm">
           <TabsList className="bg-transparent h-14">
             <TabsTrigger value="map" className="gap-2 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 data-[state=active]:border-b-2 data-[state=active]:border-blue-600 rounded-none px-6">
@@ -239,7 +239,7 @@ export default function App() {
           </TabsList>
         </div>
 
-        <TabsContent value="map" className="flex-1 m-0">
+        <TabsContent value="map" className="flex-1 flex flex-col min-h-0 m-0 overflow-hidden">
           <MapView
             features={features}
             onFeaturesChange={handleFeaturesChange}
