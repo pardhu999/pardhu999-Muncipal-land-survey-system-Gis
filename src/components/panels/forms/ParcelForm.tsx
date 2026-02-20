@@ -13,14 +13,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Switch } from '../../ui/switch';
 import { Camera } from 'lucide-react';
 import { Button } from '../../ui/button';
-import {
-  extractParcelId,
-  ParcelFormRequest,
-  submitParcelWithAttachments,
-  uploadParcelAttachments,
-  ParcelAttachmentPayload
-} from '../../../api/parcelFormApi.js';
-
 interface ParcelFormProps {
   feature: Feature;
   onUpdate: (feature: Feature) => void;
@@ -62,7 +54,18 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
       onUpdate(updatedFeature);
     };
 
-    const buildParcelPayload = useCallback((): ParcelFormRequest => {
+    type ParcelPayload = {
+      parcelType: string;
+      plotArea: number;
+      circle: string;
+      colony: string;
+      zone: string;
+      ward: string;
+      docketNo: string;
+      sendToQaqc: boolean;
+      coordinates: { longitude: number; latitude: number }[];
+    };
+    const buildParcelPayload = useCallback((): ParcelPayload => {
       // Use latLngGeometry (WGS84 coordinates) if available, otherwise fall back to geometry
       let geometryCoordinates: { longitude: number; latitude: number }[] = [];
 
@@ -119,62 +122,24 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
 
         try {
           const payload = buildParcelPayload();
-          if (typeof options?.sendToQaqc !== 'undefined') {
-            payload.sendToQaqc = options.sendToQaqc;
-          }
-
-          const needsParcelCreate =
-            !feature.properties.parcel_id || feature.properties.is_new_local;
-          let parcelIdFromResponse: string | null = needsParcelCreate
-            ? null
-            : feature.properties.parcel_id || null;
-          let submissionResult: Awaited<ReturnType<typeof submitParcelWithAttachments>> | null = null;
-
-          if (needsParcelCreate) {
-            submissionResult = await submitParcelWithAttachments(payload);
-            parcelIdFromResponse =
-              submissionResult.parcelId ??
-              extractParcelId(submissionResult.parcelResponse) ??
-              extractParcelId(submissionResult.attachmentResponse);
-
-            if (!parcelIdFromResponse) {
-              // Parcel ID not found in response
-            }
-          }
-
           const shouldOverrideQaqc = typeof options?.sendToQaqc !== 'undefined';
 
-          const finalParcelId =
-            parcelIdFromResponse ?? createdParcelId ?? feature.properties.parcel_row_id ?? null;
-
-          if (parcelIdFromResponse || shouldOverrideQaqc) {
-            if (parcelIdFromResponse) {
-              setCreatedParcelId(parcelIdFromResponse);
+          const updatedFeature: Feature = {
+            ...feature,
+            properties: {
+              ...feature.properties,
+              parcel_id: feature.properties.parcel_id ?? createdParcelId ?? undefined,
+              parcel_row_id: feature.properties.parcel_row_id ?? createdParcelId ?? undefined,
+              send_to_qaqc: shouldOverrideQaqc
+                ? options?.sendToQaqc ?? false
+                : payload.sendToQaqc,
+              updated_at: new Date().toISOString(),
+              is_new_local: false
             }
+          };
+          onUpdate(updatedFeature);
 
-            const updatedFeature: Feature = {
-              ...feature,
-              properties: {
-                ...feature.properties,
-                parcel_id: parcelIdFromResponse ?? feature.properties.parcel_id,
-                parcel_row_id: parcelIdFromResponse ?? feature.properties.parcel_row_id,
-                send_to_qaqc: shouldOverrideQaqc
-                  ? options?.sendToQaqc ?? false
-                  : feature.properties.send_to_qaqc,
-                updated_at: new Date().toISOString(),
-                is_new_local: parcelIdFromResponse ? false : feature.properties.is_new_local
-              }
-            };
-            onUpdate(updatedFeature);
-          }
-
-          if (options?.sendToQaqc && plotPictureFile && finalParcelId) {
-            await uploadParcelAttachments(finalParcelId, {
-              plotPicture: plotPictureFile,
-            });
-          }
-
-          if (plotPictureFile && options?.sendToQaqc) {
+          if (plotPictureFile) {
             setPlotPictureFile(null);
             resetAttachmentInputs();
           }

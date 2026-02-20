@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
@@ -9,12 +9,6 @@ import { CheckCircle2, XCircle, Clock, MapPin, Building2, Home, Edit, RotateCcw,
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 
 import { Feature } from '../types';
-import {
-  fetchQAQCItems,
-  updateParcelQAQCStatus,
-  updatePortionQAQCStatus,
-  updateBuildingQAQCStatus,
-} from '../../api/qaqcapi';
 
 interface QAQCViewProps {
   features: Feature[];
@@ -29,43 +23,20 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isActionInProgress, setIsActionInProgress] = useState(false);
-  const hasLoadedRef = useRef(false);
   const SHOW_BOUNDARY_TAB = false;
 
   const filterSupportedItems = (items: Feature[]): Feature[] =>
     items.filter(item => item.type !== 'portion' || isBoundaryFeature(item));
 
-  // Load QA/QC items from API only once when component mounts
+  // Use features prop as QA/QC queue (no API)
   useEffect(() => {
-    if (hasLoadedRef.current) return;
-
-    const loadQAQCQueue = async () => {
-      setIsLoading(true);
-      setLoadError(null);
-
-      try {
-        const items = await fetchQAQCItems();
-        const filteredItems = filterSupportedItems(items);
-        setQaqcItems(filteredItems);
-        onFeaturesChange(items);
-        hasLoadedRef.current = true;
-
-        // Auto-select first pending item if available
-        const pending = filteredItems.filter(f => !f.properties?.is_zone_boundary && f.status === 'pending_qaqc');
-        if (pending.length > 0) {
-          setSelectedFeature(pending[0]);
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unable to load QA/QC queue';
-        setLoadError(message);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    loadQAQCQueue();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Only run once on mount
+    const filteredItems = filterSupportedItems(features);
+    setQaqcItems(filteredItems);
+    const pending = filteredItems.filter(f => !f.properties?.is_zone_boundary && f.status === 'pending_qaqc');
+    if (pending.length > 0 && !selectedFeature) {
+      setSelectedFeature(pending[0]);
+    }
+  }, [features]);
 
   // Update local items when features prop changes (from parent)
   useEffect(() => {
@@ -74,26 +45,13 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
     }
   }, [features]);
 
-  const handleRefresh = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-
-    try {
-      const items = await fetchQAQCItems();
-      const filteredItems = filterSupportedItems(items);
-      setQaqcItems(filteredItems);
-      onFeaturesChange(items);
-
-      // Update selected feature if it still exists
-      if (selectedFeature) {
-        const updated = items.find(item => item.id === selectedFeature.id);
-        setSelectedFeature(updated || null);
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to refresh QA/QC queue';
-      setLoadError(message);
-    } finally {
-      setIsLoading(false);
+  const handleRefresh = () => {
+    const filteredItems = filterSupportedItems(features);
+    setQaqcItems(filteredItems);
+    onFeaturesChange(features);
+    if (selectedFeature) {
+      const updated = features.find(item => item.id === selectedFeature.id);
+      setSelectedFeature(updated || null);
     }
   };
 
@@ -102,66 +60,37 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
     return feature.properties?.is_zone_boundary === true;
   };
 
-  const handleApprove = async () => {
+  const handleApprove = () => {
     if (!selectedFeature) return;
 
-    try {
-      setIsActionInProgress(true);
-
-      // Update backend QA/QC status first
-      if (selectedFeature.type === 'parcel') {
-        const parcelId = selectedFeature.properties.parcel_id;
-        await updateParcelQAQCStatus(parcelId, 'ACTIVE');
-      } else if (selectedFeature.type === 'building') {
-        const buildingId = selectedFeature.properties.building_id;
-        await updateBuildingQAQCStatus(buildingId, 'ACTIVE');
-      } else if (selectedFeature.type === 'portion') {
-        const portionId =
-          selectedFeature.properties.assessment_form_row_id || selectedFeature.id;
-        await updatePortionQAQCStatus(portionId, 'ACTIVE');
-      }
-
-      // Refresh data from API to get the latest status from backend
-      const refreshedItems = await fetchQAQCItems();
-      setQaqcItems(refreshedItems);
-      onFeaturesChange(refreshedItems);
-
-      // Update local state for the approved item
-      const updatedItems = refreshedItems.map(f =>
-        f.id === selectedFeature.id
-          ? {
-            ...f,
-            status: 'approved' as const,
-            qaqc_approved_by: 'QA Manager',
-            qaqc_approved_at: new Date().toISOString(),
-            qaqc_remarks: reviewComment || undefined,
-          }
-          : f
-      );
-      setQaqcItems(updatedItems);
-      onFeaturesChange(updatedItems);
-      alert(
-        `✓ Approved: ${selectedFeature.type === 'parcel'
-          ? selectedFeature.properties.parcel_id
-          : selectedFeature.type === 'building'
-            ? selectedFeature.properties.building_id
-            : selectedFeature.properties.assessment_form_row_id
-        }`
-      );
-      setSelectedFeature(null);
-      setReviewComment('');
-    } catch (error) {
-      alert(
-        error instanceof Error
-          ? error.message
-          : 'Failed to approve item. Please try again.'
-      );
-    } finally {
-      setIsActionInProgress(false);
-    }
+    setIsActionInProgress(true);
+    const updatedItems = qaqcItems.map(f =>
+      f.id === selectedFeature.id
+        ? {
+          ...f,
+          status: 'approved' as const,
+          qaqc_approved_by: 'QA Manager',
+          qaqc_approved_at: new Date().toISOString(),
+          qaqc_remarks: reviewComment || undefined,
+        }
+        : f
+    );
+    setQaqcItems(updatedItems);
+    onFeaturesChange(updatedItems);
+    alert(
+      `✓ Approved: ${selectedFeature.type === 'parcel'
+        ? selectedFeature.properties.parcel_id
+        : selectedFeature.type === 'building'
+          ? selectedFeature.properties.building_id
+          : selectedFeature.properties.assessment_form_row_id
+      }`
+    );
+    setSelectedFeature(null);
+    setReviewComment('');
+    setIsActionInProgress(false);
   };
 
-  const handleReject = async () => {
+  const handleReject = () => {
     if (!selectedFeature) return;
 
     if (!reviewComment.trim()) {
@@ -169,59 +98,31 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
       return;
     }
 
-    try {
-      setIsActionInProgress(true);
-
-      // Parcels, buildings and portions currently have QA/QC status endpoints
-      if (selectedFeature.type === 'parcel') {
-        const parcelId = selectedFeature.properties.parcel_id;
-        await updateParcelQAQCStatus(parcelId, 'REJECTED');
-      } else if (selectedFeature.type === 'building') {
-        const buildingId = selectedFeature.properties.building_id;
-        await updateBuildingQAQCStatus(buildingId, 'REJECTED');
-      } else if (selectedFeature.type === 'portion') {
-        const portionId =
-          selectedFeature.properties.assessment_form_row_id || selectedFeature.id;
-        await updatePortionQAQCStatus(portionId, 'REJECTED');
-      }
-
-      // Refresh data from API to get the latest status from backend
-      const refreshedItems = await fetchQAQCItems();
-      setQaqcItems(refreshedItems);
-      onFeaturesChange(refreshedItems);
-
-      const updatedItems = refreshedItems.map(f =>
-        f.id === selectedFeature.id
-          ? {
-            ...f,
-            status: 'rejected' as const,
-            qaqc_remarks: reviewComment,
-            qaqc_approved_by: 'QA Manager',
-            qaqc_approved_at: new Date().toISOString(),
-          }
-          : f
-      );
-      setQaqcItems(updatedItems);
-      onFeaturesChange(updatedItems);
-      alert(
-        `✗ Rejected: ${selectedFeature.type === 'parcel'
-          ? selectedFeature.properties.parcel_id
-          : selectedFeature.type === 'building'
-            ? selectedFeature.properties.building_id
-            : selectedFeature.properties.assessment_form_row_id
-        }`
-      );
-      setSelectedFeature(null);
-      setReviewComment('');
-    } catch (error) {
-      alert(
-        error instanceof Error
-          ? error.message
-          : 'Failed to reject item. Please try again.'
-      );
-    } finally {
-      setIsActionInProgress(false);
-    }
+    setIsActionInProgress(true);
+    const updatedItems = qaqcItems.map(f =>
+      f.id === selectedFeature.id
+        ? {
+          ...f,
+          status: 'rejected' as const,
+          qaqc_remarks: reviewComment,
+          qaqc_approved_by: 'QA Manager',
+          qaqc_approved_at: new Date().toISOString(),
+        }
+        : f
+    );
+    setQaqcItems(updatedItems);
+    onFeaturesChange(updatedItems);
+    alert(
+      `✗ Rejected: ${selectedFeature.type === 'parcel'
+        ? selectedFeature.properties.parcel_id
+        : selectedFeature.type === 'building'
+          ? selectedFeature.properties.building_id
+          : selectedFeature.properties.assessment_form_row_id
+      }`
+    );
+    setSelectedFeature(null);
+    setReviewComment('');
+    setIsActionInProgress(false);
   };
 
   const handleReturnToDraft = () => {

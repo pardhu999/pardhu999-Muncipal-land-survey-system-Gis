@@ -302,83 +302,18 @@ export default function PortionDialog({
       const timestamp = new Date().toISOString();
       const existingPortionId = resolvePortionIdentifier(portionToEdit);
       const fallbackPortionId = existingPortionId ?? portionIdPreview;
+      const portionIdentifier = fallbackPortionId || `portion-${Date.now()}`;
 
-      const payload: CreatePortionRequest = {
-        ...(isEditing && existingPortionId ? { portionId: existingPortionId } : {}),
-        buildingId,
-        floorNumber: formData.floor_number,
-        ptin: formData.ptin,
-        ownerName: formData.owner_name,
-        doorNo: formData.door_no,
-        localityName: formData.locality_name,
-        waterConnection: formData.water_connection,
-        noOfWaterConnections: formData.no_of_water_connections,
-        canNumber: formData.can_number,
-        electricityConnection: formData.electricity_connection,
-        electricityConnectionCategory: formData.electricity_connection_category,
-        noOfElectricityConnections: formData.no_of_electricity_connections,
-        usn: formData.usn,
-        scNumber: formData.sc_number,
-        category: formData.category,
-        residentialFloorNumber: toNumber(formData.residential_floor_number),
-        residentialType: formData.residential_type,
-        residentialAreaSqft: formData.residential_area_sq_ft,
-        nonResidentialAreaSqft: formData.non_residential_area_sq_ft,
-        totalBuildupAreaSqft: formData.total_buildup_area_sq_ft,
-        totalResidentialPlinthAreaSqft: formData.total_residential_plinth_area_sq_ft,
-        totalNonResidentialPlinthAreaSqft: formData.total_non_residential_plinth_area_sq_ft,
-        residentialOwnerMobileNumber: formData.residential_owner_mobile_number,
-        residentialOwnerEmailId: formData.residential_owner_email_id,
-        nonResidentialOwnerMobileNumber: formData.non_residential_owner_mobile_number,
-        nonResidentialOwnerEmailId: formData.non_residential_owner_email_id,
-        nonResidentialFloorNumber: toNumber(formData.non_residential_floor_number),
-        nonResidentialUsageOfBuilding: formData.non_residential_usage_of_building,
-        nonResidentialFirmShopIndustryName: formData.non_residential_firm_shop_industry_name,
-        nonResidentialTradeOwnerAddress: formData.non_residential_trade_owner_address,
-        nonResidentialTradeLicenseNumber: formData.non_residential_trade_license_number,
-        nonResidentialRccRbAreaSqft: formData.non_residential_rcc_rbc_area_sq_ft,
-        nonResidentialAsbestosAreaSqft: formData.non_residential_asbestos_area_sq_ft,
-        nonResidentialStoneSlabAreaSqft: formData.non_residential_stone_slab_area_sq_ft,
-        surveyorName: formData.surveyor_name,
-        respondedName: formData.responded_name,
-        respondedStatus: formData.responded_status,
-        respondedRemark: formData.responded_remark,
-        surveyStartDate: formData.survey_start_date,
-        surveyEndDate: formData.survey_end_date,
-        surveyStatus: formData.survey_status,
-        sendToQaqc: formData.send_to_qaqc,
-        waterConnectionBill: billUploads.waterConnectionBill.data || undefined,
-        electricBill: billUploads.electricBill.data || undefined,
-        propertyImage1: surveyImages.propertyImage1.data || undefined,
-        propertyImage2: surveyImages.propertyImage2.data || undefined,
-        surveyImage: surveyImages.surveyImage.data || undefined,
-        solarPanelPhoto: surveyImages.solarPanelPhoto.data || undefined,
-        fireSafetyPhoto: surveyImages.fireSafetyPhoto.data || undefined,
-        rainWaterHarvestingPhoto: surveyImages.rainWaterHarvestingPhoto.data || undefined,
-        parkingPhoto: surveyImages.parkingPhoto.data || undefined
-      };
-
-      let resolvedPortionId = fallbackPortionId;
-
-      if (isEditing) {
-        if (!existingPortionId) {
-          throw new Error('Portion ID is missing for update.');
-        }
-        await updatePortion(existingPortionId, payload);
-        resolvedPortionId = existingPortionId;
-        setSuccessMessage(`Portion updated successfully (ID: ${existingPortionId}).`);
-      } else {
-        const response = await createPortion(payload);
-        resolvedPortionId = response?.portionId || fallbackPortionId;
-        setSuccessMessage(`Portion saved successfully (ID: ${resolvedPortionId}).`);
+      if (portionIdentifier) {
+        setLastSavedPortionId(portionIdentifier);
+        setDisplayPortionId(portionIdentifier);
       }
 
-      if (resolvedPortionId) {
-        setLastSavedPortionId(resolvedPortionId);
-        setDisplayPortionId(resolvedPortionId);
-      }
-
-      const portionIdentifier = resolvedPortionId || `portion-${Date.now()}`;
+      setSuccessMessage(
+        isEditing
+          ? `Portion updated successfully (ID: ${portionIdentifier}).`
+          : `Portion saved successfully (ID: ${portionIdentifier}).`
+      );
 
       const newPortion: Feature = {
         id: portionToEdit?.id || portionIdentifier,

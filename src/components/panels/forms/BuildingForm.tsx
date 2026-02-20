@@ -9,12 +9,6 @@ import { Camera, Edit3, FileText, Home } from 'lucide-react';
 import { Button } from '../../ui/button';
 import { Badge } from '../../ui/badge';
 import { Separator } from '../../ui/separator';
-import {
-  BuildingFormRequest,
-  createBuilding,
-  extractBuildingId,
-  uploadBuildingAttachments
-} from '../../../api/buildingFormApi';
 const toNumber = (value: unknown): number => {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : 0;
@@ -165,8 +159,13 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
       return 0;
     }, [feature]);
 
+    type BuildingPayload = {
+      parcelId: string;
+      coordinates: { longitude: number; latitude: number }[];
+      [key: string]: unknown;
+    };
     const buildBuildingPayload = useCallback(
-      (parcelId: string, sendToQaqc: boolean): BuildingFormRequest => {
+      (parcelId: string, sendToQaqc: boolean): BuildingPayload => {
         let coordinates: BuildingFormRequest['coordinates'] = [];
 
         if (feature.latLngGeometry && feature.latLngGeometry.length > 0) {
@@ -245,28 +244,15 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
         const sendToQaqc = shouldOverrideQaqc ? Boolean(options?.sendToQaqc) : Boolean(feature.properties.send_to_qaqc);
 
         const needsBuildingCreate = !feature.properties.building_id || feature.properties.is_new_local;
-        const payload = buildBuildingPayload(parcelId, sendToQaqc);
+        buildBuildingPayload(parcelId, sendToQaqc);
 
-        let buildingIdFromResponse: string | null = needsBuildingCreate
+        const buildingIdFromResponse: string | null = needsBuildingCreate
           ? null
           : feature.properties.building_id || feature.properties.building_row_id || null;
 
-        if (needsBuildingCreate) {
-          const response = await createBuilding(payload);
-          buildingIdFromResponse = extractBuildingId(response);
-          if (!buildingIdFromResponse) {
-            // Building ID not found in response
-          }
-        }
-
         const finalBuildingId = buildingIdFromResponse || feature.properties.building_id || feature.properties.building_row_id || null;
 
-        if (sendToQaqc && finalBuildingId && (buildingPhotoFile || permitPhotoFile || permitCertificateFile)) {
-          await uploadBuildingAttachments(finalBuildingId, {
-            buildingPhoto: buildingPhotoFile,
-            permitPhoto: permitPhotoFile,
-            permitCertificate: permitCertificateFile
-          });
+        if (buildingPhotoFile || permitPhotoFile || permitCertificateFile) {
           setBuildingPhotoFile(null);
           setPermitPhotoFile(null);
           setPermitCertificateFile(null);

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Layer, Feature } from '../types';
-import { ChevronLeft, ChevronRight, Eye, EyeOff, Layers, Search, Info, Shield } from 'lucide-react';
+import { ChevronLeft, Eye, EyeOff, Layers, Search, Info, Shield } from 'lucide-react';
 import { Input } from '../ui/input';
 import { ScrollArea } from '../ui/scroll-area';
 import { Badge } from '../ui/badge';
@@ -406,22 +406,6 @@ export default function LayerPanel({
           </div>
           </ScrollArea>
         </div>
-      )}
-
-      {/* Toggle Button when Closed */}
-      {!isOpen && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onToggle();
-          }}
-          className="absolute left-0 top-20 bg-white border border-slate-200 rounded-r-xl p-3 shadow-lg hover:bg-blue-50 hover:border-blue-300 transition-all z-50 group"
-          title="Show Layers Panel"
-        >
-          <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-blue-600" />
-        </button>
       )}
     </>
   );

@@ -1,7 +1,12 @@
-import React, { useRef, useEffect, useState, useMemo } from 'react';
+import React, { useRef, useEffect, useState, useMemo, forwardRef, useImperativeHandle } from 'react';
 import { Feature, Point, DrawMode, Layer, LatLngTuple } from '../types';
 import L from 'leaflet';
-import { ZoomIn, ZoomOut } from 'lucide-react';
+
+export interface MapCanvasRef {
+  zoomIn: () => void;
+  zoomOut: () => void;
+  invalidateSize: () => void;
+}
 
 interface MapCanvasProps {
   features: Feature[];
@@ -17,7 +22,7 @@ interface MapCanvasProps {
   onFeatureUpdate?: (feature: Feature) => void;
 }
 
-export default function MapCanvas({
+const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   features,
   layers,
   drawMode,
@@ -28,7 +33,7 @@ export default function MapCanvas({
   onFeatureCreated,
   onFeatureClick,
   onFeatureUpdate
-}: MapCanvasProps) {
+}, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -46,6 +51,7 @@ export default function MapCanvas({
   const [mapTransformVersion, setMapTransformVersion] = useState(0);
   const lastAutoFitKeyRef = useRef<string>('');
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const baseLayerRef = useRef<L.TileLayer | null>(null);
 
   const convertPointsToLatLng = (points: Point[]): LatLngTuple[] | null => {
     if (!mapRef.current) return null;
@@ -331,8 +337,14 @@ export default function MapCanvas({
       crs: L.CRS.EPSG3857
     }).setView(TIFF_CENTER, 18);
 
-    // Base map layers removed as per requirement to show only TIFF
-    // We just initialize the map object without adding a base tile layer
+    // Base layer so map is always visible (fallback when no TIFF; OSM shows under TIFF when present)
+    const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors',
+      maxZoom: 19,
+      minZoom: 1,
+    });
+    osmLayer.addTo(map);
+    baseLayerRef.current = osmLayer;
 
     mapRef.current = map;
     setIsMapReady(true);
@@ -410,6 +422,10 @@ export default function MapCanvas({
           mapRef.current.removeLayer(tileLayerRef.current);
           tileLayerRef.current = null;
         }
+        if (baseLayerRef.current) {
+          mapRef.current.removeLayer(baseLayerRef.current);
+          baseLayerRef.current = null;
+        }
         mapRef.current.remove();
         mapRef.current = null;
         setIsMapReady(false);
@@ -417,10 +433,32 @@ export default function MapCanvas({
     };
   }, []);
 
-  // Update tile layer when baseMap changes - DISABLED
-  // We are removing base map functionality to show only TIFF
+  // Update base layer when baseMap (osm / satellite / streets) changes
   useEffect(() => {
     if (!mapRef.current) return;
+
+    const tileUrls: Record<typeof baseMap, string> = {
+      osm: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      satellite: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      streets: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    };
+    const attributions: Record<typeof baseMap, string> = {
+      osm: '© OpenStreetMap contributors',
+      satellite: '© Esri',
+      streets: '© CARTO',
+    };
+
+    if (baseLayerRef.current) {
+      mapRef.current.removeLayer(baseLayerRef.current);
+      baseLayerRef.current = null;
+    }
+    const baseLayer = L.tileLayer(tileUrls[baseMap], {
+      attribution: attributions[baseMap],
+      maxZoom: baseMap === 'satellite' ? 19 : 19,
+      minZoom: 1,
+    });
+    baseLayer.addTo(mapRef.current);
+    baseLayerRef.current = baseLayer;
     mapRef.current.invalidateSize();
   }, [baseMap]);
 
@@ -1025,17 +1063,17 @@ export default function MapCanvas({
     setIsConstraintViolated(false);
   };
 
-  const handleZoomIn = () => {
-    if (mapRef.current) {
-      mapRef.current.zoomIn();
-    }
+  const zoomIn = () => {
+    if (mapRef.current) mapRef.current.zoomIn();
+  };
+  const zoomOut = () => {
+    if (mapRef.current) mapRef.current.zoomOut();
+  };
+  const invalidateSize = () => {
+    if (mapRef.current) mapRef.current.invalidateSize();
   };
 
-  const handleZoomOut = () => {
-    if (mapRef.current) {
-      mapRef.current.zoomOut();
-    }
-  };
+  useImperativeHandle(ref, () => ({ zoomIn, zoomOut, invalidateSize }), []);
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     if (!mapRef.current) {
@@ -1067,24 +1105,6 @@ export default function MapCanvas({
           TIFF imagery will appear when a processing job has completed. Draw and zoom will work once tiles load.
         </div>
       )}
-
-      {/* Zoom Controls */}
-      <div className="absolute top-4 right-4 z-20 bg-white rounded-lg shadow-lg border border-slate-200 flex flex-col overflow-hidden">
-        <button
-          onClick={handleZoomIn}
-          className="px-3 py-2.5 hover:bg-slate-50 active:bg-slate-100 transition-colors border-b border-slate-200 flex items-center justify-center group"
-          title="Zoom In (or scroll up)"
-        >
-          <ZoomIn className="w-5 h-5 text-slate-700 group-hover:text-blue-600" />
-        </button>
-        <button
-          onClick={handleZoomOut}
-          className="px-3 py-2.5 hover:bg-slate-50 active:bg-slate-100 transition-colors flex items-center justify-center group"
-          title="Zoom Out (or scroll down)"
-        >
-          <ZoomOut className="w-5 h-5 text-slate-700 group-hover:text-blue-600" />
-        </button>
-      </div>
 
       {/* Canvas Overlay for Drawing */}
       <canvas
@@ -1162,4 +1182,6 @@ export default function MapCanvas({
       )}
     </div>
   );
-}
+});
+
+export default MapCanvas;

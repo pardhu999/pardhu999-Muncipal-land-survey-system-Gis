@@ -1,5 +1,9 @@
 import { Feature, LatLngTuple, CoordinateSystem } from '../components/types';
 import { API_BASE_URL, getAuthHeaders } from "../constants/api";
+
+const GEOJSON_PATH = '/api/geojson';
+const JOBS_PATH = '/api/jobs';
+
 // GeoJSON types
 interface GeoJSONPoint {
   type: 'Point';
@@ -36,6 +40,8 @@ type RawApiFeature = Partial<GeoJSONFeature> & {
     coordinates?: string | number[][][][] | number[][][] | number[][];
   } | any;
   status?: string;
+  wardNumber?: string;
+  geoJsonData?: string;
 };
 
 const isCoordinateNumber = (value: unknown): value is number =>
@@ -130,7 +136,8 @@ const normalizeApiFeature = (rawFeature: RawApiFeature, index: number): GeoJSONF
       properties: {
         ...(rawFeature.properties || {}),
         status: rawFeature.properties?.status || rawFeature.status || 'approved',
-        name: rawFeature.properties?.name || rawFeature.name || `Feature-${index + 1}`
+        name: rawFeature.properties?.name || rawFeature.name || `Feature-${index + 1}`,
+        wardNumber: rawFeature.wardNumber || rawFeature.properties?.wardNumber || undefined
       },
       id: rawFeature.id
     };
@@ -139,6 +146,21 @@ const normalizeApiFeature = (rawFeature: RawApiFeature, index: number): GeoJSONF
   const baseProperties = (rawFeature.properties && typeof rawFeature.properties === 'object')
     ? rawFeature.properties
     : {};
+
+  // Handle geoJsonData string (parse if it's a stringified GeoJSON)
+  let geoJsonParsed: any = null;
+  if (rawFeature.geoJsonData && typeof rawFeature.geoJsonData === 'string') {
+    geoJsonParsed = safeParseCoordinates(rawFeature.geoJsonData);
+    // If geoJsonParsed is a Feature object, extract geometry from it
+    if (geoJsonParsed && typeof geoJsonParsed === 'object' && geoJsonParsed.geometry) {
+      rawFeature.geometry = geoJsonParsed.geometry;
+      rawFeature.type = geoJsonParsed.type || 'Feature';
+      // Merge properties from geoJsonData if present
+      if (geoJsonParsed.properties && typeof geoJsonParsed.properties === 'object') {
+        Object.assign(baseProperties, geoJsonParsed.properties);
+      }
+    }
+  }
 
   let coordinateSource: any =
     rawFeature.coordinates ??
@@ -164,7 +186,8 @@ const normalizeApiFeature = (rawFeature: RawApiFeature, index: number): GeoJSONF
     properties: {
       ...baseProperties,
       status: baseProperties.status || rawFeature.status || 'approved',
-      name: rawFeature.name || baseProperties.name || `Feature-${index + 1}`
+      name: rawFeature.name || baseProperties.name || `Feature-${index + 1}`,
+      wardNumber: rawFeature.wardNumber || baseProperties.wardNumber || undefined
     },
     id: rawFeature.id ?? rawFeature.name ?? `feature-${index}-${Date.now()}`
   };
@@ -523,8 +546,8 @@ const convertGeoJSONFeatureToFeature = (geoFeature: GeoJSONFeature): Feature | n
   }
 };
 
-const GEOJSON_ENDPOINT = `${API_BASE_URL}/api/geojson`;
-const JOBS_ENDPOINT = `${API_BASE_URL}/api/jobs`;
+const GEOJSON_ENDPOINT = `${API_BASE_URL}${GEOJSON_PATH}`;
+const JOBS_ENDPOINT = `${API_BASE_URL}${JOBS_PATH}`;
 
 // Job API types
 export interface Job {
@@ -571,17 +594,45 @@ export const fetchJobs = async (): Promise<Job[]> => {
 };
 
 /**
- * Fetch GeoJSON data from the API with timeout
- * @param timeoutMs Timeout in milliseconds (default: 30000 - 30 seconds)
- * @returns Promise<Feature[]> Array of converted features
+ * Fetch GeoJSON data from the API
+ * @param wardNumbers Optional array of ward numbers to filter by (e.g., [6, 7])
+ * @param type Optional feature type to filter by ('ward_boundary', 'parcel', 'sector', 'building', 'road')
+ * @returns Promise<{ features: Feature[], wardNumbers: number[] }> Array of converted features and extracted ward numbers
  */
-export const fetchGeoJSONData = async (timeoutMs: number = 30000): Promise<Feature[]> => {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
+export const fetchGeoJSONData = async (
+  wardNumbers?: number[],
+  type?: 'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'
+): Promise<{ features: Feature[]; wardNumbers: number[] }> => {
   try {
-    // Construct the full API URL
-    const apiUrl = GEOJSON_ENDPOINT;
+    // Construct the full API URL with query parameters if provided
+    let apiUrl = GEOJSON_ENDPOINT;
+    const params = new URLSearchParams();
+    
+    if (wardNumbers && wardNumbers.length > 0) {
+      // Format ward numbers as "Ward 06", "Ward 07", etc.
+      const wardNumberStrings = wardNumbers.map(num => `Ward ${String(num).padStart(2, '0')}`);
+      wardNumberStrings.forEach(ward => {
+        params.append('wardNumbers', ward);
+      });
+    }
+    
+    if (type) {
+      // Map internal type names to API type names
+      // API expects: 'building', 'parcel', 'sector', 'road', 'boundary' (not 'ward_boundary')
+      const apiTypeMap: Record<string, string> = {
+        'ward_boundary': 'boundary',
+        'parcel': 'parcel',
+        'sector': 'sector',
+        'building': 'building',
+        'road': 'road',
+      };
+      const apiType = apiTypeMap[type] || type;
+      params.append('type', apiType);
+    }
+    
+    if (params.toString()) {
+      apiUrl = `${GEOJSON_ENDPOINT}?${params.toString()}`;
+    }
 
     const response = await fetch(apiUrl, {
       method: 'GET',
@@ -589,10 +640,7 @@ export const fetchGeoJSONData = async (timeoutMs: number = 30000): Promise<Featu
         accept: '*/*',
         ...getAuthHeaders(),
       },
-      signal: controller.signal,
     });
-
-    clearTimeout(timeoutId);
 
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status} - ${response.statusText}`);
@@ -640,9 +688,12 @@ export const fetchGeoJSONData = async (timeoutMs: number = 30000): Promise<Featu
     }
 
     if (featuresArray.length === 0) {
-      return [];
+      return { features: [], wardNumbers: [] };
     }
 
+    // Extract ward numbers from raw API response BEFORE conversion
+    const wardNumbersFromRaw = extractWardNumbersFromRaw(featuresArray);
+    
     // Normalize incoming data to GeoJSON features if necessary
     const normalizedGeoFeatures: GeoJSONFeature[] = featuresArray
       .map((feature, index) => normalizeApiFeature(feature as RawApiFeature, index))
@@ -653,20 +704,20 @@ export const fetchGeoJSONData = async (timeoutMs: number = 30000): Promise<Featu
       .map(convertGeoJSONFeatureToFeature)
       .filter((feature): feature is Feature => feature !== null);
 
-    return features;
-  } catch (error) {
-    clearTimeout(timeoutId);
+    // Also extract from converted features (in case properties were set correctly)
+    const wardNumbersFromFeatures = extractWardNumbers(features);
+    
+    // Combine both sources, prefer raw extraction (more reliable)
+    const allWardNumbers = Array.from(new Set([...wardNumbersFromRaw, ...wardNumbersFromFeatures])).sort((a, b) => a - b);
 
+    return { features, wardNumbers: allWardNumbers };
+  } catch (error) {
     if (error instanceof Error) {
       if (error.name === 'AbortError') {
         throw new Error(
-          `Request timeout: The server did not respond within ${timeoutMs / 1000} seconds.\n\n` +
+          `Request aborted.\n\n` +
           `Trying to reach: ${GEOJSON_ENDPOINT}\n` +
-          `Please check:\n` +
-          `1. The backend server is running at ${API_BASE_URL}\n` +
-          `2. The server is accessible from your network\n` +
-          `3. The API endpoint /api/geojson exists on the server\n` +
-          `4. Try accessing ${GEOJSON_ENDPOINT} directly in your browser`
+          `Please check the backend server and network.`
         );
       }
       if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
@@ -687,17 +738,99 @@ export const fetchGeoJSONData = async (timeoutMs: number = 30000): Promise<Featu
 };
 
 /**
+ * Extract ward number from a raw value (string or number)
+ */
+const parseWardNumber = (raw: string | number | undefined | null): number | null => {
+  if (!raw) return null;
+  
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? raw : null;
+  }
+  
+  if (typeof raw === 'string') {
+    const match = raw.match(/\d+/);
+    if (match) {
+      const num = parseInt(match[0], 10);
+      return !isNaN(num) ? num : null;
+    }
+  }
+  
+  return null;
+};
+
+/**
+ * Extract unique ward numbers from raw API features (before conversion)
+ * @param rawFeatures Array of raw API feature objects
+ * @returns Array of unique ward numbers (as numbers, e.g. [6] for "Ward 06")
+ */
+const extractWardNumbersFromRaw = (rawFeatures: any[]): number[] => {
+  const wardSet = new Set<number>();
+  
+  rawFeatures.forEach((rawFeature) => {
+    if (!rawFeature || typeof rawFeature !== 'object') return;
+    
+    // Check top-level wardNumber (from API response)
+    const topLevelWard = parseWardNumber(rawFeature.wardNumber);
+    if (topLevelWard !== null) {
+      wardSet.add(topLevelWard);
+    }
+    
+    // Check properties.wardNumber, properties.ward, properties.Ward
+    if (rawFeature.properties && typeof rawFeature.properties === 'object') {
+      const propsWard = parseWardNumber(
+        rawFeature.properties.wardNumber ||
+        rawFeature.properties.ward ||
+        rawFeature.properties.Ward
+      );
+      if (propsWard !== null) {
+        wardSet.add(propsWard);
+      }
+    }
+  });
+  
+  return Array.from(wardSet).sort((a, b) => a - b);
+};
+
+/**
+ * Extract unique ward numbers from converted Feature objects
+ * @param features Array of features
+ * @returns Array of unique ward numbers (as numbers, e.g. [6] for "Ward 06")
+ */
+export const extractWardNumbers = (features: Feature[]): number[] => {
+  const wardSet = new Set<number>();
+  
+  features.forEach((feature) => {
+    const raw =
+      feature.properties?.wardNumber ||
+      feature.properties?.ward ||
+      feature.properties?.Ward;
+
+    const wardNum = parseWardNumber(raw);
+    if (wardNum !== null) {
+      wardSet.add(wardNum);
+    }
+  });
+  
+  return Array.from(wardSet).sort((a, b) => a - b);
+};
+
+/**
  * Fetch GeoJSON data with error handling and retry logic
  * @param retries Number of retry attempts (default: 2)
- * @param timeoutMs Timeout per request in milliseconds (default: 30000 - 30 seconds)
- * @returns Promise<Feature[]> Array of converted features
+ * @param wardNumbers Optional array of ward numbers to filter by (e.g., [6, 7])
+ * @param type Optional feature type to filter by ('ward_boundary', 'parcel', 'sector', 'building', 'road')
+ * @returns Promise<{ features: Feature[], wardNumbers: number[] }> Array of converted features and ward numbers
  */
-export const fetchGeoJSONDataWithRetry = async (retries: number = 2, timeoutMs: number = 30000): Promise<Feature[]> => {
+export const fetchGeoJSONDataWithRetry = async (
+  retries: number = 2,
+  wardNumbers?: number[],
+  type?: 'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'
+): Promise<{ features: Feature[]; wardNumbers: number[] }> => {
   let lastError: Error | null = null;
 
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
-      return await fetchGeoJSONData(timeoutMs);
+      return await fetchGeoJSONData(wardNumbers, type);
     } catch (error) {
       lastError = error instanceof Error ? error : new Error(String(error));
 
@@ -715,4 +848,171 @@ export const fetchGeoJSONDataWithRetry = async (retries: number = 2, timeoutMs: 
   }
 
   throw lastError || new Error('Failed to fetch GeoJSON data after retries');
+};
+
+/**
+ * Fetch ALL ward features (boundary, parcel, sector, building, road) in ONE API call.
+ * Call with wardNumbers only - no type parameter. API returns all types in one response.
+ * @param wardNumbers Array of ward numbers (e.g., [6, 7] -> ["Ward 06", "Ward 07"])
+ * @returns Promise<Feature[]> Array of converted features for all types
+ */
+export const fetchWardFeaturesAllTypes = async (wardNumbers: number[]): Promise<Feature[]> => {
+  return processWardFeaturesApiResponse(wardNumbers, undefined);
+};
+
+/**
+ * Fetch ward features by ward numbers and a single type (legacy, use fetchWardFeaturesAllTypes for one call)
+ */
+export const fetchWardFeatures = async (
+  wardNumbers: number[],
+  type: 'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'
+): Promise<Feature[]> => {
+  return processWardFeaturesApiResponse(wardNumbers, type);
+};
+
+/**
+ * Internal: call API and process response (geoJsonData flattening, conversion)
+ */
+async function processWardFeaturesApiResponse(
+  wardNumbers: number[],
+  type: 'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road' | undefined
+): Promise<Feature[]> {
+  if (wardNumbers.length === 0) {
+    return [];
+  }
+
+  try {
+    const wardNumberStrings = wardNumbers.map(num => `Ward ${String(num).padStart(2, '0')}`);
+    const params = new URLSearchParams();
+    wardNumberStrings.forEach(ward => {
+      params.append('wardNumbers', ward);
+    });
+    // Only add type if provided - omit for single-call "all types"
+    if (type) {
+      const apiTypeMap: Record<string, string> = {
+        'ward_boundary': 'boundary',
+        'parcel': 'parcel',
+        'sector': 'sector',
+        'building': 'building',
+        'road': 'road',
+      };
+      params.append('type', apiTypeMap[type] || type);
+    }
+
+    const apiUrl = `${GEOJSON_ENDPOINT}?${params.toString()}`;
+
+    const response = await fetch(apiUrl, {
+      method: 'GET',
+      headers: {
+        accept: '*/*',
+        ...getAuthHeaders(),
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status} - ${response.statusText}`);
+    }
+
+    const data: any = await response.json();
+
+    // Handle the response format: { success: true, message: string, data: [...] }
+    let featuresArray: any[] = [];
+    
+    if (data && data.success && Array.isArray(data.data)) {
+      featuresArray = data.data;
+    } else if (Array.isArray(data)) {
+      featuresArray = data;
+    } else if (data && Array.isArray(data.features)) {
+      featuresArray = data.features;
+    } else {
+      return [];
+    }
+
+    // Process features - extract geoJsonData if present and FLATTEN FeatureCollections
+    const flattened: any[] = [];
+
+    featuresArray.forEach((item: any, itemIndex: number) => {
+      // Helper to push a single GeoJSON Feature with merged properties
+      const pushFeature = (featureLike: any, idx: number) => {
+        if (!featureLike) return;
+        const baseProps = featureLike.properties || {};
+
+        flattened.push({
+          type: 'Feature',
+          geometry: featureLike.geometry ?? featureLike.geometry?.geometry,
+          properties: {
+            ...baseProps,
+            // Preserve ward + file metadata from wrapper item
+            fileType: item.fileType || baseProps.fileType || type,
+            wardNumber:
+              item.wardNumber ||
+              baseProps.wardNumber ||
+              baseProps.WARD_ID ||
+              baseProps.ward ||
+              baseProps.Ward,
+            sourceId: item.id,
+            sourceName: item.name,
+          },
+          id:
+            featureLike.id ||
+            baseProps.BLD_ID ||
+            baseProps.PCL_ID ||
+            baseProps.id ||
+            `${item.id || 'item'}-${idx}-${itemIndex}`,
+        });
+      };
+
+      // If item has geoJsonData as a string, parse and flatten
+      if (item.geoJsonData && typeof item.geoJsonData === 'string') {
+        try {
+          const parsed = JSON.parse(item.geoJsonData);
+
+          // Case 1: Full FeatureCollection in geoJsonData
+          if (parsed && parsed.type === 'FeatureCollection' && Array.isArray(parsed.features)) {
+            parsed.features.forEach((f: any, idx: number) => pushFeature(f, idx));
+            return;
+          }
+
+          // Case 2: Single Feature in geoJsonData
+          if (parsed && parsed.type === 'Feature' && parsed.geometry) {
+            pushFeature(parsed, 0);
+            return;
+          }
+
+          // Fallback: if parsed is not standard GeoJSON, keep original item
+          pushFeature(item, 0);
+          return;
+        } catch {
+          // If parsing fails, keep original item
+          pushFeature(item, 0);
+          return;
+        }
+      }
+
+      // No geoJsonData string – treat item itself as a feature-like object
+      pushFeature(item, 0);
+    });
+
+    featuresArray = flattened;
+
+    if (featuresArray.length === 0) {
+      return [];
+    }
+
+    // Normalize and convert features
+    const normalizedGeoFeatures: GeoJSONFeature[] = featuresArray
+      .map((feature, index) => normalizeApiFeature(feature as RawApiFeature, index))
+      .filter((feature): feature is GeoJSONFeature => feature !== null);
+
+    const features: Feature[] = normalizedGeoFeatures
+      .map(convertGeoJSONFeatureToFeature)
+      .filter((feature): feature is Feature => feature !== null);
+
+    return features;
+  } catch (error) {
+    if (error instanceof Error) {
+      throw error;
+    }
+    throw new Error('Unknown error occurred while fetching ward features');
+  }
 };

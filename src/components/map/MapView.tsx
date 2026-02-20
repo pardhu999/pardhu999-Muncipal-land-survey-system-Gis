@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import LayerPanel from '../panels/LayerPanel';
-import MapToolbar from './MapToolbar';
+import MapLeftToolbar from './MapLeftToolbar';
+import { type WardLayerVisibility, type WardLayerKey } from './MapToolbar';
 import FeaturePanel from '../panels/FeaturePanel';
-import MapCanvas from './MapCanvas';
+import MapCanvas, { type MapCanvasRef } from './MapCanvas';
 import WelcomeGuide from '../dashboard/WelcomeGuide';
 import { Feature, DrawMode, Layer } from '../types';
 import {
@@ -14,8 +15,8 @@ import {
   AlertDialogTitle
 } from '../ui/alert-dialog';
 import { Button } from '../ui/button';
-import { CheckCircle2, MapIcon, ClipboardCheckIcon, Loader2 } from 'lucide-react';
-import { fetchGeoJSONDataWithRetry, fetchJobs } from '../../api/mapViewapi';
+import { CheckCircle2, MapIcon, ClipboardCheckIcon, Search, Maximize2 } from 'lucide-react';
+import { fetchGeoJSONDataWithRetry, fetchJobs, extractWardNumbers, fetchWardFeaturesAllTypes } from '../../api/mapViewapi';
 import { mergePortionFeatures } from '../../utils/portionFeatures';
 
 interface MapViewProps {
@@ -48,6 +49,150 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   const [tileLayerUrl, setTileLayerUrl] = useState<string | null>(null);
   const [tileLayerMaxZoom, setTileLayerMaxZoom] = useState<number | null>(null);
 
+  // Map Layers: ward boundary, parcel, sector, building, road (from /api/geojson)
+  const [wardLayerVisibility, setWardLayerVisibility] = useState<WardLayerVisibility>({
+    ward_boundary: true,
+    parcel: false,
+    sector: true,
+    building: false,
+    road: false,
+  });
+  const [selectedWardNumbers, setSelectedWardNumbers] = useState<number[]>([6]);
+  const [availableWardNumbers, setAvailableWardNumbers] = useState<number[]>([]);
+  const [isLoadingWards, setIsLoadingWards] = useState(false);
+  const [wardBoundaryFeatures, setWardBoundaryFeatures] = useState<Feature[]>([]);
+  const [isLoadingBoundaries, setIsLoadingBoundaries] = useState(false);
+  const mapCanvasRef = useRef<MapCanvasRef>(null);
+
+  // When Layers panel opens/closes, map container size changes; tell Leaflet to reflow after layout
+  useEffect(() => {
+    const id = requestAnimationFrame(() => mapCanvasRef.current?.invalidateSize());
+    return () => cancelAnimationFrame(id);
+  }, [isPanelOpen]);
+
+  const handleWardLayerVisibilityChange = (layer: WardLayerKey, visible: boolean) => {
+    setWardLayerVisibility(prev => ({ ...prev, [layer]: visible }));
+  };
+
+  const handleSelectedWardNumbersChange = (wards: number[]) => {
+    // Allow empty selection (will show all features when no wards selected)
+    setSelectedWardNumbers(wards);
+  };
+
+  // Fetch ALL ward features in ONE API call when wards are selected
+  useEffect(() => {
+    const loadWardFeatures = async () => {
+      if (selectedWardNumbers.length === 0) {
+        setWardBoundaryFeatures([]);
+        return;
+      }
+
+      setIsLoadingBoundaries(true);
+      try {
+        // Single API call – fetches all types (boundary, parcel, sector, building, road)
+        const allFeatures = await fetchWardFeaturesAllTypes(selectedWardNumbers);
+
+        setWardBoundaryFeatures(allFeatures);
+
+        if (allFeatures.length > 0) {
+          onFeaturesChange(allFeatures);
+        }
+      } catch (error) {
+        console.error('Failed to load ward features:', error);
+        setWardBoundaryFeatures([]);
+      } finally {
+        setIsLoadingBoundaries(false);
+      }
+    };
+
+    loadWardFeatures();
+  }, [selectedWardNumbers, onFeaturesChange]);
+
+  // Helper function to extract ward number from a feature
+  const getFeatureWardNumber = (feature: Feature): number | null => {
+    const raw =
+      feature.properties?.wardNumber ||
+      feature.properties?.ward ||
+      feature.properties?.Ward;
+
+    if (!raw) return null;
+
+    if (typeof raw === 'number') {
+      return Number.isFinite(raw) ? raw : null;
+    }
+
+    if (typeof raw === 'string') {
+      // Accept formats like "Ward 06", "06", "6"
+      const match = raw.match(/\d+/);
+      if (match) {
+        const num = parseInt(match[0], 10);
+        return !isNaN(num) ? num : null;
+      }
+    }
+
+    return null;
+  };
+
+  // Filter features by selected ward numbers and visible layer types (client-side)
+  const getFilteredFeatures = (): Feature[] => {
+    if (selectedWardNumbers.length === 0) {
+      return features;
+    }
+
+    return wardBoundaryFeatures.filter((feature) => {
+      const featureWard = getFeatureWardNumber(feature);
+      if (featureWard !== null && !selectedWardNumbers.includes(featureWard)) {
+        return false;
+      }
+
+      // Filter by visible layer types
+      const fileType = (feature.properties?.fileType ?? feature.type ?? '').toString().toLowerCase();
+      if (fileType.includes('boundary') || fileType.includes('ward_boundary')) {
+        return wardLayerVisibility.ward_boundary;
+      }
+      if (fileType.includes('parcel')) return wardLayerVisibility.parcel;
+      if (fileType.includes('sector')) return wardLayerVisibility.sector;
+      if (fileType.includes('building')) return wardLayerVisibility.building;
+      if (fileType.includes('road')) return wardLayerVisibility.road;
+
+      // Fallback by feature.type
+      if (feature.type === 'building') return wardLayerVisibility.building;
+      if (feature.type === 'parcel') return wardLayerVisibility.parcel;
+
+      return true; // Include if type unknown
+    });
+  };
+
+  const filteredFeatures = getFilteredFeatures();
+
+  const handleLoadWards = async () => {
+    setIsLoadingWards(true);
+    try {
+      // Single API call – fetches all types for selected ward(s)
+      const apiFeatures = await fetchWardFeaturesAllTypes(
+        selectedWardNumbers.length > 0 ? selectedWardNumbers : [6]
+      );
+      const enrichedFeatures = await mergePortionFeatures(apiFeatures);
+
+      setWardBoundaryFeatures(enrichedFeatures);
+
+      const wardNumbers = extractWardNumbers(enrichedFeatures);
+      if (wardNumbers.length > 0) {
+        setAvailableWardNumbers(wardNumbers);
+        if (selectedWardNumbers.length === 0 || !wardNumbers.includes(selectedWardNumbers[0])) {
+          setSelectedWardNumbers([wardNumbers[0]]);
+        }
+      }
+
+      onFeaturesChange(enrichedFeatures);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load wards';
+      alert(`Could not load wards: ${msg}`);
+    } finally {
+      setIsLoadingWards(false);
+    }
+  };
+
   // Load jobs to get tile layer URL and zoom range (so zoom-in doesn't go grey)
   useEffect(() => {
     const loadJobs = async () => {
@@ -79,8 +224,40 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
       setGeoJSONError(null);
 
       try {
-        const apiFeatures = await fetchGeoJSONDataWithRetry(1, 30000); // Single attempt with 30s timeout
+        // Get visible layer types - fetch the first visible type, or undefined to get all
+        const visibleTypes: Array<'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'> = [];
+        if (wardLayerVisibility.ward_boundary) visibleTypes.push('ward_boundary');
+        if (wardLayerVisibility.parcel) visibleTypes.push('parcel');
+        if (wardLayerVisibility.sector) visibleTypes.push('sector');
+        if (wardLayerVisibility.building) visibleTypes.push('building');
+        if (wardLayerVisibility.road) visibleTypes.push('road');
+        
+        const typeToFetch = visibleTypes.length > 0 ? visibleTypes[0] : undefined;
+        
+        const { features: apiFeatures, wardNumbers } = await fetchGeoJSONDataWithRetry(
+          1,
+          selectedWardNumbers.length > 0 ? selectedWardNumbers : undefined,
+          typeToFetch
+        );
         const enrichedFeatures = await mergePortionFeatures(apiFeatures);
+
+        // Use ward numbers from API response (extracted from raw data)
+        if (wardNumbers.length > 0) {
+          setAvailableWardNumbers(wardNumbers);
+          // Auto-select first ward if none selected or selected ward not available
+          if (selectedWardNumbers.length === 0 || !wardNumbers.includes(selectedWardNumbers[0])) {
+            setSelectedWardNumbers([wardNumbers[0]]);
+          }
+        } else {
+          // Fallback: extract from converted features
+          const fallbackWardNumbers = extractWardNumbers(enrichedFeatures);
+          if (fallbackWardNumbers.length > 0) {
+            setAvailableWardNumbers(fallbackWardNumbers);
+            if (selectedWardNumbers.length === 0 || !fallbackWardNumbers.includes(selectedWardNumbers[0])) {
+              setSelectedWardNumbers([fallbackWardNumbers[0]]);
+            }
+          }
+        }
 
         // Replace all features with API data only (no merging with localStorage)
         onFeaturesChange(enrichedFeatures);
@@ -160,8 +337,22 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   }, [selectedFeature, features]);
 
   const handleFeatureCreated = (feature: Feature) => {
-    onFeaturesChange([...features, feature]);
-    setSelectedFeature(feature);
+    // Assign the currently selected ward number to the new feature
+    const featureWithWard: Feature = {
+      ...feature,
+      properties: {
+        ...feature.properties,
+        wardNumber: selectedWardNumbers.length > 0 
+          ? `Ward ${String(selectedWardNumbers[0]).padStart(2, '0')}` 
+          : feature.properties.wardNumber || undefined,
+        ward: selectedWardNumbers.length > 0 
+          ? selectedWardNumbers[0] 
+          : feature.properties.ward || undefined
+      }
+    };
+    
+    onFeaturesChange([...features, featureWithWard]);
+    setSelectedFeature(featureWithWard);
     setIsFeaturePanelOpen(true);
     setDrawMode(null);
   };
@@ -272,15 +463,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   };
 
   const handleSave = () => {
-    // Save functionality removed - data is managed by backend API only
-    // Features are loaded from API and should be saved through API endpoints
-    alert('ℹ Data is managed by the backend API. Use API endpoints to save features.');
+    // Save functionality - data is managed by backend API only
+    // No-op: no UI popup
   };
 
   const handleSubmit = () => {
     const itemsToSubmit = features.filter(f => f.status === 'draft');
     if (itemsToSubmit.length === 0) {
-      alert('ℹ No new items to submit. All items are already in QA/QC queue.');
       return;
     }
 
@@ -323,23 +512,6 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     }
   };
 
-  const handleNewSession = () => {
-    // Reload data from API to get fresh data
-    if (confirm(`🆕 Start a new map session?\n\nThis will reload data from the backend API and reset the canvas.`)) {
-      // Clear selection and drawing state
-      setSelectedFeature(null);
-      setIsFeaturePanelOpen(false);
-      setDrawMode(null);
-
-      // Force canvas remount to clear any drawing state
-      setCanvasKey(prev => prev + 1);
-
-      // Reload data from API
-      setHasLoadedGeoJSON(false);
-      handleReloadGeoJSON();
-    }
-  };
-
   // Function to manually reload GeoJSON data from API
   const handleReloadGeoJSON = async () => {
     setIsLoadingGeoJSON(true);
@@ -347,8 +519,35 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     setHasLoadedGeoJSON(false); // Reset flag to allow reload
 
     try {
-      const apiFeatures = await fetchGeoJSONDataWithRetry(1, 30000); // Single attempt with 30s timeout
+      // Get visible layer types - fetch the first visible type, or undefined to get all
+      const visibleTypes: Array<'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'> = [];
+      if (wardLayerVisibility.ward_boundary) visibleTypes.push('ward_boundary');
+      if (wardLayerVisibility.parcel) visibleTypes.push('parcel');
+      if (wardLayerVisibility.sector) visibleTypes.push('sector');
+      if (wardLayerVisibility.building) visibleTypes.push('building');
+      if (wardLayerVisibility.road) visibleTypes.push('road');
+      
+      const typeToFetch = visibleTypes.length > 0 ? visibleTypes[0] : undefined;
+      
+      const { features: apiFeatures, wardNumbers } = await fetchGeoJSONDataWithRetry(
+        1,
+        selectedWardNumbers.length > 0 ? selectedWardNumbers : undefined,
+        typeToFetch
+      );
       const enrichedFeatures = await mergePortionFeatures(apiFeatures);
+
+      // Update ward numbers from API response
+      if (wardNumbers.length > 0) {
+        setAvailableWardNumbers(wardNumbers);
+        if (selectedWardNumbers.length === 0 || !wardNumbers.includes(selectedWardNumbers[0])) {
+          setSelectedWardNumbers([wardNumbers[0]]);
+        }
+      } else {
+        const fallbackWardNumbers = extractWardNumbers(enrichedFeatures);
+        if (fallbackWardNumbers.length > 0) {
+          setAvailableWardNumbers(fallbackWardNumbers);
+        }
+      }
 
       // Replace all features with API data only (no merging)
       onFeaturesChange(enrichedFeatures);
@@ -389,26 +588,6 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     input.click();
   };
 
-  // Helper to check if feature is a zone/boundary (should not be counted as parcel)
-  const isZoneOrBoundaryFeature = (f: Feature): boolean => {
-    if (f.properties?.is_zone_boundary === true) return true;
-    const idOrName = f.id || f.properties?.name || f.properties?.parcel_id || '';
-    const str = String(idOrName).toUpperCase();
-    return (
-      str.includes('ZONE-BOUNDARY') ||
-      str.includes('ZONE_BOUNDARY') ||
-      str.includes('BOUNDARY') ||
-      str.startsWith('ZONE-') ||
-      str.startsWith('ZONE_') ||
-      str.includes('SECTOR-BOUNDARY') ||
-      str.includes('SECTOR_BOUNDARY')
-    );
-  };
-
-  const parcelCount = features.filter(f => f.type === 'parcel' && !isZoneOrBoundaryFeature(f)).length;
-  const buildingCount = features.filter(f => f.type === 'building').length;
-  const portionCount = features.filter(f => f.type === 'portion').length;
-
   const handleWelcomeClose = () => {
     localStorage.setItem('gis_welcome_seen', 'true');
     setShowWelcome(false);
@@ -418,15 +597,6 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     <div className="flex h-full min-h-0 relative flex-col overflow-hidden">
       {/* Welcome Guide */}
       <WelcomeGuide isOpen={showWelcome} onClose={handleWelcomeClose} />
-
-      {/* Loading Indicator */}
-      {isLoadingGeoJSON && (
-        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-50 bg-white rounded-lg shadow-lg px-4 py-3 flex items-center gap-3 border border-blue-200">
-          <Loader2 className="w-5 h-5 text-blue-600 animate-spin" />
-          <span className="text-sm font-medium text-slate-700">Loading GeoJSON data from API...</span>
-        </div>
-      )}
-
 
       {/* Submission Success Dialog */}
       <AlertDialog open={showSubmissionDialog} onOpenChange={setShowSubmissionDialog}>
@@ -473,47 +643,86 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
       </AlertDialog>
 
       <div className="flex-1 flex relative overflow-hidden min-h-0">
-        {/* Left Sidebar - Layer Panel */}
+        {/* Layer panel (collapsible, toggled from left toolbar) - in flow so map shifts when open */}
         <LayerPanel
           layers={layers}
-          features={features}
+          features={filteredFeatures}
           isOpen={isPanelOpen}
           onToggle={() => setIsPanelOpen(!isPanelOpen)}
           onLayerToggle={toggleLayer}
           onFeatureSelect={handleFeatureClick}
         />
 
-        {/* Main Map Area - static, no scroll */}
-        <div className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
-          {/* Top Toolbar */}
-          <MapToolbar
-            drawMode={drawMode}
-            onDrawModeChange={setDrawMode}
-            selectedFeature={selectedFeature}
-            baseMap={baseMap}
-            onBaseMapChange={setBaseMap}
-            onDelete={handleToolbarDelete}
-            onSave={handleSave}
-            onSubmit={handleSubmit}
-            onUploadPhoto={handleUploadPhoto}
-            onNewSession={handleNewSession}
-          />
+        {/* Main Map Area - full width; toolbar overlays on top */}
+        <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden relative">
+          {/* Left toolbar overlays the map (absolute, so map runs full width underneath) */}
+          <div className="absolute left-0 top-0 bottom-0 z-20 pointer-events-none">
+            <div className="pointer-events-auto h-full">
+              <MapLeftToolbar
+                onZoomIn={() => mapCanvasRef.current?.zoomIn()}
+                onZoomOut={() => mapCanvasRef.current?.zoomOut()}
+                onLayersToggle={() => setIsPanelOpen((o) => !o)}
+                drawMode={drawMode}
+                onDrawModeChange={setDrawMode}
+                selectedFeature={selectedFeature}
+                onDelete={handleToolbarDelete}
+                onSubmit={handleSubmit}
+                onUploadPhoto={handleUploadPhoto}
+                baseMap={baseMap}
+                onBaseMapChange={setBaseMap}
+                wardLayerVisibility={wardLayerVisibility}
+                onWardLayerVisibilityChange={handleWardLayerVisibilityChange}
+                selectedWardNumbers={selectedWardNumbers}
+                onSelectedWardNumbersChange={handleSelectedWardNumbersChange}
+                availableWardNumbers={availableWardNumbers}
+                onLoadWards={handleLoadWards}
+                isLoadingWards={isLoadingWards}
+              />
+            </div>
+          </div>
 
-          {/* Map Canvas - fills remaining space, does not scroll */}
+          {/* Search bar - top left of map (Portblair style) - offset so not under toolbar */}
+          <div className="absolute top-4 left-20 z-20 w-80 max-w-[calc(100%-8rem)]">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search anything..."
+                className="w-full h-10 pl-10 pr-4 bg-white/95 border border-slate-200 rounded-lg shadow-lg text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+            </div>
+          </div>
+
+          {/* Fullscreen - top right of map */}
+          <button
+            type="button"
+            className="absolute top-4 right-4 z-20 p-2.5 bg-white/95 border border-slate-200 rounded-lg shadow-lg text-slate-600 hover:bg-slate-50 hover:text-slate-800 transition-colors"
+            title="Fullscreen"
+          >
+            <Maximize2 className="w-5 h-5" />
+          </button>
+
+          {/* Map Canvas */}
           <div className="flex-1 min-h-0 relative">
-          <MapCanvas
-            key={canvasKey}
-            features={features}
-            layers={layers}
-            drawMode={drawMode}
-            selectedFeature={selectedFeature}
-            baseMap={baseMap}
-            tileLayerUrl={tileLayerUrl}
-            tileLayerMaxZoom={tileLayerMaxZoom}
-            onFeatureCreated={handleFeatureCreated}
-            onFeatureClick={handleFeatureClick}
-            onFeatureUpdate={handleFeatureUpdate}
-          />
+            <MapCanvas
+              ref={mapCanvasRef}
+              key={canvasKey}
+              features={filteredFeatures}
+              layers={layers}
+              drawMode={drawMode}
+              selectedFeature={selectedFeature}
+              baseMap={baseMap}
+              tileLayerUrl={tileLayerUrl}
+              tileLayerMaxZoom={tileLayerMaxZoom}
+              onFeatureCreated={handleFeatureCreated}
+              onFeatureClick={handleFeatureClick}
+              onFeatureUpdate={handleFeatureUpdate}
+            />
+          </div>
+
+          {/* Attribution - bottom right of map (Portblair style) */}
+          <div className="absolute bottom-2 right-2 z-10 flex items-center gap-2 text-[10px] text-slate-500 bg-white/80 px-2 py-1 rounded shadow">
+            <span>© OpenStreetMap contributors</span>
           </div>
         </div>
 
@@ -531,60 +740,6 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
           features={features}
           isEditModeActive={drawMode === 'edit'}
         />
-      </div>
-
-      {/* Status Bar */}
-      <div className="bg-slate-800 border-t border-slate-700 px-4 py-2 flex items-center justify-between text-xs text-slate-300">
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-            <span>Parcels: {parcelCount}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-orange-500 rounded-full"></div>
-            <span>Buildings: {buildingCount}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-purple-500 rounded-full"></div>
-            <span>Portions: {portionCount}</span>
-          </div>
-          <div className="h-4 w-px bg-slate-600 mx-2"></div>
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-slate-500 rounded-full"></div>
-            <span>Draft: {features.filter(f => f.status === 'draft').length}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-yellow-500 rounded-full animate-pulse"></div>
-            <span>Pending: {features.filter(f => f.status === 'pending_qaqc').length}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-            <span>Approved: {features.filter(f => f.status === 'approved').length}</span>
-          </div>
-        </div>
-        <div className="flex items-center gap-6">
-          {selectedFeature && (
-            <span className="text-blue-400">
-              Selected:{' '}
-              {selectedFeature.type === 'parcel'
-                ? selectedFeature.properties.parcel_id ||
-                selectedFeature.properties.parcel_row_id ||
-                selectedFeature.id
-                : selectedFeature.type === 'building'
-                  ? selectedFeature.properties.building_id
-                  : 'Portion'}
-            </span>
-          )}
-          {drawMode && (
-            <span className="text-green-400 flex items-center gap-2">
-              <span className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
-              Drawing {drawMode}
-            </span>
-          )}
-          <span className="text-slate-400">
-            Base Map: {baseMap === 'osm' ? 'OpenStreetMap' : baseMap === 'satellite' ? 'Satellite' : 'Streets'}
-          </span>
-        </div>
       </div>
     </div>
   );
