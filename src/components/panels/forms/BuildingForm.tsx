@@ -5,7 +5,7 @@ import { Label } from '../../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
 import { Switch } from '../../ui/switch';
 import { Textarea } from '../../ui/textarea';
-import { Camera, Edit3, FileText, Home } from 'lucide-react';
+import { Camera, Edit3, FileText, Home, ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from '../../ui/button';
 import { Badge } from '../../ui/badge';
 import { Separator } from '../../ui/separator';
@@ -55,6 +55,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
     const [buildingPhotoFile, setBuildingPhotoFile] = useState<File | null>(null);
     const [permitPhotoFile, setPermitPhotoFile] = useState<File | null>(null);
     const [permitCertificateFile, setPermitCertificateFile] = useState<File | null>(null);
+    const [isCollapsed, setIsCollapsed] = useState(true);
 
     const buildingPhotoInputRef = useRef<HTMLInputElement | null>(null);
     const permitPhotoInputRef = useRef<HTMLInputElement | null>(null);
@@ -166,7 +167,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
     };
     const buildBuildingPayload = useCallback(
       (parcelId: string, sendToQaqc: boolean): BuildingPayload => {
-        let coordinates: BuildingFormRequest['coordinates'] = [];
+        let coordinates: { longitude: number; latitude: number }[] = [];
 
         if (feature.latLngGeometry && feature.latLngGeometry.length > 0) {
           coordinates = feature.latLngGeometry.map(([lat, lng]) => ({
@@ -379,32 +380,6 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
           )}
         </div>
 
-        {/* Metadata Section */}
-        <div>
-          <h3 className="text-sm text-slate-700 mb-3">Metadata</h3>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs">Created At</Label>
-              <Input
-                type="text"
-                value={new Date(feature.properties.created_at).toLocaleDateString()}
-                disabled
-                className="h-9 text-xs"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs">Created By</Label>
-              <Input
-                type="text"
-                value={feature.properties.created_by}
-                disabled
-                className="h-9 text-xs"
-              />
-            </div>
-          </div>
-        </div>
-
         {/* Building Information */}
         <div>
           <h3 className="text-sm text-slate-700 mb-3">Building Information</h3>
@@ -441,50 +416,20 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
                   <SelectValue placeholder="Select type" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="residential">Residential</SelectItem>
-                  <SelectItem value="commercial">Commercial</SelectItem>
-                  <SelectItem value="mixed">Mixed Use</SelectItem>
-                  <SelectItem value="industrial">Industrial</SelectItem>
+                  <SelectItem value="Residential">Residential</SelectItem>
+                  <SelectItem value="Non-Residential">Non-Residential</SelectItem>
+                  <SelectItem value="MIXED">MIXED</SelectItem>
+                  <SelectItem value="Apartment/Group Housing">Apartment/Group Housing</SelectItem>
+                  <SelectItem value="Religious">Religious</SelectItem>
+                  <SelectItem value="State or Central Govt property">State or Central Govt property</SelectItem>
+                  <SelectItem value="Under construction">Under construction</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
-            <div className="space-y-1.5">
-              <Label className="text-xs">Building Area (m²)</Label>
-              <Input
-                type="text"
-                value={
-                  Number.isFinite(buildingAreaValue)
-                    ? buildingAreaValue.toLocaleString(undefined, { maximumFractionDigits: 0 })
-                    : ''
-                }
-                readOnly
-                className="h-9 text-xs bg-slate-50"
-                placeholder="Auto-calculated from drawing"
-              />
-            </div>
+           
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs">House Number</Label>
-                <Input
-                  type="text"
-                  value={feature.properties.building_house_number}
-                  onChange={(e) => handleChange('building_house_number', e.target.value)}
-                  className="h-9 text-xs"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs">Road Width (m)</Label>
-                <Input
-                  type="text"
-                  value={feature.properties.road_width}
-                  onChange={(e) => handleChange('road_width', e.target.value)}
-                  className="h-9 text-xs"
-                />
-              </div>
-            </div>
+           
 
             <div className="space-y-1.5">
               <Label className="text-xs">Building Name</Label>
@@ -496,257 +441,256 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
                 placeholder="Enter building name"
               />
             </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Total Assessment Count</Label>
+              <Input
+                type="text"
+                value={feature.properties.total_assessment_count || ''}
+                onChange={(e) => handleChange('total_assessment_count', e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Total Floors</Label>
+              <Input
+                type="text"
+                value={feature.properties.total_floors || ''}
+                onChange={(e) => handleChange('total_floors', e.target.value)}
+                className="h-9 text-xs"
+                placeholder="G for Ground, -1 for Basement, 1-99 for floors"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Building Height</Label>
+              <Input
+                type="text"
+                value={feature.properties.building_height || ''}
+                onChange={(e) => handleChange('building_height', e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Building Age</Label>
+              <Select
+                value={feature.properties.building_age}
+                onValueChange={(value) => handleChange('building_age', value)}
+              >
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue placeholder="Select age" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">More than 30 years old</SelectItem>
+                  <SelectItem value="2">15-30 years old</SelectItem>
+                  <SelectItem value="3">5-15 years old</SelectItem>
+                  <SelectItem value="4">Less than 5 years old</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Latitude</Label>
+              <Input
+                type="text"
+                value={feature.properties.latitude || ''}
+                onChange={(e) => handleChange('latitude', e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Longitude</Label>
+              <Input
+                type="text"
+                value={feature.properties.longitude || ''}
+                onChange={(e) => handleChange('longitude', e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Time Stamp</Label>
+              <Input
+                type="date"
+                value={feature.properties.time_st || ''}
+                onChange={(e) => handleChange('time_st', e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
           </div>
         </div>
 
         <Separator />
 
-        {/* Floor Details */}
+        {/* Area Details */}
         <div>
-          <h3 className="text-sm text-slate-700 mb-3">Floor Details</h3>
-          <div className="grid grid-cols-2 gap-3">
+          <h3 className="text-sm text-slate-700 mb-3">Area Details</h3>
+          <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">Number of Properties</Label>
+              <Label className="text-xs">Total Plinth Area (m²)</Label>
               <Input
                 type="number"
-                value={feature.properties.number_of_properties}
-                onChange={(e) => handleChange('number_of_properties', parseInt(e.target.value) || 0)}
+                value={feature.properties.total_plinth_area || ''}
+                onChange={(e) => handleChange('total_plinth_area', parseFloat(e.target.value) || 0)}
                 className="h-9 text-xs"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Floors (excl. ground/cellar)</Label>
+              <Label className="text-xs">Total Residential Area (m²)</Label>
               <Input
                 type="number"
-                value={feature.properties.no_of_floors_excluding_ground_cellar}
-                onChange={(e) => handleChange('no_of_floors_excluding_ground_cellar', parseInt(e.target.value) || 0)}
+                value={feature.properties.total_residential_area || ''}
+                onChange={(e) => handleChange('total_residential_area', parseFloat(e.target.value) || 0)}
                 className="h-9 text-xs"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Number of Cellars</Label>
+              <Label className="text-xs">Total Non Residential Area (m²)</Label>
               <Input
                 type="number"
-                value={feature.properties.no_of_cellars}
-                onChange={(e) => handleChange('no_of_cellars', parseInt(e.target.value) || 0)}
+                value={feature.properties.total_non_residential_area || ''}
+                onChange={(e) => handleChange('total_non_residential_area', parseFloat(e.target.value) || 0)}
                 className="h-9 text-xs"
               />
             </div>
 
-            <div className="space-y-1.5">
-              <Label className="text-xs">Forms Collected</Label>
-              <Input
-                type="number"
-                value={feature.properties.no_of_form_collected}
-                onChange={(e) => handleChange('no_of_form_collected', parseInt(e.target.value) || 0)}
-                className="h-9 text-xs"
-              />
+            <div className="border rounded-lg p-3 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setIsCollapsed(!isCollapsed)}
+                className="flex items-center justify-between w-full text-left mb-2"
+                disabled={readOnly}
+              >
+                <Label className="text-xs font-semibold cursor-pointer">Additional Fields</Label>
+                {isCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+              </button>
+              
+              {!isCollapsed && (
+                <div className="space-y-3 mt-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Total Plinth Area on Ground Floor (m²)</Label>
+                    <Input
+                      type="number"
+                      value={feature.properties.total_plinth_area_ground_floor || ''}
+                      onChange={(e) => handleChange('total_plinth_area_ground_floor', parseFloat(e.target.value) || 0)}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Total Self Occupied Residential Area (m²)</Label>
+                    <Input
+                      type="number"
+                      value={feature.properties.total_self_occupied_residential_area || ''}
+                      onChange={(e) => handleChange('total_self_occupied_residential_area', parseFloat(e.target.value) || 0)}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Total Self Occupied Non-Residential Area (m²)</Label>
+                    <Input
+                      type="number"
+                      value={feature.properties.total_self_occupied_non_residential_area || ''}
+                      onChange={(e) => handleChange('total_self_occupied_non_residential_area', parseFloat(e.target.value) || 0)}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between p-2 bg-white rounded">
+                    <Label className="text-xs">Sewerage Connection</Label>
+                    <Switch
+                      checked={feature.properties.sewerage_connection}
+                      onCheckedChange={(checked) => handleChange('sewerage_connection', checked)}
+                    />
+                  </div>
+
+                  {feature.properties.sewerage_connection && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Sewerage Connection Number</Label>
+                      <Input
+                        type="text"
+                        value={feature.properties.sewerage_connection_number || ''}
+                        onChange={(e) => handleChange('sewerage_connection_number', e.target.value)}
+                        className="h-9 text-xs"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
+
+        <Separator />
 
         {/* Amenities */}
         <div>
           <h3 className="text-sm text-slate-700 mb-3">Amenities & Features</h3>
           <div className="space-y-3">
             <div className="flex items-center justify-between p-2 bg-slate-50 rounded">
-              <Label className="text-xs">Lift</Label>
+              <Label className="text-xs">Lift Facility</Label>
               <Switch
-                checked={feature.properties.lift}
-                onCheckedChange={(checked) => handleChange('lift', checked)}
+                checked={feature.properties.lift_facility}
+                onCheckedChange={(checked) => handleChange('lift_facility', checked)}
               />
             </div>
 
-            {feature.properties.lift && (
+            <div className="flex items-center justify-between p-2 bg-slate-50 rounded">
+              <Label className="text-xs">Parking Facility</Label>
+              <Switch
+                checked={feature.properties.parking_facility}
+                onCheckedChange={(checked) => handleChange('parking_facility', checked)}
+              />
+            </div>
+
+            {feature.properties.parking_facility && (
               <div className="space-y-1.5 pl-4">
-                <Label className="text-xs">Number of Lifts</Label>
+                <Label className="text-xs">Parking Area (m²)</Label>
                 <Input
-                  type="number"
-                  value={feature.properties.count_of_lift}
-                  onChange={(e) => handleChange('count_of_lift', parseInt(e.target.value) || 0)}
+                  type="text"
+                  value={feature.properties.parking_area || ''}
+                  onChange={(e) => handleChange('parking_area', e.target.value)}
                   className="h-9 text-xs"
                 />
               </div>
             )}
 
             <div className="flex items-center justify-between p-2 bg-slate-50 rounded">
-              <Label className="text-xs">Parking Area</Label>
+              <Label className="text-xs">Fire Fighting Facility</Label>
               <Switch
-                checked={feature.properties.is_parking_area}
-                onCheckedChange={(checked) => handleChange('is_parking_area', checked)}
-              />
-            </div>
-
-            {feature.properties.is_parking_area && (
-              <div className="pl-4 space-y-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Parking Area (m²)</Label>
-                  <Input
-                    type="number"
-                    value={feature.properties.parking_area}
-                    onChange={(e) => handleChange('parking_area', parseFloat(e.target.value) || 0)}
-                    className="h-9 text-xs"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Description</Label>
-                  <Textarea
-                    value={feature.properties.parking_area_description}
-                    onChange={(e) => handleChange('parking_area_description', e.target.value)}
-                    className="text-xs min-h-[60px]"
-                  />
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between p-2 bg-slate-50 rounded">
-              <Label className="text-xs">Fire Safety</Label>
-              <Switch
-                checked={feature.properties.fire_safety}
-                onCheckedChange={(checked) => handleChange('fire_safety', checked)}
-              />
-            </div>
-
-            {feature.properties.fire_safety && (
-              <div className="space-y-1.5 pl-4">
-                <Label className="text-xs">Fire Safety Facilities</Label>
-                <Textarea
-                  value={feature.properties.facilities_of_fire_safety}
-                  onChange={(e) => handleChange('facilities_of_fire_safety', e.target.value)}
-                  className="text-xs min-h-[60px]"
-                />
-              </div>
-            )}
-
-            <div className="flex items-center justify-between p-2 bg-slate-50 rounded">
-              <Label className="text-xs">Rain Water Harvesting</Label>
-              <Switch
-                checked={feature.properties.rain_water_harvesting}
-                onCheckedChange={(checked) => handleChange('rain_water_harvesting', checked)}
+                checked={feature.properties.fire_fighting_facility}
+                onCheckedChange={(checked) => handleChange('fire_fighting_facility', checked)}
               />
             </div>
 
             <div className="flex items-center justify-between p-2 bg-slate-50 rounded">
-              <Label className="text-xs">Sewerage Connection</Label>
+              <Label className="text-xs">Rain Water Harvesting System</Label>
               <Switch
-                checked={feature.properties.sewerage_connection}
-                onCheckedChange={(checked) => handleChange('sewerage_connection', checked)}
+                checked={feature.properties.rain_water_harvesting_system}
+                onCheckedChange={(checked) => handleChange('rain_water_harvesting_system', checked)}
               />
             </div>
 
             <div className="flex items-center justify-between p-2 bg-slate-50 rounded">
-              <Label className="text-xs">Solar Panel</Label>
+              <Label className="text-xs">Solar Panels</Label>
               <Switch
-                checked={feature.properties.solar_panel}
-                onCheckedChange={(checked) => handleChange('solar_panel', checked)}
+                checked={feature.properties.solar_panels}
+                onCheckedChange={(checked) => handleChange('solar_panels', checked)}
               />
             </div>
 
-            {feature.properties.solar_panel && (
-              <div className="space-y-1.5 pl-4">
-                <Label className="text-xs">Solar Panel Area (m²)</Label>
-                <Input
-                  type="number"
-                  value={feature.properties.solar_panel_area}
-                  onChange={(e) => handleChange('solar_panel_area', parseFloat(e.target.value) || 0)}
-                  className="h-9 text-xs"
-                />
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Additional Details */}
-        <div>
-          <h3 className="text-sm text-slate-700 mb-3">Additional Details</h3>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs">Plantation Area (m²)</Label>
-              <Input
-                type="number"
-                value={feature.properties.plantation_area}
-                onChange={(e) => handleChange('plantation_area', parseFloat(e.target.value) || 0)}
-                className="h-9 text-xs"
+            <div className="flex items-center justify-between p-2 bg-slate-50 rounded">
+              <Label className="text-xs">Power Backup</Label>
+              <Switch
+                checked={feature.properties.power_backup}
+                onCheckedChange={(checked) => handleChange('power_backup', checked)}
               />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs">Number of Pits</Label>
-              <Input
-                type="number"
-                value={feature.properties.number_of_pits}
-                onChange={(e) => handleChange('number_of_pits', parseInt(e.target.value) || 0)}
-                className="h-9 text-xs"
-              />
-            </div>
-
-            <div className="space-y-1.5 col-span-2">
-              <Label className="text-xs">Property Status</Label>
-              <Select
-                value={feature.properties.property_status}
-                onValueChange={(value) => handleChange('property_status', value)}
-              >
-                <SelectTrigger className="h-9 text-xs">
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="occupied">Occupied</SelectItem>
-                  <SelectItem value="vacant">Vacant</SelectItem>
-                  <SelectItem value="under_construction">Under Construction</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </div>
-
-        {/* Building Permit */}
-        <div>
-          <h3 className="text-sm text-slate-700 mb-3">Building Permit</h3>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs">Permit Number</Label>
-              <Input
-                type="text"
-                value={feature.properties.building_permission_number}
-                onChange={(e) => handleChange('building_permission_number', e.target.value)}
-                className="h-9 text-xs"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs">Permit Date</Label>
-              <Input
-                type="date"
-                value={feature.properties.building_permission_date}
-                onChange={(e) => handleChange('building_permission_date', e.target.value)}
-                className="h-9 text-xs"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-xs">Permit Certificate</Label>
-              <input
-                type="file"
-                accept=".pdf,.doc,.docx,image/*"
-                className="hidden"
-                ref={permitCertificateInputRef}
-                onChange={(e) => setPermitCertificateFile(e.target.files?.[0] ?? null)}
-                disabled={readOnly}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full h-20 flex flex-col gap-2"
-                onClick={() => permitCertificateInputRef.current?.click()}
-                disabled={readOnly}
-              >
-                <FileText className="w-5 h-5 text-slate-400" />
-                <span className="text-xs text-slate-500">
-                  {permitCertificateFile ? permitCertificateFile.name : 'Upload Document'}
-                </span>
-              </Button>
             </div>
           </div>
         </div>
@@ -754,64 +698,29 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
         {/* Photos */}
         <div>
           <h3 className="text-sm text-slate-700 mb-3">Photos</h3>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label className="text-xs">Building Photo</Label>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                ref={buildingPhotoInputRef}
-                onChange={(e) => setBuildingPhotoFile(e.target.files?.[0] ?? null)}
-                disabled={readOnly}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full h-20 flex flex-col gap-2"
-                onClick={() => buildingPhotoInputRef.current?.click()}
-                disabled={readOnly}
-              >
-                <Camera className="w-5 h-5 text-slate-400" />
-                <span className="text-xs text-slate-500">
-                  {buildingPhotoFile ? buildingPhotoFile.name : 'Upload'}
-                </span>
-              </Button>
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-xs">Permit Photo</Label>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                ref={permitPhotoInputRef}
-                onChange={(e) => setPermitPhotoFile(e.target.files?.[0] ?? null)}
-                disabled={readOnly}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full h-20 flex flex-col gap-2"
-                onClick={() => permitPhotoInputRef.current?.click()}
-                disabled={readOnly}
-              >
-                <Camera className="w-5 h-5 text-slate-400" />
-                <span className="text-xs text-slate-500">
-                  {permitPhotoFile ? permitPhotoFile.name : 'Upload'}
-                </span>
-              </Button>
-            </div>
+          <div className="space-y-2">
+            <Label className="text-xs">Building Photo</Label>
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              ref={buildingPhotoInputRef}
+              onChange={(e) => setBuildingPhotoFile(e.target.files?.[0] ?? null)}
+              disabled={readOnly}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full h-20 flex flex-col gap-2"
+              onClick={() => buildingPhotoInputRef.current?.click()}
+              disabled={readOnly}
+            >
+              <Camera className="w-5 h-5 text-slate-400" />
+              <span className="text-xs text-slate-500">
+                {buildingPhotoFile?.name || 'Upload'}
+              </span>
+            </Button>
           </div>
-        </div>
-
-        {/* QA/QC */}
-        <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-          <Label className="text-xs">Send to QA/QC</Label>
-          <Switch
-            checked={feature.properties.send_to_qaqc}
-            onCheckedChange={(checked) => handleChange('send_to_qaqc', checked)}
-          />
         </div>
 
         <div className="space-y-3">
@@ -821,16 +730,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             </div>
           )}
 
-          {apiSuccess && !apiError && (
-            <div className="rounded-md border border-green-200 bg-green-50 p-3 text-xs text-green-800">
-              <p>Building submitted successfully.</p>
-              {buildingIdentifier && (
-                <p className="mt-1 font-semibold text-green-900">
-                  ID: {buildingIdentifier}
-                </p>
-              )}
-            </div>
-          )}
+          
 
           {isSubmitting && (
             <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">

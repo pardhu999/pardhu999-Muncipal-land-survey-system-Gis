@@ -76,7 +76,7 @@ export default function MapLeftToolbar({
   onBaseMapChange,
   wardLayerVisibility = defaultWardLayerVisibility,
   onWardLayerVisibilityChange,
-  selectedWardNumbers = [6],
+  selectedWardNumbers = [],
   onSelectedWardNumbersChange,
   availableWardNumbers = [],
   onLoadWards,

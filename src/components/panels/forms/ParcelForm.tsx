@@ -11,7 +11,7 @@ import { Input } from '../../ui/input';
 import { Label } from '../../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
 import { Switch } from '../../ui/switch';
-import { Camera } from 'lucide-react';
+import { Camera, ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from '../../ui/button';
 interface ParcelFormProps {
   feature: Feature;
@@ -35,6 +35,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
     const [apiSuccess, setApiSuccess] = useState(false);
     const [createdParcelId, setCreatedParcelId] = useState<string | null>(feature.properties.parcel_id || null);
     const [plotPictureFile, setPlotPictureFile] = useState<File | null>(null);
+    const [isCollapsed, setIsCollapsed] = useState(true);
 
     const plotPictureInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -182,51 +183,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             <p className="text-xs text-amber-800">🔒 Read-only mode - Form is locked</p>
           </div>
         )}
-        {/* Metadata Section */}
-        <div>
-          <h3 className="text-sm text-slate-700 mb-3">Metadata</h3>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs">Created At</Label>
-              <Input
-                type="text"
-                value={new Date(feature.properties.created_at).toLocaleDateString()}
-                disabled
-                className="h-9 text-xs"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs">Created By</Label>
-              <Input
-                type="text"
-                value={feature.properties.created_by}
-                disabled
-                className="h-9 text-xs"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs">Updated At</Label>
-              <Input
-                type="text"
-                value={new Date(feature.properties.updated_at).toLocaleDateString()}
-                disabled
-                className="h-9 text-xs"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs">Updated By</Label>
-              <Input
-                type="text"
-                value={feature.properties.updated_by}
-                disabled
-                className="h-9 text-xs"
-              />
-            </div>
-          </div>
-        </div>
+        
 
         {/* Parcel Information */}
         <div>
@@ -244,94 +201,239 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Parcel Type</Label>
-              <Select
-                value={feature.properties.parcel_type}
-                onValueChange={(value) => handleChange('parcel_type', value)}
+              <Label className="text-xs">Locality</Label>
+              <Input
+                type="text"
+                value={feature.properties.locality || ''}
+                onChange={(e) => handleChange('locality', e.target.value)}
                 disabled={readOnly}
-              >
-                <SelectTrigger className="h-9 text-xs">
-                  <SelectValue placeholder="Select type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="residential">Residential</SelectItem>
-                  <SelectItem value="commercial">Commercial</SelectItem>
-                  <SelectItem value="industrial">Industrial</SelectItem>
-                  <SelectItem value="agricultural">Agricultural</SelectItem>
-                  <SelectItem value="mixed">Mixed Use</SelectItem>
-                </SelectContent>
-              </Select>
+                className="h-9 text-xs"
+              />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Plot Area (m²)</Label>
+              <Label className="text-xs">Ward ID</Label>
+              <Input
+                type="text"
+                value={feature.properties.ward_id || ''}
+                onChange={(e) => handleChange('ward_id', e.target.value)}
+                disabled={readOnly}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Zone No</Label>
+              <Input
+                type="text"
+                value={feature.properties.zone_no || ''}
+                onChange={(e) => handleChange('zone_no', e.target.value)}
+                disabled={readOnly}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Land Type</Label>
+              <Input
+                type="text"
+                value={feature.properties.land_type || ''}
+                onChange={(e) => handleChange('land_type', e.target.value)}
+                disabled={readOnly}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Total Plot Area</Label>
               <Input
                 type="number"
-                value={feature.properties.plot_area || feature.area?.toFixed(2) || '0'}
-                disabled
-                className="h-9 text-xs bg-slate-50"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Location Details */}
-        <div>
-          <h3 className="text-sm text-slate-700 mb-3">Location Details</h3>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs">Circle</Label>
-              <Input
-                type="text"
-                value={feature.properties.circle}
-                onChange={(e) => handleChange('circle', e.target.value)}
+                value={feature.properties.total_plot_area || feature.area?.toFixed(2) || '0'}
+                onChange={(e) => handleChange('total_plot_area', e.target.value)}
                 disabled={readOnly}
                 className="h-9 text-xs"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Colony</Label>
+              <Label className="text-xs">Road Name</Label>
               <Input
                 type="text"
-                value={feature.properties.colony}
-                onChange={(e) => handleChange('colony', e.target.value)}
+                value={feature.properties.road_name || ''}
+                onChange={(e) => handleChange('road_name', e.target.value)}
                 disabled={readOnly}
                 className="h-9 text-xs"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Zone</Label>
+              <Label className="text-xs">PIN Code</Label>
               <Input
                 type="text"
-                value={feature.properties.zone}
-                onChange={(e) => handleChange('zone', e.target.value)}
+                value={feature.properties.pin_code || ''}
+                onChange={(e) => handleChange('pin_code', e.target.value)}
                 disabled={readOnly}
                 className="h-9 text-xs"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Ward</Label>
+              <Label className="text-xs">Government Type</Label>
               <Input
                 type="text"
-                value={feature.properties.ward}
-                onChange={(e) => handleChange('ward', e.target.value)}
+                value={feature.properties.government_type || ''}
+                onChange={(e) => handleChange('government_type', e.target.value)}
                 disabled={readOnly}
                 className="h-9 text-xs"
               />
             </div>
 
-            <div className="space-y-1.5 col-span-2">
-              <Label className="text-xs">Docket No.</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Department Name</Label>
               <Input
                 type="text"
-                value={feature.properties.docket_no}
-                onChange={(e) => handleChange('docket_no', e.target.value)}
+                value={feature.properties.department_name || ''}
+                onChange={(e) => handleChange('department_name', e.target.value)}
                 disabled={readOnly}
                 className="h-9 text-xs"
               />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Landmark</Label>
+              <Input
+                type="text"
+                value={feature.properties.landmark || ''}
+                onChange={(e) => handleChange('landmark', e.target.value)}
+                disabled={readOnly}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Latitude</Label>
+              <Input
+                type="text"
+                value={feature.properties.latitude || ''}
+                onChange={(e) => handleChange('latitude', e.target.value)}
+                disabled={readOnly}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Longitude</Label>
+              <Input
+                type="text"
+                value={feature.properties.longitude || ''}
+                onChange={(e) => handleChange('longitude', e.target.value)}
+                disabled={readOnly}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Time Stamp</Label>
+              <Input
+                type="text"
+                value={feature.properties.time_st || ''}
+                onChange={(e) => handleChange('time_st', e.target.value)}
+                disabled={readOnly}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="border rounded-lg p-3 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setIsCollapsed(!isCollapsed)}
+                className="flex items-center justify-between w-full text-left mb-2"
+                disabled={readOnly}
+              >
+                <Label className="text-xs font-semibold cursor-pointer">Additional Fields</Label>
+                {isCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+              </button>
+              
+              {!isCollapsed && (
+                <div className="space-y-3 mt-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Property Usage</Label>
+                    <Input
+                      type="text"
+                      value={feature.properties.property_usage || ''}
+                      onChange={(e) => handleChange('property_usage', e.target.value)}
+                      disabled={readOnly}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Survey Number</Label>
+                    <Input
+                      type="text"
+                      value={feature.properties.survey_number || ''}
+                      onChange={(e) => handleChange('survey_number', e.target.value)}
+                      disabled={readOnly}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Election Ward No</Label>
+                    <Input
+                      type="text"
+                      value={feature.properties.election_ward_no || ''}
+                      onChange={(e) => handleChange('election_ward_no', e.target.value)}
+                      disabled={readOnly}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Existing House Number</Label>
+                    <Input
+                      type="text"
+                      value={feature.properties.existing_house_number || ''}
+                      onChange={(e) => handleChange('existing_house_number', e.target.value)}
+                      disabled={readOnly}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">New House Number</Label>
+                    <Input
+                      type="text"
+                      value={feature.properties.new_house_number || ''}
+                      onChange={(e) => handleChange('new_house_number', e.target.value)}
+                      disabled={readOnly}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Unauthorised</Label>
+                    <Input
+                      type="text"
+                      value={feature.properties.unauthorised || ''}
+                      onChange={(e) => handleChange('unauthorised', e.target.value)}
+                      disabled={readOnly}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Other Department Name</Label>
+                    <Input
+                      type="text"
+                      value={feature.properties.other_department_name || ''}
+                      onChange={(e) => handleChange('other_department_name', e.target.value)}
+                      disabled={readOnly}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -366,13 +468,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
         </div>
 
         {/* QA/QC */}
-        <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-          <Label className="text-xs">Send to QA/QC</Label>
-          <Switch
-            checked={feature.properties.send_to_qaqc}
-            onCheckedChange={(checked) => handleChange('send_to_qaqc', checked)}
-          />
-        </div>
+        
 
         <div className="space-y-3">
           {apiError && (
@@ -381,16 +477,6 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
           )}
 
-          {apiSuccess && !apiError && (
-            <div className="rounded-md border border-green-200 bg-green-50 p-3 text-xs text-green-800">
-              <p>Parcel submitted successfully.</p>
-              {parcelIdentifier && (
-                <p className="mt-1 font-semibold text-green-900">
-                  ID: {parcelIdentifier}
-                </p>
-              )}
-            </div>
-          )}
           {isSubmitting && (
             <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
               Submitting parcel...

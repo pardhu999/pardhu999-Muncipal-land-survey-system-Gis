@@ -1,5 +1,5 @@
 import { Feature, LatLngTuple, CoordinateSystem } from '../components/types';
-import { API_BASE_URL, getAuthHeaders } from "../constants/api";
+import { API_BASE_URL, getAuthHeaders } from '../constants/api';
 
 const GEOJSON_PATH = '/api/geojson';
 const JOBS_PATH = '/api/jobs';
@@ -369,17 +369,33 @@ const convertGeoJSONFeatureToFeature = (geoFeature: GeoJSONFeature): Feature | n
     const isZoneBoundary = isZoneOrBoundaryName(featureId) || isZoneOrBoundaryName(featureName);
 
     // Determine feature type from properties or geometry
-    let featureType: 'parcel' | 'building' | 'portion' = 'parcel';
+    let featureType: string = 'parcel';
+    const fileType = (rawProperties.fileType || '').toString().toLowerCase();
 
-    if (rawProperties.building_id || rawProperties.building_row_id || rawProperties.buildingId) {
+    // Check fileType first
+    if (fileType.includes('boundary') || fileType.includes('ward')) {
+      featureType = 'ward_boundary';
+    } else if (fileType.includes('road')) {
+      featureType = 'road';
+    } else if (fileType.includes('sector')) {
+      featureType = 'sector';
+    } else if (fileType.includes('building')) {
+      featureType = 'building';
+    } else if (fileType.includes('parcel')) {
+      featureType = 'parcel';
+    } else if (rawProperties.WRD_ID || rawProperties.WRD_NO || rawProperties.WRD_NAME) {
+      featureType = 'ward_boundary';
+    } else if (rawProperties.building_id || rawProperties.building_row_id || rawProperties.buildingId || rawProperties.BLD_ID) {
       featureType = 'building';
     } else if (rawProperties.ptin || rawProperties.assessment_form_row_id) {
       featureType = 'portion';
-    } else if (rawProperties.parcel_id || rawProperties.parcel_row_id || rawProperties.parcelId) {
+    } else if (rawProperties.parcel_id || rawProperties.parcel_row_id || rawProperties.parcelId || rawProperties.PCL_ID) {
       featureType = 'parcel';
     }
 
-    const properties = normalizeFeatureProperties(featureType, rawProperties);
+    const properties = featureType === 'parcel' || featureType === 'building' || featureType === 'portion'
+      ? normalizeFeatureProperties(featureType as 'parcel' | 'building' | 'portion', rawProperties)
+      : { ...rawProperties };
 
     // Extract geometry - handle both object format and direct coordinates array
     let geometry: { x: number; y: number }[] | undefined;
@@ -473,6 +489,13 @@ const convertGeoJSONFeatureToFeature = (geoFeature: GeoJSONFeature): Feature | n
           if (!Array.isArray(pair) || pair.length < 2) return null;
           const [lng, lat] = pair;
           if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+          
+          // Check if coordinates are in UTM format (large numbers > 180)
+          if (Math.abs(lng) > 180 || Math.abs(lat) > 180) {
+            console.warn('UTM coordinates detected, skipping feature:', { lng, lat, featureType });
+            return null;
+          }
+          
           return [lat, lng] as LatLngTuple;
         })
         .filter((pair): pair is LatLngTuple => pair !== null)
@@ -850,6 +873,94 @@ export const fetchGeoJSONDataWithRetry = async (
   throw lastError || new Error('Failed to fetch GeoJSON data after retries');
 };
 
+export type WardLayerType = 'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road';
+
+export interface TileMetadata {
+  jobId: string;
+  minZoom: number;
+  maxZoom: number;
+  tileCount: number;
+}
+
+class ApiService {
+  async getJobs(): Promise<Job[]> {
+    return fetchJobs();
+  }
+
+  async getWardGeoJson(wardNumbers: string[], type: string): Promise<any> {
+    const wardNums = wardNumbers.map(w => {
+      const match = w.match(/\d+/);
+      return match ? parseInt(match[0], 10) : parseInt(w, 10);
+    }).filter(n => !isNaN(n));
+
+    const typeMap: Record<string, 'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'> = {
+      'ward_boundary': 'ward_boundary',
+      'parcel': 'parcel',
+      'sector': 'sector',
+      'building': 'building',
+      'road': 'road',
+    };
+
+    const mappedType = typeMap[type] as 'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road' || 'ward_boundary';
+
+    try {
+      const features = await fetchWardFeatures(wardNums, mappedType);
+      
+      const groupedByWard: Record<string, any> = {};
+      
+      features.forEach(feature => {
+        const wardNum = feature.properties?.wardNumber || 
+                       feature.properties?.ward || 
+                       feature.properties?.Ward;
+        
+        const wardKey = wardNum ? String(wardNum) : 'unknown';
+        
+        if (!groupedByWard[wardKey]) {
+          groupedByWard[wardKey] = {
+            type: 'FeatureCollection',
+            features: []
+          };
+        }
+        
+        groupedByWard[wardKey].features.push({
+          type: 'Feature',
+          geometry: feature.latLngGeometry ? {
+            type: 'Polygon',
+            coordinates: [feature.latLngGeometry.map(([lat, lng]) => [lng, lat])]
+          } : feature.geometry,
+          properties: feature.properties
+        });
+      });
+
+      const result = Object.entries(groupedByWard).map(([wardNum, collection]) => ({
+        wardNumber: wardNum,
+        name: `Ward ${wardNum}`,
+        geoJsonData: JSON.stringify(collection)
+      }));
+
+      return {
+        success: true,
+        data: result
+      };
+    } catch (error) {
+      return {
+        success: false,
+        data: null
+      };
+    }
+  }
+
+  async getTileMetadata(jobId: string): Promise<TileMetadata> {
+    const response = await fetch(`${API_BASE_URL}/api/jobs/${jobId}/metadata`, {
+      headers: getAuthHeaders()
+    });
+    return response.json();
+  }
+}
+
+export const apiService = new ApiService();
+export { API_BASE_URL };
+
 /**
  * Fetch ALL ward features (boundary, parcel, sector, building, road) in ONE API call.
  * Call with wardNumbers only - no type parameter. API returns all types in one response.
@@ -861,7 +972,38 @@ export const fetchWardFeaturesAllTypes = async (wardNumbers: number[]): Promise<
 };
 
 /**
- * Fetch ward features by ward numbers and a single type (legacy, use fetchWardFeaturesAllTypes for one call)
+ * Fetch ward features by ward numbers and selected layer types.
+ * Makes one API call per type (e.g. ?wardNumbers=Ward+06&type=ward_boundary, ?type=parcel, etc.)
+ * and merges results. Uses visible types from layer checkboxes.
+ */
+export const fetchWardFeaturesByTypes = async (
+  wardNumbers: number[],
+  types: WardLayerType[]
+): Promise<Feature[]> => {
+  if (wardNumbers.length === 0) return [];
+  if (types.length === 0) {
+    return fetchWardFeaturesAllTypes(wardNumbers);
+  }
+  const results = await Promise.all(
+    types.map(type => processWardFeaturesApiResponse(wardNumbers, type))
+  );
+  const seen = new Set<string>();
+  const merged: Feature[] = [];
+  for (const features of results) {
+    for (const f of features) {
+      if (f.id && !seen.has(f.id)) {
+        seen.add(f.id);
+        merged.push(f);
+      } else if (!f.id) {
+        merged.push(f);
+      }
+    }
+  }
+  return merged;
+};
+
+/**
+ * Fetch ward features by ward numbers and a single type.
  */
 export const fetchWardFeatures = async (
   wardNumbers: number[],
@@ -889,8 +1031,9 @@ async function processWardFeaturesApiResponse(
     });
     // Only add type if provided - omit for single-call "all types"
     if (type) {
+      // API accepts: ward_boundary, parcel, sector, building, road
       const apiTypeMap: Record<string, string> = {
-        'ward_boundary': 'boundary',
+        'ward_boundary': 'ward_boundary',
         'parcel': 'parcel',
         'sector': 'sector',
         'building': 'building',
