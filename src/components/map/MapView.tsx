@@ -318,6 +318,12 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     setIsFeaturePanelOpen(true);
   };
 
+  const handleAreaAssignOff = () => {
+    setSelectedFeature(null);
+    setIsFeaturePanelOpen(false);
+    setDrawMode(null);
+  };
+
   const handleFeatureUpdate = (updatedFeature: Feature) => {
     onFeaturesChange(features.map(f => f.id === updatedFeature.id ? updatedFeature : f));
     setSelectedFeature(updatedFeature);
@@ -633,6 +639,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
                 availableWardNumbers={availableWardNumbers}
                 onLoadWards={handleLoadWards}
                 isLoadingWards={isLoadingWards}
+                onAreaAssignOff={handleAreaAssignOff}
               />
             </div>
           </div>

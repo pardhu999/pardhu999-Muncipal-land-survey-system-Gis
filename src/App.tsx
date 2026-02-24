@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import MapView from './components/map/MapView';
 import DataTableView from './components/datatable/DataTableView';
 import QAQCView from './components/qaqc/QAQCView';
-import { MapIcon, LayoutGrid, ClipboardCheck, Upload, CheckCircle, LogOut, User } from 'lucide-react';
+import { MapIcon, LayoutGrid, ClipboardCheck, Upload, CheckCircle, LogOut, User, Users } from 'lucide-react';
 import { Feature } from './components/types';
 import { mergePortionFeatures } from './utils/portionFeatures';
 import LoginPage from './components/auth/LoginPage';
+import UserView from './components/user/UserView';
+import UploadView from './components/upload/UploadView';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -162,8 +164,19 @@ export default function App() {
               </span>
             )}
           </button>
+          <button
+            onClick={() => setActiveTab('user')}
+            className={`p-2.5 rounded-lg transition-colors ${activeTab === 'user' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
+            title="User"
+          >
+            <Users className="w-5 h-5" />
+          </button>
           <span className="w-px h-6 bg-white/20 mx-1" aria-hidden />
-          <button className="p-2.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors" title="Upload">
+          <button
+            onClick={() => setActiveTab('upload')}
+            className={`p-2.5 rounded-lg transition-colors ${activeTab === 'upload' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
+            title="Upload"
+          >
             <Upload className="w-5 h-5" />
           </button>
           <button className="p-2.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors" title="Submit">
@@ -238,6 +251,8 @@ export default function App() {
             onEditFeature={handleEditFeature}
           />
         )}
+        {activeTab === 'user' && <UserView />}
+        {activeTab === 'upload' && <UploadView />}
       </main>
 
       {/* Footer: Portblair-style dark bar */}

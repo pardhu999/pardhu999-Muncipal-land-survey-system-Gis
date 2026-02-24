@@ -6,11 +6,13 @@ import {
   Layers,
   Pentagon,
   Square,
+  PenLine,
   Edit3,
   Trash2,
   MousePointer,
   Camera,
   Send,
+  UserMinus,
   MapPinned,
   HelpCircle,
 } from 'lucide-react';
@@ -58,6 +60,7 @@ interface MapLeftToolbarProps {
   availableWardNumbers?: number[];
   onLoadWards?: () => void;
   isLoadingWards?: boolean;
+  onAreaAssignOff?: () => void;
 }
 
 const formatWardLabel = (n: number) => `Ward ${String(n).padStart(2, '0')}`;
@@ -81,6 +84,7 @@ export default function MapLeftToolbar({
   availableWardNumbers = [],
   onLoadWards,
   isLoadingWards = false,
+  onAreaAssignOff,
 }: MapLeftToolbarProps) {
   const [wardNumbersOpen, setWardNumbersOpen] = useState(false);
   const selectedCount = selectedWardNumbers.length;
@@ -134,6 +138,21 @@ export default function MapLeftToolbar({
               </button>
             </TooltipTrigger>
             <TooltipContent side="right"><p>Select</p></TooltipContent>
+          </Tooltip>
+
+          {/* Area Draw (not connected – for future use) */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className={cn(ICON_BTN, 'opacity-70')}
+                title="Area Draw"
+                disabled
+              >
+                <PenLine className={ICON_SZ} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right"><p>Area Draw</p></TooltipContent>
           </Tooltip>
 
           {/* Draw Parcel */}
@@ -216,6 +235,22 @@ export default function MapLeftToolbar({
               </button>
             </TooltipTrigger>
             <TooltipContent side="right"><p>Submit</p></TooltipContent>
+          </Tooltip>
+
+          {/* Area Assign Off */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={onAreaAssignOff}
+                disabled={!onAreaAssignOff}
+                className={cn(ICON_BTN, 'disabled:opacity-50 disabled:pointer-events-none')}
+                title="Area Assign Off"
+              >
+                <UserMinus className={ICON_SZ} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right"><p>Area Assign Off</p></TooltipContent>
           </Tooltip>
         </div>
 
