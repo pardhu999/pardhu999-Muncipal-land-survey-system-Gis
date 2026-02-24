@@ -13,6 +13,8 @@ interface MapCanvasProps {
   layers: Layer[];
   drawMode: DrawMode;
   selectedFeature: Feature | null;
+  /** When set (e.g. from QA/QC "Edit in Map View"), map will zoom to this feature. When user clicks on map, this is null so zoom is not changed. */
+  selectedFeatureId?: string | null;
   baseMap: 'osm' | 'satellite' | 'streets';
   tileLayerUrl: string | null;
   /** Server's max zoom for TIFF tiles; used as maxNativeZoom so zooming in further scales tiles instead of going grey */
@@ -27,6 +29,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   layers,
   drawMode,
   selectedFeature,
+  selectedFeatureId = null,
   baseMap,
   tileLayerUrl,
   tileLayerMaxZoom = null,
@@ -50,6 +53,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   const [isMapReady, setIsMapReady] = useState(false);
   const [mapTransformVersion, setMapTransformVersion] = useState(0);
   const lastAutoFitKeyRef = useRef<string>('');
+  const hasFittedWardBoundsRef = useRef(false);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const baseLayerRef = useRef<L.TileLayer | null>(null);
   const geoJsonLayersRef = useRef<Map<string, L.GeoJSON>>(new Map());
@@ -62,6 +66,14 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       const latLng = mapRef.current!.containerPointToLatLng(containerPoint);
       return [latLng.lat, latLng.lng] as LatLngTuple;
     });
+  };
+
+  /** Centroid of a polygon (lat/lng) for parcel form latitude/longitude fields */
+  const getLatLngCentroid = (latLngs: LatLngTuple[]): { lat: number; lng: number } | null => {
+    if (!latLngs || latLngs.length === 0) return null;
+    const sumLat = latLngs.reduce((s, [lat]) => s + lat, 0);
+    const sumLng = latLngs.reduce((s, [, lng]) => s + lng, 0);
+    return { lat: sumLat / latLngs.length, lng: sumLng / latLngs.length };
   };
 
   // Helper function to check if a feature is a zone/boundary (should not be used as parcel)
@@ -211,18 +223,15 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     }
   }, [features, isMapReady, selectedFeature]);
 
-  // When coming from QA/QC "Edit in Map View", App passes selectedFeatureId,
-  // MapView sets selectedFeature, and this effect zooms directly to that
-  // feature's geometry so the user immediately sees the correct parcel/building.
+  // Only zoom to feature when navigating from QA/QC (selectedFeatureId set).
+  // When user clicks a parcel/building on the map, selectedFeatureId is null so we do NOT zoom – map stays at current zoom.
   useEffect(() => {
-    if (!isMapReady || !mapRef.current || !selectedFeature) return;
+    if (!isMapReady || !mapRef.current || !selectedFeatureId) return;
 
-    const latLngs = selectedFeature.latLngGeometry;
+    const featureToZoom = features.find(f => f.id === selectedFeatureId);
+    if (!featureToZoom?.latLngGeometry?.length) return;
 
-    if (!latLngs || latLngs.length === 0) {
-      return;
-    }
-
+    const latLngs = featureToZoom.latLngGeometry;
     const mapInstance = mapRef.current;
 
     if (latLngs.length === 1) {
@@ -238,7 +247,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     if (drawingPoints.length > 0) {
       setDrawingPoints([]);
     }
-  }, [selectedFeature, isMapReady]);
+  }, [selectedFeatureId, features, isMapReady, drawingPoints.length]);
 
   // Calculate area of polygon
   const calculateArea = (points: Point[]): number => {
@@ -484,10 +493,10 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     });
     geoJsonLayersRef.current.clear();
 
-    // Group features by type
+    // Group features by type (use f.type so road/ward_boundary always get a group)
     const featuresByType = new Map<string, Feature[]>();
     features.forEach(f => {
-      const fileType = (f.properties?.fileType || '').toString().toLowerCase();
+      const fileType = (f.properties?.fileType || f.type || '').toString().toLowerCase();
       if (!fileType) return;
       if (!featuresByType.has(fileType)) {
         featuresByType.set(fileType, []);
@@ -502,19 +511,24 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     featuresByType.forEach((typeFeatures, fileType) => {
       if (!typeFeatures.length) return;
 
-      // Convert to GeoJSON FeatureCollection
+      const toLngLat = (latLngs: Array<[number, number]>) => latLngs.map(([lat, lng]) => [lng, lat]);
+
+      // Convert to GeoJSON FeatureCollection (road = LineString, rest = Polygon)
       const geojson: any = {
         type: 'FeatureCollection',
         features: typeFeatures
           .filter(f => f.latLngGeometry && f.latLngGeometry.length > 0)
-          .map(f => ({
-            type: 'Feature',
-            geometry: {
-              type: 'Polygon',
-              coordinates: [f.latLngGeometry!.map(([lat, lng]) => [lng, lat])]
-            },
-            properties: { ...f.properties, featureId: f.id }
-          }))
+          .map(f => {
+            const isRoad = fileType.includes('road');
+            const coords = toLngLat(f.latLngGeometry!);
+            return {
+              type: 'Feature',
+              geometry: isRoad
+                ? { type: 'LineString', coordinates: coords }
+                : { type: 'Polygon', coordinates: [coords] },
+              properties: { ...f.properties, featureId: f.id }
+            };
+          })
       };
 
       if (geojson.features.length === 0) return;
@@ -525,9 +539,9 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       let fillOpacity = 0.1;
       
       if (fileType.includes('boundary') || fileType.includes('ward')) {
-        color = '#3b82f6';
+        color = '#ef4444'; // Red outline only
         weight = 3;
-        fillOpacity = 0.2; // More visible for ward boundaries
+        fillOpacity = 0; // No fill - ward boundary is outline only
       }
       if (fileType.includes('road')) color = '#fbbf24';
       if (fileType.includes('sector')) color = '#10b981';
@@ -544,6 +558,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         },
         pane: 'overlayPane',
         onEachFeature: (feature, layer) => {
+          const isWardBoundary = fileType.includes('boundary') || fileType.includes('ward');
+          if (isWardBoundary) return; // Ward boundary: no click → no details panel
           layer.on('click', () => {
             const featureId = feature.properties.featureId;
             const clickedFeature = features.find(f => f.id === featureId);
@@ -566,9 +582,17 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       }
     });
 
-    // Zoom to ward boundaries when they are loaded
-    if (allBounds && allBounds.isValid()) {
-      mapRef.current.fitBounds(allBounds, { padding: [50, 50], animate: true });
+    // Zoom to ward boundaries only on first load – do NOT fit on every re-render (e.g. when user clicks a parcel), so the map stays zoomed in
+    if (allBounds && !hasFittedWardBoundsRef.current) {
+      try {
+        const b = allBounds as L.LatLngBounds;
+        if (b.isValid()) {
+          mapRef.current.fitBounds(b, { padding: [50, 50], animate: true });
+          hasFittedWardBoundsRef.current = true;
+        }
+      } catch {
+        // ignore
+      }
     }
 
     return () => {
@@ -621,7 +645,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       if (!geometry) return;
       const fileType = (feature.properties?.fileType || '').toString().toLowerCase();
       let color = '#6b7280'; // gray default
-      if (fileType.includes('boundary') || fileType.includes('ward')) color = '#3b82f6'; // blue
+      if (fileType.includes('boundary') || fileType.includes('ward')) color = '#ef4444'; // red outline only
       if (fileType.includes('road')) color = '#fbbf24'; // yellow
       if (fileType.includes('sector')) color = '#10b981'; // green
       drawPolygon(ctx, feature, geometry, color, feature.id === selectedFeature?.id, feature.id === hoveredFeature?.id);
@@ -807,11 +831,9 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
 
       let label = '';
       if (feature.type === 'parcel') {
-        label =
-          feature.properties.PCL_ID ||
-          feature.properties.parcel_id ||
-          feature.properties.parcel_row_id ||
-          feature.id;
+        // Show ID only after submit (real parcel_id from API); no dummy before submit
+        const submittedId = feature.properties?.parcel_id || feature.properties?.PCL_ID;
+        label = submittedId && String(submittedId).trim() ? submittedId : '';
       }
       else if (feature.type === 'building') {
         label = 
@@ -951,23 +973,28 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         area,
         parentId: parentParcelForBuilding?.id,
         status: 'draft',
-        properties: drawMode === 'parcel' ? {
-          created_at: timestamp,
-          created_by: 'John Surveyor',
-          updated_at: timestamp,
-          updated_by: 'John Surveyor',
-          parcel_row_id: newId,
-          parcel_type: '',
-          parcel_id: '',
-          plot_area: area,
-          circle: '',
-          colony: '',
-          zone: '',
-          ward: '',
-          docket_no: '',
-          send_to_qaqc: false,
-          is_new_local: true
-        } : {
+        properties: drawMode === 'parcel' ? (() => {
+          const centroid = latLngGeometry && latLngGeometry.length > 0 ? getLatLngCentroid(latLngGeometry) : null;
+          return {
+            created_at: timestamp,
+            created_by: 'John Surveyor',
+            updated_at: timestamp,
+            updated_by: 'John Surveyor',
+            parcel_row_id: newId,
+            parcel_type: '',
+            parcel_id: '',
+            plot_area: area,
+            circle: '',
+            colony: '',
+            zone: '',
+            ward: '',
+            docket_no: '',
+            send_to_qaqc: false,
+            is_new_local: true,
+            latitude: centroid ? String(Number(centroid.lat.toFixed(8))) : undefined,
+            longitude: centroid ? String(Number(centroid.lng.toFixed(8))) : undefined
+          };
+        })() : {
           created_at: timestamp,
           created_by: 'John Surveyor',
           updated_at: timestamp,
@@ -1075,6 +1102,9 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         });
       }
 
+      const centroid = updatedLatLngGeometry && updatedLatLngGeometry.length > 0
+        ? getLatLngCentroid(updatedLatLngGeometry)
+        : null;
       const updatedFeature: Feature = {
         ...selectedFeature,
         geometry: updatedGeometry,
@@ -1085,8 +1115,26 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
           updated_at: new Date().toISOString(),
           updated_by: 'John Surveyor',
           ...(selectedFeature.type === 'parcel'
-            ? { plot_area: updatedArea }
-            : { building_area: updatedArea })
+            ? {
+                plot_area: updatedArea,
+                ...(centroid
+                  ? {
+                      latitude: String(Number(centroid.lat.toFixed(8))),
+                      longitude: String(Number(centroid.lng.toFixed(8)))
+                    }
+                  : {})
+              }
+            : selectedFeature.type === 'building'
+              ? {
+                  building_area: updatedArea,
+                  ...(centroid
+                    ? {
+                        latitude: String(Number(centroid.lat.toFixed(8))),
+                        longitude: String(Number(centroid.lng.toFixed(8)))
+                      }
+                    : {})
+                }
+              : {})
         }
       };
 

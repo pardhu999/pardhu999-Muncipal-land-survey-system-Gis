@@ -1,0 +1,61 @@
+import { API_BASE_URL, getAuthHeaders } from '../../constants/api';
+
+/** GeoJSON Polygon: coordinates are [longitude, latitude] per ring; first ring = exterior, must be closed */
+export interface ParcelGeometry {
+  type: 'Polygon';
+  coordinates: number[][][]; // [[[lng, lat], [lng, lat], ...]]
+}
+
+export interface ParcelPayload {
+  locality?: string;
+  revWard?: string;
+  zoneNo?: number;
+  landType?: string;
+  photoId?: string;
+  tpltAr?: number;
+  rdName?: string;
+  pinCode?: string;
+  govtType?: string;
+  deptName?: string;
+  landmark?: string;
+  latitude?: string;
+  longitude?: string;
+  /** Parcel boundary as GeoJSON Polygon (drawn parcel coordinates) */
+  geometry?: ParcelGeometry;
+  ulbCode?: string;
+  timeSt?: string;
+  landStype?: string;
+  gisId?: string;
+  prpUsg?: string;
+  surveyNo?: string;
+  eleWard?: number;
+  oldHNo?: string;
+  newHNo?: string;
+  plotNo?: string;
+  unauth?: string;
+  othDep?: string;
+}
+
+export interface ParcelResponse extends ParcelPayload {
+  pclId: string;
+}
+
+export const createParcel = async (payload: ParcelPayload): Promise<ParcelResponse> => {
+  const url = `${API_BASE_URL}/api/parcels`;
+  
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'accept': '*/*',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to create parcel: ${response.status} ${response.statusText}`);
+  }
+
+  return await response.json();
+};

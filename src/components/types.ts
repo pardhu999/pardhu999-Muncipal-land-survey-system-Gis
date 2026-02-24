@@ -19,7 +19,7 @@ export type FeatureStatus = 'draft' | 'pending_qaqc' | 'approved' | 'rejected';
 
 export interface Feature {
   id: string;
-  type: 'parcel' | 'building' | 'portion';
+  type: 'parcel' | 'building' | 'portion' | 'ward_boundary' | 'road' | 'sector';
   geometry?: Point[];
   latLngGeometry?: LatLngTuple[];
   properties: any;

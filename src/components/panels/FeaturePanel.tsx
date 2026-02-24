@@ -188,15 +188,25 @@ export default function FeaturePanel({
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      // Save to localStorage (Casio - frontend)
-      const savedData = localStorage.getItem('casio_saved_features') || '{}';
-      const parsedData = JSON.parse(savedData);
-      parsedData[feature.id] = {
+      // Just save locally, don't call API
+      const updatedFeature = {
         ...feature,
-        savedAt: new Date().toISOString()
+        properties: {
+          ...feature.properties,
+          updated_at: new Date().toISOString()
+        }
       };
-      localStorage.setItem('casio_saved_features', JSON.stringify(parsedData));
-      
+      onUpdate(updatedFeature);
+      setHasSaved(true);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    setIsSaving(true);
+    try {
+      // Now call the API to submit
       if (feature.type === 'parcel') {
         if (parcelFormRef.current) {
           await parcelFormRef.current.submit();
@@ -206,8 +216,6 @@ export default function FeaturePanel({
           await buildingFormRef.current.submit();
         }
       }
-      
-      setHasSaved(true);
     } finally {
       setIsSaving(false);
     }
@@ -325,7 +333,7 @@ export default function FeaturePanel({
                 {getStatusBadge()}
               </div>
               <p className="text-xs text-slate-500">
-                {feature.type === 'parcel' && (feature.properties.PCL_ID || feature.properties.parcel_id || feature.properties.parcel_row_id || feature.id || 'Unnamed Parcel')}
+                {feature.type === 'parcel' && (feature.properties.parcel_id || feature.properties.PCL_ID ? (feature.properties.parcel_id || feature.properties.PCL_ID) : 'New Parcel')}
                 {feature.type === 'building' && (feature.properties.BLD_ID || feature.properties.building_id || feature.properties.building_row_id || feature.id || 'Unnamed Building')}
                 {feature.type === 'portion' && (feature.properties.ptin || feature.properties.assessment_form_row_id || `Portion for ${feature.parentId || 'Unknown'}`)}
                 {feature.type === 'ward_boundary' && (feature.properties.name || feature.properties.WRD_NAME || feature.id || 'Ward Boundary')}
@@ -459,12 +467,12 @@ export default function FeaturePanel({
             <>
               <div className="flex gap-2">
                 <Button
-                  onClick={handleSave}
+                  onClick={hasSaved ? handleSubmit : handleSave}
                   className="flex-1 gap-2"
                   disabled={!canEdit || isSaving}
                 >
                   <Save className="w-4 h-4" />
-                  {isSaving ? 'Saving...' : (hasSaved ? 'Submit' : 'Save')}
+                  {isSaving ? (hasSaved ? 'Submitting...' : 'Saving...') : (hasSaved ? 'Submit' : 'Save')}
                 </Button>
                 
                 <Button

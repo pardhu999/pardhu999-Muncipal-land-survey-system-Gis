@@ -152,7 +152,7 @@ export default function PortionDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl max-h-[90vh]">
+      <DialogContent className="sm:!max-w-5xl max-h-[90vh]">
         <DialogHeader>
           <DialogTitle>{portionToEdit ? 'Edit Portion' : 'Add Portion'}</DialogTitle>
           <p className="text-sm text-slate-500">Building: {buildingIdDisplay}</p>

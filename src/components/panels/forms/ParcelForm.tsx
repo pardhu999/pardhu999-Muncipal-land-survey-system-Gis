@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Switch } from '../../ui/switch';
 import { Camera, ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from '../../ui/button';
+import { createParcel, ParcelPayload, ParcelGeometry } from '../../../api/config/parcelapi';
 interface ParcelFormProps {
   feature: Feature;
   onUpdate: (feature: Feature) => void;
@@ -27,6 +28,16 @@ interface ParcelSubmitOptions {
 export type ParcelFormHandle = {
   submit: (options?: ParcelSubmitOptions) => Promise<boolean>;
 };
+
+function getCentroidFromLatLng(latLngs: [number, number][] | undefined): { lat: string; lng: string } | null {
+  if (!latLngs?.length) return null;
+  const sumLat = latLngs.reduce((s, [lat]) => s + lat, 0);
+  const sumLng = latLngs.reduce((s, [, lng]) => s + lng, 0);
+  return {
+    lat: Number((sumLat / latLngs.length).toFixed(8)).toString(),
+    lng: Number((sumLng / latLngs.length).toFixed(8)).toString()
+  };
+}
 
 const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
   ({ feature, onUpdate, readOnly = false }, ref) => {
@@ -55,48 +66,49 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
       onUpdate(updatedFeature);
     };
 
-    type ParcelPayload = {
-      parcelType: string;
-      plotArea: number;
-      circle: string;
-      colony: string;
-      zone: string;
-      ward: string;
-      docketNo: string;
-      sendToQaqc: boolean;
-      coordinates: { longitude: number; latitude: number }[];
-    };
+    const centroidFromGeometry = getCentroidFromLatLng(feature.latLngGeometry);
+
     const buildParcelPayload = useCallback((): ParcelPayload => {
-      // Use latLngGeometry (WGS84 coordinates) if available, otherwise fall back to geometry
-      let geometryCoordinates: { longitude: number; latitude: number }[] = [];
-
-      if (feature.latLngGeometry && feature.latLngGeometry.length > 0) {
-        // Use WGS84 coordinates (lat/lng format)
-        geometryCoordinates = feature.latLngGeometry.map(([lat, lng]) => ({
-          longitude: Number(lng) || 0,
-          latitude: Number(lat) || 0
-        }));
-      } else if (feature.geometry && feature.geometry.length > 0) {
-        // Fallback to pixel coordinates if latLngGeometry is not available
-        // This should not happen if drawing was done correctly
-        geometryCoordinates = feature.geometry.map(point => ({
-          longitude: Number(point.x) || 0,
-          latitude: Number(point.y) || 0
-        }));
+      const lat = feature.properties.latitude || centroidFromGeometry?.lat;
+      const lng = feature.properties.longitude || centroidFromGeometry?.lng;
+      const latLngs = feature.latLngGeometry;
+      let geometry: ParcelGeometry | undefined;
+      if (latLngs && latLngs.length >= 3) {
+        const ring = latLngs.map(([latVal, lngVal]) => [lngVal, latVal] as [number, number]);
+        if (ring.length > 0 && (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1])) {
+          ring.push([ring[0][0], ring[0][1]]);
+        }
+        geometry = { type: 'Polygon', coordinates: [ring] };
       }
-
       return {
-        parcelType: feature.properties.parcel_type || '',
-        plotArea: Number(feature.properties.plot_area) || 0,
-        circle: feature.properties.circle || '',
-        colony: feature.properties.colony || '',
-        zone: feature.properties.zone || '',
-        ward: feature.properties.ward || '',
-        docketNo: feature.properties.docket_no || '',
-        sendToQaqc: Boolean(feature.properties.send_to_qaqc),
-        coordinates: geometryCoordinates
+        locality: feature.properties.locality || undefined,
+        revWard: feature.properties.ward_id || undefined,
+        zoneNo: feature.properties.zone_no ? Number(feature.properties.zone_no) : undefined,
+        landType: feature.properties.land_type || undefined,
+        photoId: feature.properties.photo_id || undefined,
+        tpltAr: feature.properties.total_plot_area ? Number(feature.properties.total_plot_area) : (feature.area ? Number(feature.area.toFixed(2)) : undefined),
+        rdName: feature.properties.road_name || undefined,
+        pinCode: feature.properties.pin_code || undefined,
+        govtType: feature.properties.government_type || undefined,
+        deptName: feature.properties.department_name || undefined,
+        landmark: feature.properties.landmark || undefined,
+        latitude: lat || undefined,
+        longitude: lng || undefined,
+        geometry,
+        ulbCode: feature.properties.ulb_code || undefined,
+        timeSt: feature.properties.time_st || new Date().toISOString(),
+        landStype: feature.properties.land_stype || undefined,
+        gisId: feature.properties.gis_id || undefined,
+        prpUsg: feature.properties.property_usage || undefined,
+        surveyNo: feature.properties.survey_number || undefined,
+        eleWard: feature.properties.election_ward_no ? Number(feature.properties.election_ward_no) : undefined,
+        oldHNo: feature.properties.existing_house_number || undefined,
+        newHNo: feature.properties.new_house_number || undefined,
+        plotNo: feature.properties.plot_no || undefined,
+        unauth: feature.properties.unauthorised || undefined,
+        othDep: feature.properties.other_department_name || undefined
       };
-    }, [feature]);
+    }, [feature, centroidFromGeometry?.lat, centroidFromGeometry?.lng]);
 
     const resetAttachmentInputs = useCallback(() => {
       if (plotPictureInputRef.current) {
@@ -111,34 +123,31 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
           return false;
         }
 
-        // Warn if latLngGeometry is missing (coordinates might not be in correct format)
-        if (!feature.latLngGeometry || feature.latLngGeometry.length === 0) {
-          setApiError('Parcel coordinates are not in the correct format. Please redraw the parcel on the map.');
-          return false;
-        }
-
         setIsSubmitting(true);
         setApiError(null);
         setApiSuccess(false);
 
         try {
           const payload = buildParcelPayload();
+          const response = await createParcel(payload);
+
           const shouldOverrideQaqc = typeof options?.sendToQaqc !== 'undefined';
 
           const updatedFeature: Feature = {
             ...feature,
             properties: {
               ...feature.properties,
-              parcel_id: feature.properties.parcel_id ?? createdParcelId ?? undefined,
-              parcel_row_id: feature.properties.parcel_row_id ?? createdParcelId ?? undefined,
+              parcel_id: response.pclId,
+              parcel_row_id: response.pclId,
               send_to_qaqc: shouldOverrideQaqc
                 ? options?.sendToQaqc ?? false
-                : payload.sendToQaqc,
+                : feature.properties.send_to_qaqc,
               updated_at: new Date().toISOString(),
               is_new_local: false
             }
           };
           onUpdate(updatedFeature);
+          setCreatedParcelId(response.pclId);
 
           if (plotPictureFile) {
             setPlotPictureFile(null);
@@ -314,7 +323,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
               <Label className="text-xs">Latitude</Label>
               <Input
                 type="text"
-                value={feature.properties.latitude || ''}
+                value={feature.properties.latitude || centroidFromGeometry?.lat || ''}
                 onChange={(e) => handleChange('latitude', e.target.value)}
                 disabled={readOnly}
                 className="h-9 text-xs"
@@ -325,7 +334,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
               <Label className="text-xs">Longitude</Label>
               <Input
                 type="text"
-                value={feature.properties.longitude || ''}
+                value={feature.properties.longitude || centroidFromGeometry?.lng || ''}
                 onChange={(e) => handleChange('longitude', e.target.value)}
                 disabled={readOnly}
                 className="h-9 text-xs"

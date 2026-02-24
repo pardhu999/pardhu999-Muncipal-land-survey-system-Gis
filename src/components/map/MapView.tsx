@@ -101,43 +101,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     setSelectedWardNumbers(wards);
   };
 
-  // Fetch ward features when wards or layers change
-  useEffect(() => {
-    const loadWardFeatures = async () => {
-      if (selectedWardNumbers.length === 0) {
-        setWardBoundaryFeatures([]);
-        onFeaturesChangeRef.current([]);
-        return;
-      }
-
-      const visibleTypes: Array<'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'> = [];
-      if (wardLayerVisibility.ward_boundary) visibleTypes.push('ward_boundary');
-      if (wardLayerVisibility.parcel) visibleTypes.push('parcel');
-      if (wardLayerVisibility.sector) visibleTypes.push('sector');
-      if (wardLayerVisibility.building) visibleTypes.push('building');
-      if (wardLayerVisibility.road) visibleTypes.push('road');
-
-      if (visibleTypes.length === 0) {
-        setWardBoundaryFeatures([]);
-        onFeaturesChangeRef.current([]);
-        return;
-      }
-
-      setIsLoadingBoundaries(true);
-      try {
-        const allFeatures = await fetchWardFeaturesByTypes(selectedWardNumbers, visibleTypes);
-        setWardBoundaryFeatures(allFeatures);
-        onFeaturesChangeRef.current(allFeatures);
-      } catch (error) {
-        console.error('Failed to load ward features:', error);
-        setWardBoundaryFeatures([]);
-      } finally {
-        setIsLoadingBoundaries(false);
-      }
-    };
-
-    loadWardFeatures();
-  }, [selectedWardNumbers, wardLayerVisibility]);
+  // No API call when layer checkboxes or ward selection change – only when "Load wards" is clicked (see handleLoadWards).
 
   // Helper function to extract ward number from a feature
   const getFeatureWardNumber = (feature: Feature): number | null => {
@@ -164,31 +128,80 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     return null;
   };
 
-  // Use wardBoundaryFeatures directly - no additional filtering needed
-  const filteredFeatures = wardBoundaryFeatures;
+  // Filter loaded ward features by selected wards and visible layer types (no API call – client-side only)
+  const visibleTypes: Array<'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'> = [];
+  if (wardLayerVisibility.ward_boundary) visibleTypes.push('ward_boundary');
+  if (wardLayerVisibility.parcel) visibleTypes.push('parcel');
+  if (wardLayerVisibility.sector) visibleTypes.push('sector');
+  if (wardLayerVisibility.building) visibleTypes.push('building');
+  if (wardLayerVisibility.road) visibleTypes.push('road');
+
+  const visibleWardFeatures = wardBoundaryFeatures.filter(f => {
+    const wardNum = getFeatureWardNumber(f);
+    if (wardNum === null || !selectedWardNumbers.includes(wardNum)) return false;
+    const fType = (f.properties?.fileType || f.type || '').toString().toLowerCase();
+    if (!fType) return false;
+    return visibleTypes.some(t => fType.includes(t) || t.includes(fType));
+  });
+
+  const locallyDrawnFeatures = features.filter(f =>
+    !wardBoundaryFeatures.some(wf => wf.id === f.id)
+  );
+  const filteredFeatures = [...visibleWardFeatures, ...locallyDrawnFeatures];
 
   const handleLoadWards = async () => {
     setIsLoadingWards(true);
     try {
+      // 1. Get ward list (single API hit for ward numbers)
       const { features: apiFeatures, wardNumbers } = await fetchGeoJSONDataWithRetry(
         1,
         undefined,
         undefined
       );
       const enrichedFeatures = await mergePortionFeatures(apiFeatures);
-
       const extractedWards = wardNumbers.length > 0 ? wardNumbers : extractWardNumbers(enrichedFeatures);
-      if (extractedWards.length > 0) {
-        setAvailableWardNumbers(extractedWards);
-        if (selectedWardNumbers.length === 0) {
-          setSelectedWardNumbers([extractedWards[0]]);
-        }
+
+      if (extractedWards.length === 0) {
+        setIsLoadingWards(false);
+        return;
       }
+
+      setAvailableWardNumbers(extractedWards);
+      if (selectedWardNumbers.length === 0) {
+        setSelectedWardNumbers([extractedWards[0]]);
+      }
+
+      // 2. Fetch all layer types for all wards – only time layer API is hit; after this, layer/ward changes are client-side filter only
+      const allTypes: Array<'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'> = [
+        'ward_boundary', 'parcel', 'sector', 'building', 'road'
+      ];
+      setIsLoadingBoundaries(true);
+      const allFeatures = await fetchWardFeaturesByTypes(extractedWards, allTypes);
+      setWardBoundaryFeatures(allFeatures);
+      onFeaturesChangeRef.current(allFeatures);
+
+      // Show all layers when load succeeds
+      setWardLayerVisibility({
+        ward_boundary: true,
+        parcel: true,
+        sector: true,
+        building: true,
+        road: true,
+      });
+      localStorage.setItem('wardLayerVisibility', JSON.stringify({
+        ward_boundary: true,
+        parcel: true,
+        sector: true,
+        building: true,
+        road: true,
+      }));
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load wards';
-      alert(`Could not load wards: ${msg}`);
+      console.error('Load wards failed:', msg, err);
+      // Error logged only; no popup so UX is not interrupted when server is unreachable
     } finally {
       setIsLoadingWards(false);
+      setIsLoadingBoundaries(false);
     }
   };
 
@@ -210,36 +223,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     loadJobs();
   }, []);
 
-  // Load available wards on mount
+  // Auto-load ward list + layer data on first mount/refresh (same as Load wards button); user can click Load wards again to reload after backend adds data
+  const hasAutoLoadedWardsRef = useRef(false);
   useEffect(() => {
-    const loadGeoJSONData = async () => {
-      if (hasLoadedGeoJSON) return;
-
-      setIsLoadingGeoJSON(true);
-      setGeoJSONError(null);
-
-      try {
-        const { features: apiFeatures, wardNumbers } = await fetchGeoJSONDataWithRetry(1, undefined, undefined);
-        const enrichedFeatures = await mergePortionFeatures(apiFeatures);
-
-        const extractedWards = wardNumbers.length > 0 ? wardNumbers : extractWardNumbers(enrichedFeatures);
-        if (extractedWards.length > 0) {
-          setAvailableWardNumbers(extractedWards);
-          setSelectedWardNumbers([extractedWards[0]]);
-        }
-
-        setHasLoadedGeoJSON(true);
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Failed to load GeoJSON data';
-        setGeoJSONError(errorMessage);
-        onFeaturesChangeRef.current([]);
-      } finally {
-        setIsLoadingGeoJSON(false);
-      }
-    };
-
-    loadGeoJSONData();
-  }, [hasLoadedGeoJSON]);
+    if (hasAutoLoadedWardsRef.current) return;
+    hasAutoLoadedWardsRef.current = true;
+    handleLoadWards();
+  }, []);
 
   // Handle programmatic feature selection from QA/QC view
   useEffect(() => {
@@ -323,6 +313,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   };
 
   const handleFeatureClick = (feature: Feature) => {
+    if (String(feature.type) === 'ward_boundary') return; // Don't open details panel for ward boundary
     setSelectedFeature(feature);
     setIsFeaturePanelOpen(true);
   };
@@ -676,6 +667,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
               layers={layers}
               drawMode={drawMode}
               selectedFeature={selectedFeature}
+              selectedFeatureId={selectedFeatureId}
               baseMap={baseMap}
               tileLayerUrl={tileLayerUrl}
               tileLayerMaxZoom={tileLayerMaxZoom}

@@ -271,6 +271,7 @@ const normalizeParcelProperties = (props: Record<string, any>): Record<string, a
 
   const parcelId =
     getFirstNonEmptyString(normalized, [
+      'PCL_ID',
       'parcel_id',
       'parcelId',
       'parcel_row_id',
@@ -284,6 +285,7 @@ const normalizeParcelProperties = (props: Record<string, any>): Record<string, a
   if (parcelId) {
     normalized.parcel_id = normalized.parcel_id || parcelId;
     normalized.parcel_row_id = normalized.parcel_row_id || parcelId;
+    normalized.PCL_ID = normalized.PCL_ID || parcelId;
   }
 
   const parcelType =
@@ -487,12 +489,40 @@ const convertGeoJSONFeatureToFeature = (geoFeature: GeoJSONFeature): Feature | n
       ? latLngSource
         .map((pair: number[]) => {
           if (!Array.isArray(pair) || pair.length < 2) return null;
-          const [lng, lat] = pair;
+          let [lng, lat] = pair;
           if (typeof lat !== 'number' || typeof lng !== 'number') return null;
           
           // Check if coordinates are in UTM format (large numbers > 180)
           if (Math.abs(lng) > 180 || Math.abs(lat) > 180) {
-            console.warn('UTM coordinates detected, skipping feature:', { lng, lat, featureType });
+            // Convert UTM to WGS84 for Port Blair area (UTM Zone 46N)
+            // Simple approximation - for production use a proper UTM library
+            const zone = 46;
+            const falseEasting = 500000;
+            const falseNorthing = 0; // Northern hemisphere
+            
+            const x = lng - falseEasting;
+            const y = lat - falseNorthing;
+            
+            // Central meridian for zone 46
+            const centralMeridian = (zone - 1) * 6 - 180 + 3;
+            
+            // Simplified conversion (accurate enough for display)
+            const latRad = y / 6378137; // Earth radius
+            const lngRad = x / (6378137 * Math.cos(latRad));
+            
+            lat = latRad * (180 / Math.PI);
+            lng = centralMeridian + (lngRad * (180 / Math.PI));
+            
+            console.log('Converted UTM to WGS84:', { 
+              utm: { x: pair[0], y: pair[1] }, 
+              wgs84: { lat, lng },
+              featureType 
+            });
+          }
+          
+          // Validate converted coordinates
+          if (Math.abs(lng) > 180 || Math.abs(lat) > 90) {
+            console.warn('Invalid coordinates after conversion:', { lng, lat, featureType });
             return null;
           }
           
@@ -519,12 +549,15 @@ const convertGeoJSONFeatureToFeature = (geoFeature: GeoJSONFeature): Feature | n
 
     const area = calculateArea(geometry);
 
-    // Generate ID if not present (handle both string and number IDs)
-    const id = geoFeature.id !== undefined && geoFeature.id !== null
-      ? String(geoFeature.id)
-      : (properties.id !== undefined && properties.id !== null
-        ? String(properties.id)
-        : `${featureType}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
+    // For parcels, use backend PCL_ID/parcel_id as feature id so UI shows real parcel ID (not Feature-677)
+    const id =
+      featureType === 'parcel' && (properties.parcel_id || properties.PCL_ID)
+        ? String(properties.parcel_id || properties.PCL_ID)
+        : geoFeature.id !== undefined && geoFeature.id !== null
+          ? String(geoFeature.id)
+          : (properties.id !== undefined && properties.id !== null
+            ? String(properties.id)
+            : `${featureType}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
 
     // Determine status
     const status = properties.status ||
