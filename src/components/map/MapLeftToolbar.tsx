@@ -10,11 +10,11 @@ import {
   Edit3,
   Trash2,
   MousePointer,
-  Camera,
   Send,
   UserMinus,
   MapPinned,
   HelpCircle,
+  Info,
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -50,7 +50,6 @@ interface MapLeftToolbarProps {
   selectedFeature: Feature | null;
   onDelete?: () => void;
   onSubmit?: () => void;
-  onUploadPhoto?: () => void;
   baseMap: 'osm' | 'satellite' | 'streets';
   onBaseMapChange: (baseMap: 'osm' | 'satellite' | 'streets') => void;
   wardLayerVisibility?: WardLayerVisibility;
@@ -61,6 +60,8 @@ interface MapLeftToolbarProps {
   onLoadWards?: () => void;
   isLoadingWards?: boolean;
   onAreaAssignOff?: () => void;
+  infoMode?: boolean;
+  onInfoModeChange?: (on: boolean) => void;
 }
 
 const formatWardLabel = (n: number) => `Ward ${String(n).padStart(2, '0')}`;
@@ -74,7 +75,6 @@ export default function MapLeftToolbar({
   selectedFeature,
   onDelete,
   onSubmit,
-  onUploadPhoto,
   baseMap,
   onBaseMapChange,
   wardLayerVisibility = defaultWardLayerVisibility,
@@ -85,6 +85,8 @@ export default function MapLeftToolbar({
   onLoadWards,
   isLoadingWards = false,
   onAreaAssignOff,
+  infoMode = false,
+  onInfoModeChange,
 }: MapLeftToolbarProps) {
   const [wardNumbersOpen, setWardNumbersOpen] = useState(false);
   const selectedCount = selectedWardNumbers.length;
@@ -138,6 +140,24 @@ export default function MapLeftToolbar({
               </button>
             </TooltipTrigger>
             <TooltipContent side="right"><p>Select</p></TooltipContent>
+          </Tooltip>
+
+          {/* Info – click parcel/building to show details popup */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => onInfoModeChange?.(!infoMode)}
+                className={cn(ICON_BTN, infoMode && 'bg-blue-500! hover:bg-blue-600!')}
+                title={infoMode ? 'Info On' : 'Info'}
+              >
+                <Info className={ICON_SZ} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">
+              <p>{infoMode ? 'Info On' : 'Info'}</p>
+              <p className="text-xs text-slate-400 mt-0.5">Click a parcel or building for details</p>
+            </TooltipContent>
           </Tooltip>
 
           {/* Area Draw (not connected – for future use) */}
@@ -215,16 +235,6 @@ export default function MapLeftToolbar({
               </button>
             </TooltipTrigger>
             <TooltipContent side="right"><p>Delete</p></TooltipContent>
-          </Tooltip>
-
-          {/* Camera */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" onClick={onUploadPhoto} className={ICON_BTN} title="Upload Photo">
-                <Camera className={ICON_SZ} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right"><p>Upload Photo</p></TooltipContent>
           </Tooltip>
 
           {/* Submit */}

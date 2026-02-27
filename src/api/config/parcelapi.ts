@@ -22,6 +22,8 @@ export interface ParcelPayload {
   longitude?: string;
   /** Parcel boundary as GeoJSON Polygon (drawn parcel coordinates) */
   geometry?: ParcelGeometry;
+  /** Top-level coordinates (polygon ring: [[lng, lat], ...]) for APIs that expect/return this */
+  coordinates?: number[][];
   ulbCode?: string;
   timeSt?: string;
   landStype?: string;
@@ -55,6 +57,43 @@ export const createParcel = async (payload: ParcelPayload): Promise<ParcelRespon
 
   if (!response.ok) {
     throw new Error(`Failed to create parcel: ${response.status} ${response.statusText}`);
+  }
+
+  return await response.json();
+};
+
+export const getParcelsWithStatusNew = async (): Promise<ParcelResponse[]> => {
+  const url = `${API_BASE_URL}/api/parcels/status/new`;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': '*/*',
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch parcels: ${response.status} ${response.statusText}`);
+  }
+
+  return await response.json();
+};
+
+/** GET /api/parcels/{parcelId} - fetch single parcel details by ID (e.g. PA00014) */
+export const getParcelById = async (parcelId: string): Promise<ParcelResponse> => {
+  const url = `${API_BASE_URL}/api/parcels/${encodeURIComponent(parcelId)}`;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch parcel: ${response.status} ${response.statusText}`);
   }
 
   return await response.json();

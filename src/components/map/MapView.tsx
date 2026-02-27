@@ -15,9 +15,16 @@ import {
   AlertDialogTitle
 } from '../ui/alert-dialog';
 import { Button } from '../ui/button';
-import { CheckCircle2, MapIcon, ClipboardCheckIcon, Search, Maximize2 } from 'lucide-react';
+import { CheckCircle2, MapIcon, ClipboardCheckIcon, Search, Maximize2, X } from 'lucide-react';
 import { fetchGeoJSONDataWithRetry, fetchJobs, extractWardNumbers, fetchWardFeaturesByTypes } from '../../api/mapViewapi';
 import { mergePortionFeatures } from '../../utils/portionFeatures';
+import { getParcelsWithStatusNew, getParcelById, type ParcelResponse } from '../../api/config/parcelapi';
+import {
+  getBuildingsWithStatusNew,
+  getBuildingById,
+  type BuildingResponse,
+  type BuildingDetailsResponse,
+} from '../../api/config/Buildingapi';
 
 interface MapViewProps {
   features: Feature[];
@@ -43,6 +50,22 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   const [showSubmissionDialog, setShowSubmissionDialog] = useState(false);
   const [submittedCount, setSubmittedCount] = useState(0);
   const [canvasKey, setCanvasKey] = useState(0); // Key to force canvas remount on new session
+  const [infoMode, setInfoMode] = useState(false);
+  const [infoPopupFeature, setInfoPopupFeature] = useState<Feature | null>(null);
+
+  const handleInfoModeChange = (on: boolean) => {
+    setInfoMode(on);
+    if (on) setDrawMode(null);
+    if (!on) {
+      setInfoPopupFeature(null);
+      setBuildingInfoDetails(null);
+      setBuildingInfoError(null);
+      setIsBuildingInfoLoading(false);
+      setParcelInfoDetails(null);
+      setParcelInfoError(null);
+      setIsParcelInfoLoading(false);
+    }
+  };
   const [isLoadingGeoJSON, setIsLoadingGeoJSON] = useState(false);
   const [geoJSONError, setGeoJSONError] = useState<string | null>(null);
   const [hasLoadedGeoJSON, setHasLoadedGeoJSON] = useState(() => features.length > 0);
@@ -78,6 +101,14 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   const [isLoadingWards, setIsLoadingWards] = useState(false);
   const [wardBoundaryFeatures, setWardBoundaryFeatures] = useState<Feature[]>([]);
   const [isLoadingBoundaries, setIsLoadingBoundaries] = useState(false);
+  const [newParcelFeatures, setNewParcelFeatures] = useState<Feature[]>([]);
+  const [newBuildingFeatures, setNewBuildingFeatures] = useState<Feature[]>([]);
+  const [buildingInfoDetails, setBuildingInfoDetails] = useState<BuildingDetailsResponse | null>(null);
+  const [isBuildingInfoLoading, setIsBuildingInfoLoading] = useState(false);
+  const [buildingInfoError, setBuildingInfoError] = useState<string | null>(null);
+  const [parcelInfoDetails, setParcelInfoDetails] = useState<ParcelResponse | null>(null);
+  const [isParcelInfoLoading, setIsParcelInfoLoading] = useState(false);
+  const [parcelInfoError, setParcelInfoError] = useState<string | null>(null);
   const mapCanvasRef = useRef<MapCanvasRef>(null);
   const onFeaturesChangeRef = useRef(onFeaturesChange);
   onFeaturesChangeRef.current = onFeaturesChange;
@@ -147,7 +178,12 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   const locallyDrawnFeatures = features.filter(f =>
     !wardBoundaryFeatures.some(wf => wf.id === f.id)
   );
-  const filteredFeatures = [...visibleWardFeatures, ...locallyDrawnFeatures];
+  const filteredFeatures = [
+    ...visibleWardFeatures,
+    ...locallyDrawnFeatures,
+    ...newParcelFeatures,
+    ...newBuildingFeatures,
+  ];
 
   const handleLoadWards = async () => {
     setIsLoadingWards(true);
@@ -179,6 +215,89 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
       const allFeatures = await fetchWardFeaturesByTypes(extractedWards, allTypes);
       setWardBoundaryFeatures(allFeatures);
       onFeaturesChangeRef.current(allFeatures);
+
+      // 3. Fetch parcels with status "new" after ward data loads
+      try {
+        const newParcels = await getParcelsWithStatusNew();
+        
+        // Convert parcel responses to Feature format and add to map
+        const parcelFeatures: Feature[] = newParcels
+          .filter(p => p.geometry?.coordinates && Array.isArray(p.geometry.coordinates))
+          .map(parcel => {
+            const coords = parcel.geometry!.coordinates[0];
+            const latLngGeometry: [number, number][] = coords.map(([lng, lat]) => [lat, lng]);
+            
+            return {
+              id: parcel.pclId,
+              type: 'parcel',
+              geometry: coords.map(([lng, lat]) => ({ x: lng, y: lat })),
+              latLngGeometry,
+              area: parcel.tpltAr || 0,
+              properties: {
+                parcel_id: parcel.pclId,
+                PCL_ID: parcel.pclId,
+                locality: parcel.locality,
+                tpltAr: parcel.tpltAr,
+                plot_area: parcel.tpltAr,
+                latitude: parcel.latitude,
+                longitude: parcel.longitude,
+                created_at: parcel.timeSt || new Date().toISOString(),
+                created_by: 'System',
+                updated_at: parcel.timeSt || new Date().toISOString(),
+                updated_by: 'System',
+                fileType: 'parcel',
+              },
+              status: 'approved' as const,
+              coordinateSystem: 'wgs84' as const,
+            };
+          });
+
+        setNewParcelFeatures(parcelFeatures);
+      } catch (parcelError) {
+        console.error('Failed to fetch parcels:', parcelError);
+      }
+
+      // 4. Fetch buildings with status "new" after parcels load
+      try {
+        const newBuildings: BuildingResponse[] = await getBuildingsWithStatusNew();
+
+        const buildingFeatures: Feature[] = newBuildings
+          .filter(b => b.geometry?.coordinates && Array.isArray(b.geometry.coordinates))
+          .map(building => {
+            const coords = building.geometry!.coordinates[0] || [];
+            const latLngGeometry: [number, number][] = coords.map(([lng, lat]) => [lat, lng]);
+
+            return {
+              id: building.bldId,
+              type: 'building',
+              geometry: coords.map(([lng, lat]) => ({ x: lng, y: lat })),
+              latLngGeometry,
+              area: building.totpAr || 0,
+              parentId: building.pclId,
+              properties: {
+                building_id: building.bldId,
+                BLD_ID: building.bldId,
+                parent_parcel_id: building.pclId,
+                parcel_id: building.pclId,
+                PCL_ID: building.pclId,
+                building_type: building.bldType,
+                latitude: building.latitude,
+                longitude: building.longitude,
+                created_at: building.timeSt || new Date().toISOString(),
+                created_by: 'System',
+                updated_at: building.timeSt || new Date().toISOString(),
+                updated_by: 'System',
+                fileType: 'building',
+              },
+              status: 'approved' as const,
+              coordinateSystem: 'wgs84' as const,
+            };
+          });
+
+        setNewBuildingFeatures(buildingFeatures);
+      } catch (buildingError) {
+        console.error('Failed to fetch buildings:', buildingError);
+      }
 
       // Show all layers when load succeeds
       setWardLayerVisibility({
@@ -312,8 +431,62 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     setDrawMode(null);
   };
 
-  const handleFeatureClick = (feature: Feature) => {
+  const handleFeatureClick = async (feature: Feature) => {
     if (String(feature.type) === 'ward_boundary') return; // Don't open details panel for ward boundary
+    // Parcel or building: show info popup only when Info button is ON; when OFF, do nothing
+    if (feature.type === 'parcel' || feature.type === 'building') {
+      if (infoMode) {
+        setInfoPopupFeature(feature);
+        if (feature.type === 'building') {
+          setBuildingInfoDetails(null);
+          setBuildingInfoError(null);
+          const bldId =
+            feature.properties?.building_id ||
+            feature.properties?.BLD_ID ||
+            feature.id;
+          if (!bldId) {
+            setBuildingInfoError('Building ID is missing.');
+            return;
+          }
+          try {
+            setIsBuildingInfoLoading(true);
+            const details = await getBuildingById(String(bldId));
+            setBuildingInfoDetails(details);
+          } catch (error) {
+            const msg =
+              error instanceof Error ? error.message : 'Failed to load building details.';
+            setBuildingInfoError(msg);
+          } finally {
+            setIsBuildingInfoLoading(false);
+          }
+        }
+        if (feature.type === 'parcel') {
+          setParcelInfoDetails(null);
+          setParcelInfoError(null);
+          const pclId =
+            feature.properties?.parcel_id ||
+            feature.properties?.PCL_ID ||
+            feature.id;
+          if (!pclId) {
+            setParcelInfoError('Parcel ID is missing.');
+            return;
+          }
+          try {
+            setIsParcelInfoLoading(true);
+            const details = await getParcelById(String(pclId));
+            setParcelInfoDetails(details);
+          } catch (error) {
+            const msg =
+              error instanceof Error ? error.message : 'Failed to load parcel details.';
+            setParcelInfoError(msg);
+          } finally {
+            setIsParcelInfoLoading(false);
+          }
+        }
+      }
+      return;
+    }
+    // Other types (e.g. portion): open right panel as before
     setSelectedFeature(feature);
     setIsFeaturePanelOpen(true);
   };
@@ -532,24 +705,6 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     }
   };
 
-  const handleUploadPhoto = () => {
-    if (!selectedFeature) {
-      alert('ℹ Please select a feature first to upload a photo.');
-      return;
-    }
-    // In real app, would open file picker
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.onchange = (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (file) {
-        alert(`✓ Photo "${file.name}" would be uploaded for ${selectedFeature.type} ${selectedFeature.type === 'parcel' ? selectedFeature.properties.parcel_id : selectedFeature.properties.building_id}`);
-      }
-    };
-    input.click();
-  };
-
   const handleWelcomeClose = () => {
     localStorage.setItem('gis_welcome_seen', 'true');
     setShowWelcome(false);
@@ -629,7 +784,6 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
                 selectedFeature={selectedFeature}
                 onDelete={handleToolbarDelete}
                 onSubmit={handleSubmit}
-                onUploadPhoto={handleUploadPhoto}
                 baseMap={baseMap}
                 onBaseMapChange={setBaseMap}
                 wardLayerVisibility={wardLayerVisibility}
@@ -640,6 +794,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
                 onLoadWards={handleLoadWards}
                 isLoadingWards={isLoadingWards}
                 onAreaAssignOff={handleAreaAssignOff}
+                infoMode={infoMode}
+                onInfoModeChange={handleInfoModeChange}
               />
             </div>
           </div>
@@ -667,6 +823,113 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
 
           {/* Map Canvas */}
           <div className="flex-1 min-h-0 relative">
+            {/* Info popup card (left side of map, first screenshot style) when user clicks parcel/building in info mode */}
+            {infoPopupFeature && (infoPopupFeature.type === 'parcel' || infoPopupFeature.type === 'building') && (
+              <div className="absolute top-4 left-4 z-30 w-80 max-h-[70vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
+                  <h3 className="font-semibold text-white text-sm">
+                    {infoPopupFeature.type === 'parcel' ? 'Parcels Info' : 'Building Info'}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setInfoPopupFeature(null)}
+                    className="p-1 rounded hover:bg-white/20 text-white transition-colors"
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="overflow-y-auto p-3 text-sm">
+                  {infoPopupFeature.type === 'building' ? (
+                    <>
+                      {isBuildingInfoLoading && (
+                        <p className="text-xs text-slate-500">Loading building details...</p>
+                      )}
+                      {buildingInfoError && (
+                        <p className="text-xs text-red-600">{buildingInfoError}</p>
+                      )}
+                      {buildingInfoDetails && !isBuildingInfoLoading && !buildingInfoError && (
+                        <>
+                          {Object.entries(buildingInfoDetails)
+                            .filter(([key]) => {
+                              if (key.startsWith('_')) return false;
+                              if (key === 'geometry' || key === 'coordinates') return false;
+                              return true;
+                            })
+                            .map(([key, value]) => {
+                              const label = key
+                                .replace(/_/g, ' ')
+                                .replace(/([A-Z])/g, ' $1')
+                                .replace(/^\w/, c => c.toUpperCase())
+                                .trim();
+                              const display =
+                                value === null || value === undefined
+                                  ? '—'
+                                  : typeof value === 'object'
+                                    ? JSON.stringify(value)
+                                    : String(value);
+                              return (
+                                <div
+                                  key={key}
+                                  className="flex justify-between gap-2 py-1.5 border-b border-slate-100 last:border-0"
+                                >
+                                  <span className="text-slate-600 shrink-0">{label}:</span>
+                                  <span className="text-slate-800 text-right break-all">
+                                    {display || '—'}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {isParcelInfoLoading && (
+                        <p className="text-xs text-slate-500">Loading parcel details...</p>
+                      )}
+                      {parcelInfoError && (
+                        <p className="text-xs text-red-600">{parcelInfoError}</p>
+                      )}
+                      {parcelInfoDetails && !isParcelInfoLoading && !parcelInfoError && (
+                        <>
+                          {Object.entries(parcelInfoDetails)
+                            .filter(([key]) => {
+                              if (key.startsWith('_')) return false;
+                              if (key === 'geometry' || key === 'coordinates') return false;
+                              return true;
+                            })
+                            .map(([key, value]) => {
+                              const label = key
+                                .replace(/_/g, ' ')
+                                .replace(/([A-Z])/g, ' $1')
+                                .replace(/^\w/, c => c.toUpperCase())
+                                .trim();
+                              const display =
+                                value === null || value === undefined
+                                  ? '—'
+                                  : typeof value === 'object'
+                                    ? JSON.stringify(value)
+                                    : String(value);
+                              return (
+                                <div
+                                  key={key}
+                                  className="flex justify-between gap-2 py-1.5 border-b border-slate-100 last:border-0"
+                                >
+                                  <span className="text-slate-600 shrink-0">{label}:</span>
+                                  <span className="text-slate-800 text-right break-all">
+                                    {display || '—'}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
             <MapCanvas
               ref={mapCanvasRef}
               key={canvasKey}

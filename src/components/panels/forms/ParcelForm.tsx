@@ -14,6 +14,7 @@ import { Switch } from '../../ui/switch';
 import { Camera, ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from '../../ui/button';
 import { createParcel, ParcelPayload, ParcelGeometry } from '../../../api/config/parcelapi';
+import { formatPolygonGeometry, type PositionInput } from '../../../utils/geometry';
 interface ParcelFormProps {
   feature: Feature;
   onUpdate: (feature: Feature) => void;
@@ -74,11 +75,8 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
       const latLngs = feature.latLngGeometry;
       let geometry: ParcelGeometry | undefined;
       if (latLngs && latLngs.length >= 3) {
-        const ring = latLngs.map(([latVal, lngVal]) => [lngVal, latVal] as [number, number]);
-        if (ring.length > 0 && (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1])) {
-          ring.push([ring[0][0], ring[0][1]]);
-        }
-        geometry = { type: 'Polygon', coordinates: [ring] };
+        const lngLatPositions: PositionInput[] = latLngs.map(([latVal, lngVal]) => [lngVal, latVal]);
+        geometry = formatPolygonGeometry(lngLatPositions);
       }
       return {
         locality: feature.properties.locality || undefined,

@@ -65,6 +65,8 @@ export default function App() {
       feature.properties?.is_zone_boundary !== true
   ).length;
 
+  // Parcels are loaded in MapView component after ward data loads
+
   // Ensure portion data is present even after QA/QC view overwrites features.
   useEffect(() => {
     if (features.length === 0) {

@@ -9,6 +9,8 @@ import { Camera, Edit3, FileText, Home, ChevronDown, ChevronUp } from 'lucide-re
 import { Button } from '../../ui/button';
 import { Badge } from '../../ui/badge';
 import { Separator } from '../../ui/separator';
+import { createBuilding, type BuildingCreatePayload, type BuildingResponse } from '../../../api/config/Buildingapi';
+import { formatPolygonGeometry, type PositionInput } from '../../../utils/geometry';
 const toNumber = (value: unknown): number => {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : 0;
@@ -160,59 +162,90 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
       return 0;
     }, [feature]);
 
-    type BuildingPayload = {
-      parcelId: string;
-      coordinates: { longitude: number; latitude: number }[];
-      [key: string]: unknown;
-    };
-    const buildBuildingPayload = useCallback(
-      (parcelId: string, sendToQaqc: boolean): BuildingPayload => {
-        let coordinates: { longitude: number; latitude: number }[] = [];
+    const dedupeConsecutiveLatLng = useCallback(
+      (coords: [number, number][]): [number, number][] => {
+        if (!coords.length) return [];
+        const result: [number, number][] = [];
+        for (const [lat, lng] of coords) {
+          const last = result[result.length - 1];
+          if (!last || last[0] !== lat || last[1] !== lng) {
+            result.push([lat, lng]);
+          }
+        }
+        return result;
+      },
+      []
+    );
 
-        if (feature.latLngGeometry && feature.latLngGeometry.length > 0) {
-          coordinates = feature.latLngGeometry.map(([lat, lng]) => ({
-            longitude: Number(lng) || 0,
-            latitude: Number(lat) || 0
-          }));
-        } else if (feature.geometry && feature.geometry.length > 0) {
-          coordinates = feature.geometry.map(point => ({
-            longitude: Number(point.x) || 0,
-            latitude: Number(point.y) || 0
-          }));
+    const buildBuildingPayload = useCallback(
+      (parcelId: string, sendToQaqc: boolean): BuildingCreatePayload => {
+        // Build GeoJSON polygon for building footprint from latLngGeometry, same as parcel
+        let geometry: BuildingCreatePayload['geometry'];
+
+        if (feature.latLngGeometry && feature.latLngGeometry.length >= 3) {
+          const cleanedLatLng = dedupeConsecutiveLatLng(feature.latLngGeometry);
+          if (cleanedLatLng.length >= 3) {
+            // latLngGeometry is [lat, lng] from map; convert to [lng, lat] for GeoJSON
+            const lngLatPositions: PositionInput[] = cleanedLatLng.map(
+              ([latVal, lngVal]) => [lngVal, latVal]
+            );
+            geometry = formatPolygonGeometry(lngLatPositions);
+          }
         }
 
+        // Map current building form fields to backend payload shape
         return {
-          parcelId,
-          buildingType: feature.properties.building_type || '',
-          houseNumber: feature.properties.building_house_number || '',
-          roadWidth: toNumber(feature.properties.road_width),
-          buildingName: feature.properties.building_name || '',
-          numberOfProperties: toNumber(feature.properties.number_of_properties),
-          noOfFloorsExcludingGroundCellar: toNumber(feature.properties.no_of_floors_excluding_ground_cellar),
-          noOfCellars: toNumber(feature.properties.no_of_cellars),
-          noOfFormCollected: toNumber(feature.properties.no_of_form_collected),
-          plantationArea: toNumber(feature.properties.plantation_area),
-          numberOfPits: toNumber(feature.properties.number_of_pits),
-          propertyStatus: feature.properties.property_status || '',
-          sendToQaqc,
-          buildingArea: resolveBuildingArea(),
-          lift: Boolean(feature.properties.lift),
-          countOfLift: toNumber(feature.properties.count_of_lift),
-          isParkingArea: Boolean(feature.properties.is_parking_area),
-          parkingArea: toNumber(feature.properties.parking_area),
-          parkingAreaDescription: feature.properties.parking_area_description || '',
-          fireSafety: Boolean(feature.properties.fire_safety),
-          facilitiesOfFireSafety: feature.properties.facilities_of_fire_safety || '',
-          rainWaterHarvesting: Boolean(feature.properties.rain_water_harvesting),
-          sewerageConnection: Boolean(feature.properties.sewerage_connection),
-          solarPanel: Boolean(feature.properties.solar_panel),
-          solarPanelArea: toNumber(feature.properties.solar_panel_area),
-          buildingPermissionNumber: feature.properties.building_permission_number || '',
-          buildingPermissionDate: feature.properties.building_permission_date || '',
-          coordinates
+          pclId: parcelId,
+          bldType: feature.properties.building_type || undefined,
+          photoId: undefined,
+          bldName: feature.properties.building_name || undefined,
+          tassmNo: feature.properties.total_assessment_count
+            ? String(feature.properties.total_assessment_count)
+            : undefined,
+          tflor: feature.properties.total_floors
+            ? toNumber(feature.properties.total_floors)
+            : undefined,
+          totpAr: feature.properties.total_plinth_area
+            ? toNumber(feature.properties.total_plinth_area)
+            : undefined,
+          liftF: feature.properties.lift_facility ? 'Y' : 'N',
+          parkFac: feature.properties.parking_facility ? 'Y' : 'N',
+          parkingAr: feature.properties.parking_area
+            ? String(feature.properties.parking_area)
+            : undefined,
+          ffFac: feature.properties.fire_fighting_facility ? 'Y' : 'N',
+          rwhs: feature.properties.rain_water_harvesting_system ? 'Y' : 'N',
+          solar: feature.properties.solar_panels ? 'Y' : 'N',
+          powBu: feature.properties.power_backup ? 'Y' : 'N',
+          bldHgt: feature.properties.building_height || undefined,
+          bldAge: feature.properties.building_age || undefined,
+          latitude: feature.properties.latitude || undefined,
+          longitude: feature.properties.longitude || undefined,
+          distCode: feature.properties.dist_code || undefined,
+          ulbCode: feature.properties.ulb_code || undefined,
+          timeSt: feature.properties.time_st || new Date().toISOString(),
+          gisId: feature.properties.gis_id || undefined,
+          tpArGf: feature.properties.total_plinth_area_ground_floor
+            ? toNumber(feature.properties.total_plinth_area_ground_floor)
+            : undefined,
+          tsRAr: feature.properties.total_residential_area
+            ? toNumber(feature.properties.total_residential_area)
+            : undefined,
+          tsNrAr: feature.properties.total_non_residential_area
+            ? toNumber(feature.properties.total_non_residential_area)
+            : undefined,
+          sewCon: feature.properties.sewerage_connection ? 'Y' : 'N',
+          sewNo: feature.properties.sewerage_connection_number || undefined,
+          geometry,
+          tnrAr: feature.properties.total_self_occupied_residential_area
+            ? toNumber(feature.properties.total_self_occupied_residential_area)
+            : undefined,
+          trar: feature.properties.total_self_occupied_non_residential_area
+            ? toNumber(feature.properties.total_self_occupied_non_residential_area)
+            : undefined,
         };
       },
-      [feature, resolveBuildingArea]
+      [feature, dedupeConsecutiveLatLng]
     );
 
     const handleSubmitToApi = useCallback(async (options?: BuildingSubmitOptions): Promise<boolean> => {
@@ -242,14 +275,20 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
 
       try {
         const shouldOverrideQaqc = typeof options?.sendToQaqc !== 'undefined';
-        const sendToQaqc = shouldOverrideQaqc ? Boolean(options?.sendToQaqc) : Boolean(feature.properties.send_to_qaqc);
+        const sendToQaqc = shouldOverrideQaqc
+          ? Boolean(options?.sendToQaqc)
+          : Boolean(feature.properties.send_to_qaqc);
 
         const needsBuildingCreate = !feature.properties.building_id || feature.properties.is_new_local;
-        buildBuildingPayload(parcelId, sendToQaqc);
+        let buildingIdFromResponse: string | null = null;
 
-        const buildingIdFromResponse: string | null = needsBuildingCreate
-          ? null
-          : feature.properties.building_id || feature.properties.building_row_id || null;
+        if (needsBuildingCreate) {
+          const payload = buildBuildingPayload(parcelId, sendToQaqc);
+          const response: BuildingResponse = await createBuilding(payload);
+          buildingIdFromResponse = response.bldId;
+        } else {
+          buildingIdFromResponse = feature.properties.building_id || feature.properties.building_row_id || null;
+        }
 
         const finalBuildingId = buildingIdFromResponse || feature.properties.building_id || feature.properties.building_row_id || null;
 
