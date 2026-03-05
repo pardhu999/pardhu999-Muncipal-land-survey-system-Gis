@@ -5,7 +5,7 @@ import { type WardLayerVisibility, type WardLayerKey } from './MapToolbar';
 import FeaturePanel from '../panels/FeaturePanel';
 import MapCanvas, { type MapCanvasRef } from './MapCanvas';
 import WelcomeGuide from '../dashboard/WelcomeGuide';
-import { Feature, DrawMode, Layer } from '../types';
+import { Feature, DrawMode, Layer, type LatLngTuple } from '../types';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -15,16 +15,166 @@ import {
   AlertDialogTitle
 } from '../ui/alert-dialog';
 import { Button } from '../ui/button';
-import { CheckCircle2, MapIcon, ClipboardCheckIcon, Search, Maximize2, X } from 'lucide-react';
+import { CheckCircle2, MapIcon, ClipboardCheckIcon, Search, Maximize2, X, Eye } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../ui/dialog';
 import { fetchGeoJSONDataWithRetry, fetchJobs, extractWardNumbers, fetchWardFeaturesByTypes } from '../../api/mapViewapi';
 import { mergePortionFeatures } from '../../utils/portionFeatures';
-import { getParcelsWithStatusNew, getParcelById, type ParcelResponse } from '../../api/config/parcelapi';
+import { getParcelsWithStatusNew, getParcelById, updateParcel, type ParcelResponse } from '../../api/config/parcelapi';
 import {
   getBuildingsWithStatusNew,
   getBuildingById,
+  updateBuilding,
   type BuildingResponse,
   type BuildingDetailsResponse,
 } from '../../api/config/Buildingapi';
+import { createAssignArea, getAssignAreas, type AssignAreaRecord } from '../../api/config/Assignarea';
+import { isPointInPolygonLatLng } from '../../utils/geometry';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
+
+/** Map API keys to full display names for Property Details modal */
+const PARCEL_FIELD_LABELS: Record<string, string> = {
+  pclId: 'Parcel ID',
+  locality: 'Locality',
+  revWard: 'Revenue Ward',
+  zoneNo: 'Zone No',
+  landType: 'Land Type',
+  photoId: 'Photo Id',
+  tpltAr: 'Total Plot Area',
+  rdName: 'Road Name',
+  pinCode: 'PIN Code',
+  govtType: 'Government Type',
+  deptName: 'Department Name',
+  landmark: 'Landmark',
+  latitude: 'Latitude',
+  longitude: 'Longitude',
+  ulbCode: 'ULB Code',
+  timeSt: 'Time Stamp',
+  landStype: 'Land Subtype',
+  gisId: 'GIS Id',
+  prpUsg: 'Property Usage',
+  surveyNo: 'Survey Number',
+  eleWard: 'Election Ward',
+  oldHNo: 'Old House Number',
+  newHNo: 'New House Number',
+  plotNo: 'Plot No',
+  unauth: 'Unauthorised',
+  othDep: 'Other Department',
+};
+
+const BUILDING_FIELD_LABELS: Record<string, string> = {
+  // API keys (camelCase) → full names matching BuildingForm labels
+  bldId: 'Building ID',
+  bldType: 'Building Type',
+  bldName: 'Building Name',
+  bldHgt: 'Building Height',
+  bldAge: 'Building Age',
+  buildingId: 'Building Id',
+  buildingHouseNumber: 'Building House Number',
+  buildingName: 'Building Name',
+  buildingType: 'Building Type',
+  buildingRowId: 'Building Row Id',
+  buildingPermissionCertificate: 'Building Permission Certificate',
+  buildingPermissionDate: 'Building Permission Date',
+  buildingPermissionNumber: 'Building Permission Number',
+  buildingPermitPhoto: 'Building Permit Photo',
+  pclId: 'Parcel ID',
+  parcelId: 'Parcel Id',
+  parcelRowId: 'Parcel Row Id',
+  parcelType: 'Parcel Type',
+  photoId: 'Photo Id',
+  tassmNo: 'Total Assessment Count',
+  tflor: 'Total Floors',
+  totpAr: 'Total Plinth Area (m²)',
+  liftF: 'Lift Facility',
+  parkFac: 'Parking Facility',
+  parkingAr: 'Parking Area (m²)',
+  ffFac: 'Fire Fighting Facility',
+  rwhs: 'Rain Water Harvesting System',
+  solar: 'Solar Panels',
+  powBu: 'Power Backup',
+  latitude: 'Latitude',
+  longitude: 'Longitude',
+  timeSt: 'Time Stamp',
+  distCode: 'District Code',
+  ulbCode: 'ULB Code',
+  gisId: 'GIS Id',
+  tpArGf: 'Total Plinth Area on Ground Floor (m²)',
+  tsRAr: 'Total Self Occupied Residential Area (m²)',
+  tsNrAr: 'Total Self Occupied Non-Residential Area (m²)',
+  sewCon: 'Sewerage Connection',
+  sewNo: 'Sewerage Number',
+  tnrAr: 'Total Non-Residential Area (m²)',
+  trar: 'Total Residential Area (m²)',
+  colony: 'Colony',
+  circle: 'Circle',
+  plotArea: 'Plot Area',
+  plotPicture: 'Plot Picture',
+  createdAt: 'Created At',
+  createdBy: 'Created By',
+  docketNo: 'Docket No',
+  facilitiesOfFireSafety: 'Facilities Of Fire Safety',
+  fireSafety: 'Fire Safety',
+  isParkingArea: 'Is Parking Area',
+  lift: 'Lift',
+  countOfLift: 'Count Of Lift',
+  noOfCellars: 'No Of Cellars',
+  noOfFloorsExcludingGroundCellar: 'No Of Floors Excluding Ground Cellar',
+  noOfFormCollected: 'No Of Form Collected',
+  numberOfPits: 'Number Of Pits',
+  numberOfProperties: 'Number Of Properties',
+  parkingArea: 'Parking Area',
+  parkingAreaDescription: 'Parking Area Description',
+  plantationArea: 'Plantation Area',
+  propertyStatus: 'Property Status',
+};
+
+const PROPERTY_DETAILS_LABELS: Record<string, string> = {
+  ...PARCEL_FIELD_LABELS,
+  ...BUILDING_FIELD_LABELS,
+};
+
+/** Placeholders for editable fields in Property Details modal */
+const PROPERTY_DETAILS_PLACEHOLDERS: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.keys(PARCEL_FIELD_LABELS).map(k => [k, `Enter ${(PARCEL_FIELD_LABELS[k] || k).toLowerCase()}`])
+  ),
+  ...Object.fromEntries(
+    Object.keys(BUILDING_FIELD_LABELS).map(k => [k, `Enter ${(BUILDING_FIELD_LABELS[k] || k).toLowerCase()}`])
+  ),
+  buildingName: 'Enter building name',
+  bldName: 'Enter building name',
+  locality: 'Enter locality',
+  total_assessment_count: 'Enter total assessment count',
+  total_floors: 'Enter number of floors (G, -1, 1-99)',
+  building_height: 'Enter building height (m)',
+  latitude: 'Enter latitude',
+  longitude: 'Enter longitude',
+  photoId: 'Enter or upload photo ID',
+  parkingAr: 'Enter parking area (m²)',
+  sewNo: 'Enter sewerage number',
+};
+
+/** Keys that are read-only (IDs) in Property Details edit form */
+const READONLY_DETAIL_KEYS = new Set(['bldId', 'buildingId', 'pclId', 'parcelId', 'buildingRowId', 'parcelRowId', 'createdAt', 'createdBy']);
+
+function getPropertyDetailsLabel(key: string): string {
+  return PROPERTY_DETAILS_LABELS[key] ?? key
+    .replace(/_/g, ' ')
+    .replace(/([A-Z])/g, ' $1')
+    .replace(/^\w/, (c) => c.toUpperCase())
+    .trim();
+}
+
+function getPropertyDetailsPlaceholder(key: string): string {
+  return PROPERTY_DETAILS_PLACEHOLDERS[key] ?? `Enter ${getPropertyDetailsLabel(key).toLowerCase()}`;
+}
 
 interface MapViewProps {
   features: Feature[];
@@ -40,7 +190,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   ]);
   const [selectedFeature, setSelectedFeature] = useState<Feature | null>(null);
   const [drawMode, setDrawMode] = useState<DrawMode>(null);
-  const [isPanelOpen, setIsPanelOpen] = useState(true);
+  const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [isFeaturePanelOpen, setIsFeaturePanelOpen] = useState(false);
   const [baseMap, setBaseMap] = useState<'osm' | 'satellite' | 'streets'>('osm');
   const [showWelcome, setShowWelcome] = useState(() => {
@@ -52,12 +202,61 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   const [canvasKey, setCanvasKey] = useState(0); // Key to force canvas remount on new session
   const [infoMode, setInfoMode] = useState(false);
   const [infoPopupFeature, setInfoPopupFeature] = useState<Feature | null>(null);
+  const [assignAreas, setAssignAreas] = useState<{ id: string; latLngGeometry: LatLngTuple[] }[]>([]);
+  const [pendingAssignArea, setPendingAssignArea] = useState<LatLngTuple[] | null>(null);
+  const [assignConfirmOpen, setAssignConfirmOpen] = useState(false);
+  const [assignAreaSaving, setAssignAreaSaving] = useState(false);
+  const [assignAreaError, setAssignAreaError] = useState<string | null>(null);
+  const [assignAreaResult, setAssignAreaResult] = useState<{ areaId: string } | null>(null);
+  const [assignAreaListOpen, setAssignAreaListOpen] = useState(false);
+  const [showAssignAreasOnMap, setShowAssignAreasOnMap] = useState(false);
+
+  // Load existing assign areas from backend on first mount
+  useEffect(() => {
+    const loadAssignAreas = async () => {
+      try {
+        const records = await getAssignAreas();
+        const mapped = records.flatMap(record => {
+          if (!record.assignAreaData) return [];
+          try {
+            const parsed = JSON.parse(record.assignAreaData as string);
+            let latLngs: LatLngTuple[] | null = null;
+            if (Array.isArray(parsed.coordinatesLatLng)) {
+              latLngs = parsed.coordinatesLatLng as LatLngTuple[];
+            } else if (Array.isArray(parsed.coordinates)) {
+              latLngs = parsed.coordinates.map(
+                ([lng, lat]: [number, number]) => [lat, lng] as LatLngTuple
+              );
+            }
+            if (!latLngs || latLngs.length < 3) return [];
+            const id = record.assignId || `assign-${Math.random().toString(36).slice(2)}`;
+            return [{ id, latLngGeometry: latLngs }];
+          } catch {
+            return [];
+          }
+        });
+        if (mapped.length > 0) {
+          setAssignAreas(prev => [...mapped, ...prev]);
+        }
+      } catch {
+        // Fail silently; user can still draw new assign areas
+      }
+    };
+    loadAssignAreas();
+  }, []);
 
   const handleInfoModeChange = (on: boolean) => {
     setInfoMode(on);
-    if (on) setDrawMode(null);
-    if (!on) {
+    if (on) {
+      // When Info mode is ON, we only want the small info card on the left.
+      // Close any open parcel/building details panel on the right and clear selection.
+      setDrawMode(null);
+      setSelectedFeature(null);
+      setIsFeaturePanelOpen(false);
+    } else {
+      // Turning Info mode OFF: clear any existing info popup + loading/errors.
       setInfoPopupFeature(null);
+      setShowDetailsCard(false);
       setBuildingInfoDetails(null);
       setBuildingInfoError(null);
       setIsBuildingInfoLoading(false);
@@ -109,6 +308,11 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   const [parcelInfoDetails, setParcelInfoDetails] = useState<ParcelResponse | null>(null);
   const [isParcelInfoLoading, setIsParcelInfoLoading] = useState(false);
   const [parcelInfoError, setParcelInfoError] = useState<string | null>(null);
+  const [showDetailsCard, setShowDetailsCard] = useState(false);
+  const [editingBuildingDetails, setEditingBuildingDetails] = useState<BuildingDetailsResponse | null>(null);
+  const [editingParcelDetails, setEditingParcelDetails] = useState<ParcelResponse | null>(null);
+  const [isDetailsUpdating, setIsDetailsUpdating] = useState(false);
+  const [detailsUpdateError, setDetailsUpdateError] = useState<string | null>(null);
   const mapCanvasRef = useRef<MapCanvasRef>(null);
   const onFeaturesChangeRef = useRef(onFeaturesChange);
   onFeaturesChangeRef.current = onFeaturesChange;
@@ -118,6 +322,24 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     const id = requestAnimationFrame(() => mapCanvasRef.current?.invalidateSize());
     return () => cancelAnimationFrame(id);
   }, [isPanelOpen]);
+
+  // Sync editable state when Property Details dialog opens
+  useEffect(() => {
+    if (showDetailsCard) {
+      setDetailsUpdateError(null);
+      if (infoPopupFeature?.type === 'building' && buildingInfoDetails) {
+        setEditingBuildingDetails({ ...buildingInfoDetails });
+        setEditingParcelDetails(null);
+      } else if (infoPopupFeature?.type === 'parcel' && parcelInfoDetails) {
+        setEditingParcelDetails({ ...parcelInfoDetails });
+        setEditingBuildingDetails(null);
+      }
+    } else {
+      setEditingBuildingDetails(null);
+      setEditingParcelDetails(null);
+      setDetailsUpdateError(null);
+    }
+  }, [showDetailsCard, infoPopupFeature?.type, buildingInfoDetails, parcelInfoDetails]);
 
   const handleWardLayerVisibilityChange = (layer: WardLayerKey, visible: boolean) => {
     setWardLayerVisibility(prev => {
@@ -433,21 +655,20 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
 
   const handleFeatureClick = async (feature: Feature) => {
     if (String(feature.type) === 'ward_boundary') return; // Don't open details panel for ward boundary
-    // Parcel or building: show info popup only when Info button is ON; when OFF, do nothing
-    if (feature.type === 'parcel' || feature.type === 'building') {
+    // Building: show only left Building Info popup when in info mode; do not open right panel
+    if (feature.type === 'building') {
       if (infoMode) {
+        // Ensure the main details panel stays closed in Info mode
+        setSelectedFeature(null);
+        setIsFeaturePanelOpen(false);
         setInfoPopupFeature(feature);
-        if (feature.type === 'building') {
-          setBuildingInfoDetails(null);
-          setBuildingInfoError(null);
-          const bldId =
-            feature.properties?.building_id ||
-            feature.properties?.BLD_ID ||
-            feature.id;
-          if (!bldId) {
-            setBuildingInfoError('Building ID is missing.');
-            return;
-          }
+        setBuildingInfoDetails(null);
+        setBuildingInfoError(null);
+        const bldId =
+          feature.properties?.building_id ||
+          feature.properties?.BLD_ID ||
+          feature.id;
+        if (bldId) {
           try {
             setIsBuildingInfoLoading(true);
             const details = await getBuildingById(String(bldId));
@@ -460,29 +681,42 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
             setIsBuildingInfoLoading(false);
           }
         }
-        if (feature.type === 'parcel') {
-          setParcelInfoDetails(null);
-          setParcelInfoError(null);
-          const pclId =
-            feature.properties?.parcel_id ||
-            feature.properties?.PCL_ID ||
-            feature.id;
-          if (!pclId) {
-            setParcelInfoError('Parcel ID is missing.');
-            return;
-          }
-          try {
-            setIsParcelInfoLoading(true);
-            const details = await getParcelById(String(pclId));
-            setParcelInfoDetails(details);
-          } catch (error) {
-            const msg =
-              error instanceof Error ? error.message : 'Failed to load parcel details.';
-            setParcelInfoError(msg);
-          } finally {
-            setIsParcelInfoLoading(false);
-          }
+      }
+      return;
+    }
+    // Parcel: show info popup only when Info button is ON; when OFF, do NOT open right panel
+    if (feature.type === 'parcel') {
+      if (infoMode) {
+        // Ensure the main details panel stays closed in Info mode
+        setSelectedFeature(null);
+        setIsFeaturePanelOpen(false);
+        setInfoPopupFeature(feature);
+        setInfoPopupFeature(feature);
+        setParcelInfoDetails(null);
+        setParcelInfoError(null);
+        const pclId =
+          feature.properties?.parcel_id ||
+          feature.properties?.PCL_ID ||
+          feature.id;
+        if (!pclId) {
+          setParcelInfoError('Parcel ID is missing.');
+          return;
         }
+        try {
+          setIsParcelInfoLoading(true);
+          const details = await getParcelById(String(pclId));
+          setParcelInfoDetails(details);
+        } catch (error) {
+          const msg =
+            error instanceof Error ? error.message : 'Failed to load parcel details.';
+          setParcelInfoError(msg);
+        } finally {
+          setIsParcelInfoLoading(false);
+        }
+      } else {
+        // Info OFF: just select parcel (for highlight / future actions), but keep right panel closed
+        setSelectedFeature(feature);
+        setIsFeaturePanelOpen(false);
       }
       return;
     }
@@ -491,10 +725,119 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     setIsFeaturePanelOpen(true);
   };
 
-  const handleAreaAssignOff = () => {
-    setSelectedFeature(null);
-    setIsFeaturePanelOpen(false);
+  const handlePropertyDetailsUpdate = async () => {
+    setDetailsUpdateError(null);
+    if (infoPopupFeature?.type === 'building' && editingBuildingDetails?.bldId) {
+      setIsDetailsUpdating(true);
+      try {
+        const { bldId, geometry, coordinates, ...payload } = editingBuildingDetails as BuildingDetailsResponse & { geometry?: unknown; coordinates?: unknown };
+        await updateBuilding(editingBuildingDetails.bldId, payload);
+        const updated = await getBuildingById(editingBuildingDetails.bldId);
+        setBuildingInfoDetails(updated);
+        setEditingBuildingDetails(updated);
+      } catch (err) {
+        setDetailsUpdateError(err instanceof Error ? err.message : 'Failed to update building.');
+      } finally {
+        setIsDetailsUpdating(false);
+      }
+    } else if (infoPopupFeature?.type === 'parcel' && editingParcelDetails?.pclId) {
+      setIsDetailsUpdating(true);
+      try {
+        const { pclId, geometry, coordinates, ...payload } = editingParcelDetails as ParcelResponse & { geometry?: unknown; coordinates?: unknown };
+        await updateParcel(editingParcelDetails.pclId, payload);
+        const updated = await getParcelById(editingParcelDetails.pclId);
+        setParcelInfoDetails(updated);
+        setEditingParcelDetails(updated);
+      } catch (err) {
+        setDetailsUpdateError(err instanceof Error ? err.message : 'Failed to update parcel.');
+      } finally {
+        setIsDetailsUpdating(false);
+      }
+    }
+  };
+
+  const handleAreaAssignComplete = (latLngGeometry: LatLngTuple[]) => {
+    setPendingAssignArea(latLngGeometry);
+    setAssignConfirmOpen(true);
+    setAssignAreaError(null);
     setDrawMode(null);
+  };
+
+  const getCentroidLatLng = (latLngs: LatLngTuple[]): LatLngTuple | null => {
+    if (!latLngs?.length) return null;
+    const sumLat = latLngs.reduce((s, [lat]) => s + lat, 0);
+    const sumLng = latLngs.reduce((s, [, lng]) => s + lng, 0);
+    return [sumLat / latLngs.length, sumLng / latLngs.length];
+  };
+
+  const handleAssignAreaConfirmReset = () => {
+    setPendingAssignArea(null);
+    setAssignConfirmOpen(false);
+    setAssignAreaError(null);
+  };
+
+  const handleAssignAreaConfirmYes = async () => {
+    if (!pendingAssignArea || pendingAssignArea.length < 3) return;
+    setAssignAreaSaving(true);
+    setAssignAreaError(null);
+    try {
+      const polygon = pendingAssignArea;
+      const parcelsInArea = features.filter(f => {
+        if (f.type !== 'parcel' || !f.latLngGeometry?.length) return false;
+        const centroid = getCentroidLatLng(f.latLngGeometry);
+        return centroid ? isPointInPolygonLatLng(centroid, polygon) : false;
+      });
+      const buildingsInArea = features.filter(f => {
+        if (f.type !== 'building' || !f.latLngGeometry?.length) return false;
+        const centroid = getCentroidLatLng(f.latLngGeometry);
+        return centroid ? isPointInPolygonLatLng(centroid, polygon) : false;
+      });
+      const coordinatesGeoJSON = polygon.map(([lat, lng]) => [lng, lat] as [number, number]);
+      const parcelIds = parcelsInArea.map(f =>
+        f.properties?.parcel_id ||
+        f.properties?.parcel_row_id ||
+        f.id
+      );
+      const buildingIds = buildingsInArea.map(f =>
+        f.properties?.building_id ||
+        f.properties?.building_row_id ||
+        f.id
+      );
+
+      const assignAreaData = JSON.stringify({
+        coordinates: coordinatesGeoJSON,
+        coordinatesLatLng: polygon, // [lat, lng][] as drawn
+        parcelIds,
+        buildingIds,
+        parcels: parcelsInArea.map(f => ({
+          id: f.id,
+          parcel_id: f.properties?.parcel_id ?? null,
+          parcel_row_id: f.properties?.parcel_row_id ?? null,
+          properties: f.properties,
+          area: f.area,
+          latLngGeometry: f.latLngGeometry,
+        })),
+        buildings: buildingsInArea.map(f => ({
+          id: f.id,
+          building_id: f.properties?.building_id ?? null,
+          building_row_id: f.properties?.building_row_id ?? null,
+          properties: f.properties,
+          area: f.area,
+          parentId: f.parentId,
+          latLngGeometry: f.latLngGeometry,
+        })),
+      });
+      const result = await createAssignArea(assignAreaData);
+      const areaId = result?.areaId ?? `assign-${Date.now()}`;
+      setAssignAreas(prev => [...prev, { id: areaId, latLngGeometry: pendingAssignArea }]);
+      setPendingAssignArea(null);
+      setAssignConfirmOpen(false);
+      setAssignAreaResult({ areaId });
+    } catch (err) {
+      setAssignAreaError(err instanceof Error ? err.message : 'Failed to save assign area.');
+    } finally {
+      setAssignAreaSaving(false);
+    }
   };
 
   const handleFeatureUpdate = (updatedFeature: Feature) => {
@@ -791,11 +1134,17 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
                 selectedWardNumbers={selectedWardNumbers}
                 onSelectedWardNumbersChange={handleSelectedWardNumbersChange}
                 availableWardNumbers={availableWardNumbers}
-                onLoadWards={handleLoadWards}
-                isLoadingWards={isLoadingWards}
-                onAreaAssignOff={handleAreaAssignOff}
-                infoMode={infoMode}
-                onInfoModeChange={handleInfoModeChange}
+              onLoadWards={handleLoadWards}
+              isLoadingWards={isLoadingWards}
+              infoMode={infoMode}
+              onInfoModeChange={handleInfoModeChange}
+              onOpenAssignAreas={() => {
+                // Toggle only the visibility of assign areas on the map.
+                // No popup should open automatically.
+                setShowAssignAreasOnMap((prev) => !prev);
+                }}
+                isAssignViewOn={showAssignAreasOnMap}
+                isAssignDrawOn={drawMode === 'area_assign'}
               />
             </div>
           </div>
@@ -823,23 +1172,26 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
 
           {/* Map Canvas */}
           <div className="flex-1 min-h-0 relative">
-            {/* Info popup card (left side of map, first screenshot style) when user clicks parcel/building in info mode */}
+            {/* Info popup card when user clicks parcel/building in info mode */}
             {infoPopupFeature && (infoPopupFeature.type === 'parcel' || infoPopupFeature.type === 'building') && (
-              <div className="absolute top-4 left-4 z-30 w-80 max-h-[70vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
+              <div className="absolute top-4 left-12 z-30 w-80 max-h-[70vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
                   <h3 className="font-semibold text-white text-sm">
                     {infoPopupFeature.type === 'parcel' ? 'Parcels Info' : 'Building Info'}
                   </h3>
                   <button
                     type="button"
-                    onClick={() => setInfoPopupFeature(null)}
+                    onClick={() => {
+                    setInfoPopupFeature(null);
+                    setShowDetailsCard(false);
+                  }}
                     className="p-1 rounded hover:bg-white/20 text-white transition-colors"
                     aria-label="Close"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <div className="overflow-y-auto p-3 text-sm">
+                <div className="overflow-y-auto p-3 text-sm flex-1 min-h-0">
                   {infoPopupFeature.type === 'building' ? (
                     <>
                       {isBuildingInfoLoading && (
@@ -857,11 +1209,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
                               return true;
                             })
                             .map(([key, value]) => {
-                              const label = key
-                                .replace(/_/g, ' ')
-                                .replace(/([A-Z])/g, ' $1')
-                                .replace(/^\w/, c => c.toUpperCase())
-                                .trim();
+                              const label = getPropertyDetailsLabel(key);
                               const display =
                                 value === null || value === undefined
                                   ? '—'
@@ -900,11 +1248,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
                               return true;
                             })
                             .map(([key, value]) => {
-                              const label = key
-                                .replace(/_/g, ' ')
-                                .replace(/([A-Z])/g, ' $1')
-                                .replace(/^\w/, c => c.toUpperCase())
-                                .trim();
+                              const label = getPropertyDetailsLabel(key);
                               const display =
                                 value === null || value === undefined
                                   ? '—'
@@ -928,8 +1272,128 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
                     </>
                   )}
                 </div>
+                {/* View button - opens full details card */}
+                {((infoPopupFeature.type === 'building' && buildingInfoDetails) ||
+                  (infoPopupFeature.type === 'parcel' && parcelInfoDetails)) && (
+                  <div className="shrink-0 p-3 pt-0 border-t border-slate-100">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full gap-2"
+                      onClick={() => setShowDetailsCard(true)}
+                    >
+                      <Eye className="w-4 h-4" />
+                      View
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
+
+            {/* Property Details card (full details modal when View is clicked) */}
+            <Dialog open={showDetailsCard} onOpenChange={setShowDetailsCard}>
+              <DialogContent className="w-screen max-w-none max-h-[85vh] flex flex-col p-0 gap-0">
+                <DialogHeader className="px-6 py-4 bg-[#1e3a5f] text-white shrink-0 rounded-t-lg">
+                  <DialogTitle className="text-white text-lg">Property Details</DialogTitle>
+                </DialogHeader>
+                <div className="overflow-y-auto p-6 flex-1 min-h-0">
+                  {detailsUpdateError && (
+                    <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-700 text-sm">
+                      {detailsUpdateError}
+                    </div>
+                  )}
+                  {infoPopupFeature?.type === 'building' && editingBuildingDetails && (
+                    <>
+                      <h4 className="text-sm font-medium text-slate-700 mb-4">Building info</h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 text-sm">
+                        {Object.entries(editingBuildingDetails)
+                          .filter(([key]) => {
+                            if (key.startsWith('_')) return false;
+                            if (key === 'geometry' || key === 'coordinates') return false;
+                            return true;
+                          })
+                          .map(([key, value]) => {
+                            const label = getPropertyDetailsLabel(key);
+                            const isReadOnly = READONLY_DETAIL_KEYS.has(key);
+                            const displayValue =
+                              value === null || value === undefined
+                                ? ''
+                                : typeof value === 'object'
+                                  ? JSON.stringify(value)
+                                  : String(value);
+                            return (
+                              <div key={key} className="flex flex-col gap-0.5">
+                                <Label className="text-slate-500 text-xs">{label}</Label>
+                                <Input
+                                  value={displayValue}
+                                  disabled={isReadOnly}
+                                  placeholder={getPropertyDetailsPlaceholder(key)}
+                                  className="h-9 text-xs bg-white"
+                                  onChange={(e) =>
+                                    setEditingBuildingDetails((prev) =>
+                                      prev ? { ...prev, [key]: e.target.value } : null
+                                    )
+                                  }
+                                />
+                              </div>
+                            );
+                          })}
+                      </div>
+                    </>
+                  )}
+                  {infoPopupFeature?.type === 'parcel' && editingParcelDetails && (
+                    <>
+                      <h4 className="text-sm font-medium text-slate-700 mb-4">Parcel info</h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 text-sm">
+                        {Object.entries(editingParcelDetails)
+                          .filter(([key]) => {
+                            if (key.startsWith('_')) return false;
+                            if (key === 'geometry' || key === 'coordinates') return false;
+                            return true;
+                          })
+                          .map(([key, value]) => {
+                            const label = getPropertyDetailsLabel(key);
+                            const isReadOnly = READONLY_DETAIL_KEYS.has(key);
+                            const displayValue =
+                              value === null || value === undefined
+                                ? ''
+                                : typeof value === 'object'
+                                  ? JSON.stringify(value)
+                                  : String(value);
+                            return (
+                              <div key={key} className="flex flex-col gap-0.5">
+                                <Label className="text-slate-500 text-xs">{label}</Label>
+                                <Input
+                                  value={displayValue}
+                                  disabled={isReadOnly}
+                                  placeholder={getPropertyDetailsPlaceholder(key)}
+                                  className="h-9 text-xs bg-white"
+                                  onChange={(e) =>
+                                    setEditingParcelDetails((prev) =>
+                                      prev ? { ...prev, [key]: e.target.value } : null
+                                    )
+                                  }
+                                />
+                              </div>
+                            );
+                          })}
+                      </div>
+                    </>
+                  )}
+                </div>
+                <DialogFooter className="shrink-0 px-6 py-4 border-t border-slate-200 bg-slate-50 rounded-b-lg">
+                  <Button
+                    type="button"
+                    disabled={isDetailsUpdating}
+                    onClick={handlePropertyDetailsUpdate}
+                  >
+                    {isDetailsUpdating ? 'Updating...' : 'Update'}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+
             <MapCanvas
               ref={mapCanvasRef}
               key={canvasKey}
@@ -944,7 +1408,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
               onFeatureCreated={handleFeatureCreated}
               onFeatureClick={handleFeatureClick}
               onFeatureUpdate={handleFeatureUpdate}
+              assignAreas={showAssignAreasOnMap ? assignAreas : []}
+              onAreaAssignComplete={handleAreaAssignComplete}
+              onAssignAreaClick={(areaId) => {
+                setAssignAreaResult({ areaId });
+              }}
             />
+
           </div>
 
           {/* Attribution - bottom right of map (Portblair style) */}
@@ -967,6 +1437,125 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
           features={features}
           isEditModeActive={drawMode === 'edit'}
         />
+
+        {/* View Assign Areas list (simple) */}
+        <Dialog
+          open={assignAreaListOpen}
+          onOpenChange={(open) => {
+            setAssignAreaListOpen(open);
+            if (!open) {
+              setShowAssignAreasOnMap(false);
+            }
+          }}
+        >
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
+                Assign Areas
+              </DialogTitle>
+            </DialogHeader>
+            {assignAreas.length === 0 ? (
+              <p className="text-sm text-slate-600 py-2">
+                No assign areas found. Click &quot;Draw assign area&quot; to create one.
+              </p>
+            ) : (
+              <div className="max-h-64 overflow-y-auto space-y-1 py-1">
+                {assignAreas.map((area) => (
+                  <button
+                    key={area.id}
+                    type="button"
+                    onClick={() => {
+                      setAssignAreaResult({ areaId: area.id });
+                      setAssignAreaListOpen(false);
+                    }}
+                    className="w-full text-left text-xs px-3 py-1.5 rounded border border-slate-200 flex items-center justify-between hover:bg-slate-50"
+                  >
+                    <span className="font-medium text-slate-800">{area.id}</span>
+                    <span className="text-slate-500">
+                      {area.latLngGeometry.length} points
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <DialogFooter>
+              <Button
+                type="button"
+                onClick={() => {
+                  setAssignAreaListOpen(false);
+                  setShowAssignAreasOnMap(false);
+                }}
+              >
+                Close
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Area Draw Confirm popup – after drawing assign border */}
+        <Dialog open={assignConfirmOpen} onOpenChange={(open) => !open && handleAssignAreaConfirmReset()}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
+                Area Draw Confirm
+              </DialogTitle>
+            </DialogHeader>
+            <p className="text-sm text-slate-700 py-2">
+              Are you sure you want to save this area for assign to users?
+            </p>
+            {assignAreaError && (
+              <div className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {assignAreaError}
+              </div>
+            )}
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleAssignAreaConfirmReset}
+                disabled={assignAreaSaving}
+              >
+                Reset
+              </Button>
+              <Button
+                type="button"
+                onClick={handleAssignAreaConfirmYes}
+                disabled={assignAreaSaving}
+              >
+                {assignAreaSaving ? 'Saving...' : 'Yes'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Area Assignment popup – after API success */}
+        <Dialog open={!!assignAreaResult} onOpenChange={(open) => !open && setAssignAreaResult(null)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
+                {assignAreaResult ? `Area (${assignAreaResult.areaId}) Assignment For?` : 'Area Assignment'}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="flex gap-3 py-4">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1"
+                onClick={() => setAssignAreaResult(null)}
+              >
+                Manager
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1"
+                onClick={() => setAssignAreaResult(null)}
+              >
+                Surveyor
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

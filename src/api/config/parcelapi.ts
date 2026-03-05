@@ -98,3 +98,27 @@ export const getParcelById = async (parcelId: string): Promise<ParcelResponse> =
 
   return await response.json();
 };
+
+/** PUT /api/parcels/{parcelId} - update parcel by ID */
+export const updateParcel = async (
+  parcelId: string,
+  payload: Partial<ParcelPayload>
+): Promise<ParcelResponse> => {
+  const url = `${API_BASE_URL}/api/parcels/${encodeURIComponent(parcelId)}`;
+
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to update parcel: ${response.status} ${response.statusText}`);
+  }
+
+  return await response.json();
+};

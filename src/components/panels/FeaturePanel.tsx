@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { Feature } from '../types';
 import { X, Save, Trash2, Send, Plus, Lock, CheckCircle, XCircle, Clock } from 'lucide-react';
 import { Button } from '../ui/button';
@@ -182,6 +182,11 @@ export default function FeaturePanel({
   const [hasSaved, setHasSaved] = useState(false);
   const parcelFormRef = useRef<ParcelFormHandle | null>(null);
   const buildingFormRef = useRef<BuildingFormHandle | null>(null);
+
+  // Reset hasSaved when feature changes so each parcel/building gets Save → Submit flow
+  useEffect(() => {
+    setHasSaved(false);
+  }, [feature?.id]);
 
   if (!isOpen || !feature) return null;
 

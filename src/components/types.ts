@@ -1,4 +1,4 @@
-export type DrawMode = 'parcel' | 'building' | 'edit' | 'select' | null;
+export type DrawMode = 'parcel' | 'building' | 'area_assign' | 'edit' | 'select' | null;
 export type CoordinateSystem = 'pixel' | 'wgs84';
 export type LatLngTuple = [number, number];
 

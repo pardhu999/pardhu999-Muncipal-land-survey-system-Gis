@@ -108,3 +108,27 @@ export function formatPolygonGeometry(coordinates: PositionInput[]): GeoJSONPoly
     coordinates: [closedRing],
   };
 }
+
+/** [lat, lng] as from map */
+export type LatLngTuple = [number, number];
+
+/**
+ * Ray-casting: is point [lat, lng] inside polygon (array of [lat, lng])?
+ */
+export function isPointInPolygonLatLng(
+  point: LatLngTuple,
+  polygon: LatLngTuple[]
+): boolean {
+  if (!polygon || polygon.length < 3) return false;
+  const [lat, lng] = point;
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [latI, lngI] = polygon[i];
+    const [latJ, lngJ] = polygon[j];
+    const intersect =
+      latI > lat !== latJ > lat &&
+      lng < ((lngJ - lngI) * (lat - latI)) / (latJ - latI) + lngI;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}

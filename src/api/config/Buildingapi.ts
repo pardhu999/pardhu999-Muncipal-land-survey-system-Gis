@@ -106,3 +106,27 @@ export const getBuildingById = async (bldId: string): Promise<BuildingDetailsRes
   return await response.json();
 };
 
+/** PUT /api/buildings/{bldId} - update building by ID */
+export const updateBuilding = async (
+  bldId: string,
+  payload: Partial<BuildingCreatePayload>
+): Promise<BuildingResponse> => {
+  const url = `${API_BASE_URL}/api/buildings/${encodeURIComponent(bldId)}`;
+
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to update building: ${response.status} ${response.statusText}`);
+  }
+
+  return await response.json();
+};
+

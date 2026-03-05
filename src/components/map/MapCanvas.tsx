@@ -22,6 +22,12 @@ interface MapCanvasProps {
   onFeatureCreated: (feature: Feature) => void;
   onFeatureClick: (feature: Feature) => void;
   onFeatureUpdate?: (feature: Feature) => void;
+  /** Drawn assign areas (border polygons) to show on map */
+  assignAreas?: { id: string; latLngGeometry: LatLngTuple[] }[];
+  /** Called when user completes drawing an assign area (double-click with 3+ points) */
+  onAreaAssignComplete?: (latLngGeometry: LatLngTuple[]) => void;
+  /** Called when user clicks an existing assign area polygon */
+  onAssignAreaClick?: (assignId: string) => void;
 }
 
 const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
@@ -35,7 +41,10 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   tileLayerMaxZoom = null,
   onFeatureCreated,
   onFeatureClick,
-  onFeatureUpdate
+  onFeatureUpdate,
+  assignAreas = [],
+  onAreaAssignComplete,
+  onAssignAreaClick,
 }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -52,6 +61,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   const [isConstraintViolated, setIsConstraintViolated] = useState(false);
   const [isMapReady, setIsMapReady] = useState(false);
   const [mapTransformVersion, setMapTransformVersion] = useState(0);
+  const [zoomLevel, setZoomLevel] = useState(0);
   const lastAutoFitKeyRef = useRef<string>('');
   const hasFittedWardBoundsRef = useRef(false);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
@@ -152,6 +162,21 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
 
     return geometryMap;
   }, [features, viewOffset, isMapReady, mapTransformVersion]);
+
+  const projectedAssignAreas = useMemo(() => {
+    const result: { id: string; geometry: Point[] }[] = [];
+    if (!mapRef.current || !isMapReady) return result;
+    assignAreas.forEach(area => {
+      if (area.latLngGeometry && area.latLngGeometry.length >= 3) {
+        const projected = area.latLngGeometry.map(([lat, lng]) => {
+          const containerPoint = mapRef.current!.latLngToContainerPoint([lat, lng]);
+          return { x: containerPoint.x - viewOffset.x, y: containerPoint.y - viewOffset.y };
+        });
+        result.push({ id: area.id, geometry: projected });
+      }
+    });
+    return result;
+  }, [assignAreas, viewOffset, isMapReady, mapTransformVersion]);
 
   const selectedFeatureGeometry = selectedFeature ? projectedGeometries.get(selectedFeature.id) ?? null : null;
 
@@ -350,9 +375,11 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
 
     mapRef.current = map;
     setIsMapReady(true);
+    setZoomLevel(map.getZoom());
 
     const handleMapChanged = () => {
       setMapTransformVersion(prev => prev + 1);
+      if (mapRef.current) setZoomLevel(mapRef.current.getZoom());
     };
 
     // During zoom, repaint so TIFF doesn't go grey mid-zoom
@@ -507,8 +534,11 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     // Calculate bounds for all ward features to zoom to them
     let allBounds: L.LatLngBounds | null = null;
 
-    // Add GeoJSON layers for each type
-    featuresByType.forEach((typeFeatures, fileType) => {
+    // Add GeoJSON layers in fixed order so building is on top of parcel (building gets click when both overlap)
+    const layerOrder = ['ward_boundary', 'road', 'sector', 'parcel', 'building'];
+    const orderedTypes = layerOrder.filter(ft => featuresByType.has(ft));
+    orderedTypes.forEach(fileType => {
+      const typeFeatures = featuresByType.get(fileType)!;
       if (!typeFeatures.length) return;
 
       const toLngLat = (latLngs: Array<[number, number]>) => latLngs.map(([lat, lng]) => [lng, lat]);
@@ -669,19 +699,36 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       drawPolygon(ctx, feature, geometry, layer.color, feature.id === selectedFeature?.id, feature.id === hoveredFeature?.id);
     });
 
-    // Draw current drawing
-    if (drawingPoints.length > 0) {
+    // Draw assign areas (dashed blue border)
+    projectedAssignAreas.forEach(({ id, geometry }) => {
+      if (geometry.length < 3) return;
+      ctx.beginPath();
+      ctx.moveTo(geometry[0].x, geometry[0].y);
+      geometry.forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.closePath();
+      ctx.setLineDash([8, 4]);
+      ctx.strokeStyle = '#2563eb'; // blue
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(37, 99, 235, 0.08)';
+      ctx.fill();
+      ctx.setLineDash([]);
+    });
+
+    // Draw current drawing (parcel, building, or area assign)
+    if (drawingPoints.length > 0 && (drawMode === 'parcel' || drawMode === 'building' || drawMode === 'area_assign')) {
+      const drawColor = drawMode === 'parcel' ? '#3b82f6' : drawMode === 'building' ? '#f97316' : '#2563eb';
       drawPolygon(
         ctx,
         {
           id: 'temp',
-          type: drawMode as any,
+          type: (drawMode === 'area_assign' ? 'parcel' : drawMode) as any,
           geometry: drawingPoints,
           status: 'draft',
           properties: {}
         },
         drawingPoints,
-        drawMode === 'parcel' ? '#3b82f6' : '#f97316',
+        drawColor,
         false,
         false,
         true
@@ -731,7 +778,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     }
 
     ctx.restore();
-  }, [features, layers, drawingPoints, selectedFeature, hoveredFeature, drawMode, baseMap, viewOffset, hoveredVertex, editingVertex, isConstraintViolated, projectedGeometries]);
+  }, [features, layers, drawingPoints, selectedFeature, hoveredFeature, drawMode, baseMap, viewOffset, hoveredVertex, editingVertex, isConstraintViolated, projectedGeometries, zoomLevel, projectedAssignAreas]);
 
   const drawPolygon = (
     ctx: CanvasRenderingContext2D,
@@ -785,8 +832,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     ctx.stroke();
     ctx.shadowBlur = 0;
 
-    // Draw points (vertices)
-    if (isDrawing || isSelected || drawMode === 'edit') {
+    // Draw points (vertices) only while drawing or in explicit edit mode
+    if (isDrawing || drawMode === 'edit') {
       geometry.forEach((point, index) => {
         const isHovered = drawMode === 'edit' && hoveredVertex === index;
         const isEditing = drawMode === 'edit' && editingVertex === index;
@@ -865,14 +912,41 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     const x = e.clientX - rect.left - viewOffset.x;
     const y = e.clientY - rect.top - viewOffset.y;
 
-    // If in drawing mode
-    if (drawMode === 'parcel' || drawMode === 'building') {
+    // If in drawing mode (parcel, building, or area assign)
+    if (drawMode === 'parcel' || drawMode === 'building' || drawMode === 'area_assign') {
+      // Area assign: user draws border, then clicks ON the drawn area to finish
+      // - As long as click is outside polygon, we keep adding vertices
+      // - When click is inside polygon (after 3+ points), we treat it as complete and open popup
+      if (drawMode === 'area_assign' && onAreaAssignComplete && drawingPoints.length >= 3) {
+        const clickPoint = { x, y };
+        const isInside = isPointInPolygon(clickPoint, drawingPoints);
+        if (isInside) {
+          const geometry = drawingPoints;
+          const latLngGeometry = isMapReady && mapRef.current ? convertPointsToLatLng(geometry) : null;
+          if (latLngGeometry && latLngGeometry.length >= 3) {
+            onAreaAssignComplete(latLngGeometry);
+            setDrawingPoints([]);
+          }
+          return;
+        }
+      }
       setDrawingPoints([...drawingPoints, { x, y }]);
     } else if (drawMode === 'edit') {
       // Edit mode - clicking doesn't select features, only dragging vertices
       return;
     } else if (drawMode === 'select' || !drawMode) {
-      // Check if clicking on a feature - check buildings first (they're smaller and on top)
+      // First: check if clicking inside an existing assign area polygon
+      if (onAssignAreaClick && projectedAssignAreas.length > 0) {
+        const clickedAssign = projectedAssignAreas.find(({ geometry }) =>
+          isPointInPolygon({ x, y }, geometry)
+        );
+        if (clickedAssign) {
+          onAssignAreaClick(clickedAssign.id);
+          return;
+        }
+      }
+
+      // Then: check if clicking on a feature - buildings first (they're smaller and on top)
       const clickedFeature = features
         .filter(f => projectedGeometries.has(f.id))
         .reverse() // Check in reverse order so top features are checked first
@@ -891,6 +965,18 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   };
 
   const handleCanvasDoubleClick = () => {
+    if (drawMode === 'area_assign' && drawingPoints.length >= 3 && onAreaAssignComplete) {
+      const geometry = drawingPoints;
+      let latLngGeometry: LatLngTuple[] | null = null;
+      if (isMapReady && mapRef.current) {
+        latLngGeometry = convertPointsToLatLng(geometry);
+      }
+      if (latLngGeometry && latLngGeometry.length >= 3) {
+        onAreaAssignComplete(latLngGeometry);
+        setDrawingPoints([]);
+      }
+      return;
+    }
     if ((drawMode === 'parcel' || drawMode === 'building') && drawingPoints.length >= 3) {
       // Create feature
       const geometry = drawingPoints;

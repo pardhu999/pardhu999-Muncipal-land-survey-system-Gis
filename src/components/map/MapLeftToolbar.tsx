@@ -59,9 +59,14 @@ interface MapLeftToolbarProps {
   availableWardNumbers?: number[];
   onLoadWards?: () => void;
   isLoadingWards?: boolean;
-  onAreaAssignOff?: () => void;
   infoMode?: boolean;
   onInfoModeChange?: (on: boolean) => void;
+  /** Toggle visibility of saved assign areas on the map */
+  onOpenAssignAreas?: () => void;
+  /** Whether saved assign areas are currently visible */
+  isAssignViewOn?: boolean;
+  /** Whether assign draw mode is currently active */
+  isAssignDrawOn?: boolean;
 }
 
 const formatWardLabel = (n: number) => `Ward ${String(n).padStart(2, '0')}`;
@@ -84,9 +89,11 @@ export default function MapLeftToolbar({
   availableWardNumbers = [],
   onLoadWards,
   isLoadingWards = false,
-  onAreaAssignOff,
   infoMode = false,
   onInfoModeChange,
+  onOpenAssignAreas,
+  isAssignViewOn = false,
+  isAssignDrawOn = false,
 }: MapLeftToolbarProps) {
   const [wardNumbersOpen, setWardNumbersOpen] = useState(false);
   const selectedCount = selectedWardNumbers.length;
@@ -247,21 +254,47 @@ export default function MapLeftToolbar({
             <TooltipContent side="right"><p>Submit</p></TooltipContent>
           </Tooltip>
 
-          {/* Area Assign Off */}
-          <Tooltip>
-            <TooltipTrigger asChild>
+          {/* Area Assign - menu with View & Draw */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                onClick={onAreaAssignOff}
-                disabled={!onAreaAssignOff}
-                className={cn(ICON_BTN, 'disabled:opacity-50 disabled:pointer-events-none')}
-                title="Area Assign Off"
+                className={cn(
+                  ICON_BTN,
+                  (isAssignViewOn || isAssignDrawOn) && 'bg-pink-500! hover:bg-pink-600!'
+                )}
+                title="Area Assign"
               >
                 <UserMinus className={ICON_SZ} />
               </button>
-            </TooltipTrigger>
-            <TooltipContent side="right"><p>Area Assign Off</p></TooltipContent>
-          </Tooltip>
+            </DropdownMenuTrigger>
+            {/* Slightly narrower menu so white box doesn't extend too far to the right */}
+            <DropdownMenuContent side="right" align="start" className="w-40 p-0">
+              <div className="py-2">
+                <button
+                  type="button"
+                  className="w-full text-left px-2 py-1 text-xs hover:bg-slate-100"
+                  onClick={() => {
+                    // Toggle showing existing assign areas from API
+                    onOpenAssignAreas?.();
+                  }}
+                >
+                  View assign areas {isAssignViewOn ? '(On)' : '(Off)'}
+                </button>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100"
+                  onClick={() => {
+                    const nextMode: DrawMode =
+                      drawMode === 'area_assign' ? null : 'area_assign';
+                    onDrawModeChange(nextMode);
+                  }}
+                >
+                  {isAssignDrawOn ? 'Draw assign area (On)' : 'Draw assign area (Off)'}
+                </button>
+              </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
 
           <div className="w-6 h-px bg-slate-400/40 mx-auto" />
