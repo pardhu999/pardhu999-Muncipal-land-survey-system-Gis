@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import MapView from './components/map/MapView';
 import DataTableView from './components/datatable/DataTableView';
-import QAQCView from './components/qaqc/QAQCView';
+import Qaqcforms from './components/panels/forms/Qaqcforms';
 import { MapIcon, LayoutGrid, ClipboardCheck, Upload, CheckCircle, LogOut, User, Users } from 'lucide-react';
 import { Feature } from './components/types';
 import { mergePortionFeatures } from './utils/portionFeatures';
@@ -36,8 +36,18 @@ export default function App() {
     if (typeof window === 'undefined') return null;
     return localStorage.getItem('auth_email');
   });
-  const [activeTab, setActiveTab] = useState('map');
+  const VALID_TABS = ['map', 'data', 'qaqc', 'user', 'upload'] as const;
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window === 'undefined') return 'map';
+    const saved = localStorage.getItem('gis_active_tab');
+    return saved && (VALID_TABS as readonly string[]).includes(saved) ? saved : 'map';
+  });
   const [selectedFeatureIdForEdit, setSelectedFeatureIdForEdit] = useState<string | null>(null);
+
+  // Persist active tab so refresh keeps user on same page
+  useEffect(() => {
+    localStorage.setItem('gis_active_tab', activeTab);
+  }, [activeTab]);
   const [features, setFeatures] = useState<Feature[]>([]);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
 
@@ -225,6 +235,10 @@ export default function App() {
                 await apiService.logout();
                 localStorage.removeItem('auth_token');
                 localStorage.removeItem('auth_email');
+                localStorage.removeItem('auth_username');
+                localStorage.removeItem('auth_role');
+                localStorage.removeItem('auth_privileges');
+                localStorage.removeItem('auth_assigned_areas');
                 setUserEmail(null);
                 setIsAuthenticated(false);
               }}
@@ -247,7 +261,7 @@ export default function App() {
         )}
         {activeTab === 'data' && <DataTableView features={features} />}
         {activeTab === 'qaqc' && (
-          <QAQCView
+          <Qaqcforms
             features={features}
             onFeaturesChange={handleFeaturesChange}
             onEditFeature={handleEditFeature}

@@ -15,7 +15,7 @@ import {
   AlertDialogTitle
 } from '../ui/alert-dialog';
 import { Button } from '../ui/button';
-import { CheckCircle2, MapIcon, ClipboardCheckIcon, Search, Maximize2, X, Eye } from 'lucide-react';
+import { CheckCircle2, MapIcon, ClipboardCheckIcon, Search, Maximize2, X, Eye, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -180,9 +180,11 @@ interface MapViewProps {
   features: Feature[];
   onFeaturesChange: (features: Feature[]) => void;
   selectedFeatureId?: string | null;
+  /** When true, only the map is shown (no left toolbar, search bar, or fullscreen button). Used when embedded e.g. in QA/QC view. */
+  embedded?: boolean;
 }
 
-export default function MapView({ features, onFeaturesChange, selectedFeatureId }: MapViewProps) {
+export default function MapView({ features, onFeaturesChange, selectedFeatureId, embedded = false }: MapViewProps) {
   const [layers, setLayers] = useState<Layer[]>([
     { id: 'parcels', name: 'Parcels', visible: true, type: 'polygon', color: '#3b82f6' },
     { id: 'buildings', name: 'Buildings', visible: true, type: 'polygon', color: '#f97316' },
@@ -1115,7 +1117,44 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
 
         {/* Main Map Area - full width; toolbar overlays on top */}
         <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden relative">
-          {/* Left toolbar overlays the map (absolute, so map runs full width underneath) */}
+          {/* Embedded: only search bar + zoom in/out (screenshot style) */}
+          {embedded && (
+            <>
+              <div className="absolute left-0 top-0 bottom-0 z-20 flex flex-col gap-1 p-2 pointer-events-none">
+                <div className="pointer-events-auto flex flex-col gap-1 bg-blue rounded-lg shadow-lg border border-slate-200 p-1">
+                  <button
+                    type="button"
+                    onClick={() => mapCanvasRef.current?.zoomIn()}
+                    className="flex items-center justify-center w-7 h-7 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition-colors"
+                    title="Zoom In"
+                  >
+                    <ZoomIn className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => mapCanvasRef.current?.zoomOut()}
+                    className="flex items-center justify-center w-7 h-7 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition-colors"
+                    title="Zoom Out"
+                  >
+                    <ZoomOut className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+              <div className="absolute top-4 left-14 z-20 w-80 max-w-[calc(100%-6rem)]">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Search anything..."
+                    className="w-full h-10 pl-10 pr-4 bg-white/95 border border-slate-200 rounded-lg shadow-lg text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {!embedded && (
+          /* Full left toolbar */
           <div className="absolute left-0 top-0 bottom-0 z-20 pointer-events-none">
             <div className="pointer-events-auto h-full">
               <MapLeftToolbar
@@ -1148,7 +1187,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
               />
             </div>
           </div>
+          )}
 
+          {!embedded && (
+          <>
           {/* Search bar - top left of map (Portblair style) - offset so not under toolbar */}
           <div className="absolute top-4 left-20 z-20 w-80 max-w-[calc(100%-8rem)]">
             <div className="relative">
@@ -1169,6 +1211,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
           >
             <Maximize2 className="w-5 h-5" />
           </button>
+          </>
+          )}
 
           {/* Map Canvas */}
           <div className="flex-1 min-h-0 relative">

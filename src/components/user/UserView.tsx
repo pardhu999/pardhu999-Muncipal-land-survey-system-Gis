@@ -1,10 +1,18 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Search, Plus, Pencil, Key, RotateCw } from 'lucide-react';
+import { Search, Plus, Pencil, Key, RotateCw, Info, Eye, EyeOff } from 'lucide-react';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
+import { Label } from '../ui/label';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '../ui/dialog';
 import {
   Select,
   SelectContent,
@@ -46,10 +54,50 @@ const MOCK_USERS: UserRow[] = [
   { id: '9', name: 'Heeshanrao', userName: 'Heeshan', role: 'Surveyor', emailId: '', contactNo: '7593908544', createdAt: '18-Dec-202...', createdBy: 'Admin', status: true, onlineStatus: 'Offline 18/2/202' },
 ];
 
+const ROLES = ['None', 'Surveyor', 'Manager', 'Admin'];
+
 export default function UserView() {
   const [activeStatus, setActiveStatus] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [users, setUsers] = useState<UserRow[]>(MOCK_USERS);
+  const [userEntryOpen, setUserEntryOpen] = useState(false);
+  const [fullName, setFullName] = useState('');
+  const [contactNo, setContactNo] = useState('');
+  const [role, setRole] = useState<string>('None');
+  const [userName, setUserName] = useState('');
+  const [password, setPassword] = useState('');
+  const [emailId, setEmailId] = useState('');
+
+  const resetUserEntryForm = () => {
+    setFullName('');
+    setContactNo('');
+    setRole('None');
+    setUserName('');
+    setPassword('');
+    setEmailId('');
+  };
+
+  const handleSaveAndClose = () => {
+    if (fullName.trim() && userName.trim() && contactNo.trim() && role && role !== 'None' && password.trim()) {
+      setUsers((prev) => [
+        ...prev,
+        {
+          id: String(prev.length + 1),
+          name: fullName.trim(),
+          userName: userName.trim(),
+          role,
+          emailId: emailId.trim(),
+          contactNo: contactNo.trim(),
+          createdAt: new Date().toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/\//g, '-') + '...',
+          createdBy: 'Admin',
+          status: true,
+          onlineStatus: '',
+        },
+      ]);
+    }
+    resetUserEntryForm();
+    setUserEntryOpen(false);
+  };
 
   const filteredUsers = users.filter(
     (u) =>
@@ -65,6 +113,66 @@ export default function UserView() {
 
   const handleStatusChange = (id: string, checked: boolean) => {
     setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, status: checked } : u)));
+  };
+
+  // Edit popup: user being edited (null = closed)
+  const [editingUser, setEditingUser] = useState<UserRow | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editContactNo, setEditContactNo] = useState('');
+  const [editEmailId, setEditEmailId] = useState('');
+
+  const openEditPopup = (row: UserRow) => {
+    setEditingUser(row);
+    setEditFullName(row.name);
+    setEditContactNo(row.contactNo);
+    setEditEmailId(row.emailId || '');
+  };
+
+  const resetEditForm = () => {
+    if (editingUser) {
+      setEditFullName(editingUser.name);
+      setEditContactNo(editingUser.contactNo);
+      setEditEmailId(editingUser.emailId || '');
+    }
+  };
+
+  const handleUpdateAndClose = () => {
+    if (editingUser && editFullName.trim() && editContactNo.trim()) {
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === editingUser.id
+            ? { ...u, name: editFullName.trim(), contactNo: editContactNo.trim(), emailId: editEmailId.trim() }
+            : u
+        )
+      );
+    }
+    setEditingUser(null);
+  };
+
+  // Change Password popup (key icon)
+  const [passwordUser, setPasswordUser] = useState<UserRow | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const openChangePasswordPopup = (row: UserRow) => {
+    setPasswordUser(row);
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+  };
+
+  const resetPasswordForm = () => {
+    setNewPassword('');
+    setConfirmPassword('');
+  };
+
+  const handlePasswordSubmit = () => {
+    if (newPassword.trim() && newPassword === confirmPassword) {
+      // TODO: call API to change password for passwordUser
+      setPasswordUser(null);
+      resetPasswordForm();
+    }
   };
 
   return (
@@ -103,11 +211,230 @@ export default function UserView() {
             <span className="font-medium">User</span>
             <span className="ml-2 text-slate-600">Online Count : {onlineCount}</span>
           </div>
-          <Button size="icon" className="rounded-full w-12 h-12 bg-blue-600 hover:bg-blue-700 text-white shrink-0" title="Add User">
+          <Button
+            size="icon"
+            className="rounded-full w-12 h-12 bg-blue-600 hover:bg-blue-700 text-white shrink-0"
+            title="Add User"
+            onClick={() => setUserEntryOpen(true)}
+          >
             <Plus className="w-6 h-6" />
           </Button>
         </div>
       </div>
+
+      {/* User Entry popup card – two-column layout, Reset (red) + Save & Close */}
+      <Dialog open={userEntryOpen} onOpenChange={(open) => { setUserEntryOpen(open); if (!open) resetUserEntryForm(); }}>
+        <DialogContent className="sm:max-w-lg rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
+            <DialogTitle className="text-lg font-semibold text-slate-800">User Entry</DialogTitle>
+          </DialogHeader>
+          <div className="px-6 py-5">
+            {/* Row 1: Full Name | Contact No. | Roles */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+              <div className="grid gap-2">
+                <Label htmlFor="fullName" className="text-sm font-medium text-slate-700">Full Name*</Label>
+                <Input
+                  id="fullName"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Full Name"
+                  className="h-9 border-slate-200"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="contactNo" className="text-sm font-medium text-slate-700">Contact No.*</Label>
+                <Input
+                  id="contactNo"
+                  value={contactNo}
+                  onChange={(e) => setContactNo(e.target.value)}
+                  placeholder="Contact No."
+                  className="h-9 border-slate-200"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label className="text-sm font-medium text-slate-700">Roles*</Label>
+                <Select value={role} onValueChange={setRole}>
+                  <SelectTrigger className="h-9 border-slate-200">
+                    <SelectValue placeholder="None" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ROLES.map((r) => (
+                      <SelectItem key={r} value={r}>{r}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            {/* Row 2: User Name | Password */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div className="grid gap-2">
+                <Label htmlFor="userName" className="text-sm font-medium text-slate-700 flex items-center gap-1.5">
+                  User Name*
+                  <Info className="w-3.5 h-3.5 text-blue-500 shrink-0" aria-hidden />
+                </Label>
+                <Input
+                  id="userName"
+                  value={userName}
+                  onChange={(e) => setUserName(e.target.value)}
+                  placeholder="User Name"
+                  className="h-9 border-slate-200"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="password" className="text-sm font-medium text-slate-700">Password*</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Password"
+                  className="h-9 border-slate-200"
+                />
+              </div>
+            </div>
+            {/* Row 3: Email Id (full width) */}
+            <div className="grid gap-2">
+              <Label htmlFor="emailId" className="text-sm font-medium text-slate-700">Email Id</Label>
+              <Input
+                id="emailId"
+                type="email"
+                value={emailId}
+                onChange={(e) => setEmailId(e.target.value)}
+                placeholder="Email Id"
+                className="h-9 border-slate-200"
+              />
+            </div>
+          </div>
+          <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex-row gap-2 justify-end">
+            <Button type="button" variant="destructive" onClick={resetUserEntryForm} className="bg-red-600 hover:bg-red-700 text-white">
+              Reset
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleSaveAndClose}
+              className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
+            >
+              Save & Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* User Edit popup – opened from pencil icon */}
+      <Dialog
+        open={!!editingUser}
+        onOpenChange={(open) => { if (!open) setEditingUser(null); }}
+      >
+        <DialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
+            <DialogTitle className="text-lg font-semibold text-slate-800">User Edit</DialogTitle>
+          </DialogHeader>
+          <div className="px-6 py-5">
+            <div className="grid gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="editFullName" className="text-sm font-medium text-slate-700">Full Name*</Label>
+                <Input
+                  id="editFullName"
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  placeholder="Full Name"
+                  className="h-9 border-slate-200"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="editContactNo" className="text-sm font-medium text-slate-700">Contact No.*</Label>
+                <Input
+                  id="editContactNo"
+                  value={editContactNo}
+                  onChange={(e) => setEditContactNo(e.target.value)}
+                  placeholder="Contact No."
+                  className="h-9 border-slate-200"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="editEmailId" className="text-sm font-medium text-slate-700">Email Id</Label>
+                <Input
+                  id="editEmailId"
+                  type="email"
+                  value={editEmailId}
+                  onChange={(e) => setEditEmailId(e.target.value)}
+                  placeholder="Email Id"
+                  className="h-9 border-slate-200"
+                />
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex-row gap-2 justify-end">
+            <Button type="button" variant="destructive" onClick={resetEditForm} className="bg-red-600 hover:bg-red-700 text-white">
+              Reset
+            </Button>
+            <Button type="button" onClick={handleUpdateAndClose} className="bg-blue-600 hover:bg-blue-700 text-white">
+              Update & Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Change Password popup – opened from key icon */}
+      <Dialog
+        open={!!passwordUser}
+        onOpenChange={(open) => { if (!open) { setPasswordUser(null); resetPasswordForm(); } }}
+      >
+        <DialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
+            <DialogTitle className="text-lg font-semibold text-slate-800">Change Password</DialogTitle>
+          </DialogHeader>
+          <div className="px-6 py-5">
+            <div className="grid gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="newPassword" className="text-sm font-medium text-slate-700">New Password*</Label>
+                <Input
+                  id="newPassword"
+                  type={showPassword ? 'text' : 'password'}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="New Password"
+                  className="h-9 border-slate-200"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="confirmPassword" className="text-sm font-medium text-slate-700">Confirm Password*</Label>
+                <Input
+                  id="confirmPassword"
+                  type={showPassword ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Confirm Password"
+                  className="h-9 border-slate-200"
+                />
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex-row gap-2 justify-end flex-wrap">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowPassword((p) => !p)}
+              className="border-slate-300 text-slate-700"
+            >
+              {showPassword ? <EyeOff className="w-4 h-4 mr-1.5" /> : <Eye className="w-4 h-4 mr-1.5" />}
+              {showPassword ? 'Hide Password' : 'Show Password'}
+            </Button>
+            <Button type="button" variant="destructive" onClick={resetPasswordForm} className="bg-red-600 hover:bg-red-700 text-white">
+              Reset
+            </Button>
+            <Button
+              type="button"
+              onClick={handlePasswordSubmit}
+              disabled={!newPassword.trim() || newPassword !== confirmPassword}
+              className="bg-slate-600 hover:bg-slate-700 text-white"
+            >
+              Submit
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Table */}
       <div className="flex-1 overflow-auto p-4">
@@ -147,10 +474,22 @@ export default function UserView() {
                   <TableCell className="text-slate-600 text-sm">{row.onlineStatus || '—'}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-600 hover:bg-blue-50" title="Edit">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-blue-600 hover:bg-blue-50"
+                        title="Edit"
+                        onClick={() => openEditPopup(row)}
+                      >
                         <Pencil className="w-4 h-4" />
                       </Button>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600 hover:bg-red-50" title="Key / Reset">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-red-600 hover:bg-red-50"
+                        title="Change Password"
+                        onClick={() => openChangePasswordPopup(row)}
+                      >
                         <Key className="w-4 h-4" />
                       </Button>
                       <Button variant="ghost" size="icon" className="h-8 w-8 text-green-600 hover:bg-green-50" title="Refresh">

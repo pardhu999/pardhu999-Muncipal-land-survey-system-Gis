@@ -6,11 +6,8 @@ import {
   Layers,
   Pentagon,
   Square,
-  PenLine,
   Edit3,
   Trash2,
-  MousePointer,
-  Send,
   UserMinus,
   MapPinned,
   HelpCircle,
@@ -120,7 +117,7 @@ export default function MapLeftToolbar({
 
         <div className="w-6 h-px bg-slate-400/40 mx-auto my-0.5" />
 
-        {/* Tools + Map Layers with smaller gap between Submit and Map Layers */}
+        {/* Tools + Map Layers */}
         <div className="flex flex-col gap-1">
         {/* Layers panel toggle */}
         <div className="flex flex-col items-center gap-2">
@@ -132,21 +129,6 @@ export default function MapLeftToolbar({
               </button>
             </TooltipTrigger>
             <TooltipContent side="right"><p>Layers</p></TooltipContent>
-          </Tooltip>
-
-          {/* Select */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={() => onDrawModeChange(drawMode === 'select' ? null : 'select')}
-                className={cn(ICON_BTN, drawMode === 'select' && 'bg-pink-500! hover:bg-pink-600!')}
-                title="Select"
-              >
-                <MousePointer className={ICON_SZ} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right"><p>Select</p></TooltipContent>
           </Tooltip>
 
           {/* Info – click parcel/building to show details popup */}
@@ -167,66 +149,50 @@ export default function MapLeftToolbar({
             </TooltipContent>
           </Tooltip>
 
-          {/* Area Draw (not connected – for future use) */}
-          <Tooltip>
-            <TooltipTrigger asChild>
+          {/* Draw / Edit – one icon with dropdown (Draw Parcel, Draw Building, Edit) */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className={cn(ICON_BTN, 'opacity-70')}
-                title="Area Draw"
-                disabled
-              >
-                <PenLine className={ICON_SZ} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right"><p>Area Draw</p></TooltipContent>
-          </Tooltip>
-
-          {/* Draw Parcel */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={() => onDrawModeChange(drawMode === 'parcel' ? null : 'parcel')}
-                className={cn(ICON_BTN, drawMode === 'parcel' && 'bg-pink-500! hover:bg-pink-600!')}
-                title="Draw Parcel"
+                className={cn(
+                  ICON_BTN,
+                  (drawMode === 'parcel' || drawMode === 'building' || drawMode === 'edit') && 'bg-pink-500! hover:bg-pink-600!'
+                )}
+                title="Draw & Edit"
               >
                 <Pentagon className={ICON_SZ} />
               </button>
-            </TooltipTrigger>
-            <TooltipContent side="right"><p>Draw Parcel</p></TooltipContent>
-          </Tooltip>
-
-          {/* Draw Building */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={() => onDrawModeChange(drawMode === 'building' ? null : 'building')}
-                className={cn(ICON_BTN, drawMode === 'building' && 'bg-pink-500! hover:bg-pink-600!')}
-                title="Draw Building"
-              >
-                <Square className={ICON_SZ} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right"><p>Draw Building</p></TooltipContent>
-          </Tooltip>
-
-          {/* Edit */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={() => onDrawModeChange(drawMode === 'edit' ? null : 'edit')}
-                disabled={!selectedFeature || selectedFeature.type === 'portion' || selectedFeature.status === 'pending_qaqc'}
-                className={cn(ICON_BTN, drawMode === 'edit' && 'bg-pink-500! hover:bg-pink-600!', 'disabled:opacity-50 disabled:pointer-events-none')}
-                title="Edit"
-              >
-                <Edit3 className={ICON_SZ} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right"><p>Edit</p></TooltipContent>
-          </Tooltip>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="right" align="start" className="w-44 p-0">
+              <div className="py-2">
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
+                  onClick={() => onDrawModeChange(drawMode === 'parcel' ? null : 'parcel')}
+                >
+                  <Pentagon className="w-3.5 h-3.5 shrink-0" />
+                  Draw Parcel {drawMode === 'parcel' ? '(On)' : '(Off)'}
+                </button>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
+                  onClick={() => onDrawModeChange(drawMode === 'building' ? null : 'building')}
+                >
+                  <Square className="w-3.5 h-3.5 shrink-0" />
+                  Draw Building {drawMode === 'building' ? '(On)' : '(Off)'}
+                </button>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2 disabled:opacity-50 disabled:pointer-events-none"
+                  disabled={!selectedFeature || selectedFeature.type === 'portion' || selectedFeature.status === 'pending_qaqc'}
+                  onClick={() => onDrawModeChange(drawMode === 'edit' ? null : 'edit')}
+                >
+                  <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                  Edit {drawMode === 'edit' ? '(On)' : '(Off)'}
+                </button>
+              </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           {/* Delete */}
           <Tooltip>
@@ -244,16 +210,6 @@ export default function MapLeftToolbar({
             <TooltipContent side="right"><p>Delete</p></TooltipContent>
           </Tooltip>
 
-          {/* Submit */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" onClick={onSubmit} className={ICON_BTN} title="Submit to QA/QC">
-                <Send className={ICON_SZ} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right"><p>Submit</p></TooltipContent>
-          </Tooltip>
-
           {/* Area Assign - menu with View & Draw */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -268,16 +224,12 @@ export default function MapLeftToolbar({
                 <UserMinus className={ICON_SZ} />
               </button>
             </DropdownMenuTrigger>
-            {/* Slightly narrower menu so white box doesn't extend too far to the right */}
             <DropdownMenuContent side="right" align="start" className="w-40 p-0">
               <div className="py-2">
                 <button
                   type="button"
                   className="w-full text-left px-2 py-1 text-xs hover:bg-slate-100"
-                  onClick={() => {
-                    // Toggle showing existing assign areas from API
-                    onOpenAssignAreas?.();
-                  }}
+                  onClick={() => onOpenAssignAreas?.()}
                 >
                   View assign areas {isAssignViewOn ? '(On)' : '(Off)'}
                 </button>
@@ -425,7 +377,7 @@ export default function MapLeftToolbar({
               <div className="p-4 space-y-3 text-sm">
                 <h4 className="font-medium">How to Use</h4>
                 <p className="text-slate-600 text-xs">
-                  Draw parcels and buildings on the map. Select a feature to edit or add portions. Use Submit to send items to QA/QC.
+                  Draw parcels and buildings on the map. Select a feature to edit or add portions.
                 </p>
                 <p className="text-slate-600 text-xs">
                   <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border text-xs">Esc</kbd> deselect · <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border text-xs">Del</kbd> delete

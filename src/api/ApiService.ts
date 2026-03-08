@@ -1,5 +1,14 @@
 import { API_BASE_URL, getAuthHeaders } from '../constants/api';
 
+/** RBAC login response from POST /api/login */
+export interface LoginResponse {
+  token: string;
+  username: string;
+  role: string;
+  privileges: string[];
+  assignedAreas: unknown[];
+}
+
 // API Service class for auth and shared request handling
 class ApiService {
   private baseURL: string;
@@ -18,7 +27,7 @@ class ApiService {
       headers: {
         'Content-Type': 'application/json',
         ...getAuthHeaders(),
-        ...options.headers,
+        ...(options.headers as Record<string, string>),
       },
       ...options,
     };
@@ -36,8 +45,9 @@ class ApiService {
     }
   }
 
-  async login(payload: { email: string; password: string }): Promise<any> {
-    return this.request('/api/login', {
+  /** POST /api/login – returns JWT and RBAC (role, privileges, assignedAreas). */
+  async login(payload: { email: string; password: string }): Promise<LoginResponse> {
+    return this.request<LoginResponse>('/api/login', {
       method: 'POST',
       body: JSON.stringify(payload),
     });

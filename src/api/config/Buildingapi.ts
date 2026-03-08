@@ -77,7 +77,7 @@ export const getBuildingsWithStatusNew = async (): Promise<BuildingResponse[]> =
     method: 'GET',
     headers: {
       accept: '*/*',
-      Authorization: 'Bearer YWRtaW5Ac3lzdGVtLmNvbTphZG1pbjEyMw==',
+      ...getAuthHeaders(),
     },
   });
 
@@ -95,7 +95,7 @@ export const getBuildingById = async (bldId: string): Promise<BuildingDetailsRes
     method: 'GET',
     headers: {
       accept: '*/*',
-      Authorization: 'Bearer YWRtaW5Ac3lzdGVtLmNvbTphZG1pbjEyMw==',
+      ...getAuthHeaders(),
     },
   });
 

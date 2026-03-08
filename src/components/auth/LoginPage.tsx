@@ -4,7 +4,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Button } from '../ui/button';
 import { Alert, AlertDescription } from '../ui/alert';
-import { apiService } from '../../api/ApiService';
+import { apiService, type LoginResponse } from '../../api/ApiService';
 import { Mail, Lock, FileText, Eye, EyeOff } from 'lucide-react';
 
 interface LoginPageProps {
@@ -24,14 +24,25 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
     setIsSubmitting(true);
 
     try {
-      const result = await apiService.login({ email, password });
+      const result: LoginResponse = await apiService.login({ email, password });
 
-      // Optionally store token if backend returns one
-      if (result?.token) {
+      if (result.token) {
         localStorage.setItem('auth_token', result.token);
       }
+      if (result.username != null) {
+        localStorage.setItem('auth_username', result.username);
+      }
+      if (result.role != null) {
+        localStorage.setItem('auth_role', result.role);
+      }
+      if (Array.isArray(result.privileges)) {
+        localStorage.setItem('auth_privileges', JSON.stringify(result.privileges));
+      }
+      if (Array.isArray(result.assignedAreas)) {
+        localStorage.setItem('auth_assigned_areas', JSON.stringify(result.assignedAreas));
+      }
 
-      onLoginSuccess(result, email);
+      onLoginSuccess(result, result.username ?? email);
     } catch (err) {
       setError(
         err instanceof Error
