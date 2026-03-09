@@ -130,3 +130,37 @@ export const updateBuilding = async (
   return await response.json();
 };
 
+/**
+ * POST /api/buildings/{bldId}/upload-attachments
+ * Uploads attachments (building photo, permit photo, permit certificate) for an existing building.
+ */
+export const uploadBuildingAttachments = async (
+  bldId: string,
+  buildingPhoto: File,
+  permitPhoto?: File | null,
+  permitCertificate?: File | null
+): Promise<Response> => {
+  const url = `${API_BASE_URL}/api/buildings/${encodeURIComponent(bldId)}/upload-attachments`;
+
+  const formData = new FormData();
+  formData.append('buildingPhoto', buildingPhoto);
+  formData.append('permitPhoto', permitPhoto ?? '');
+  formData.append('permitCertificate', permitCertificate ?? '');
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      accept: '*/*',
+      // Let the browser set the multipart boundary
+      ...getAuthHeaders(),
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to upload building attachments: ${response.status} ${response.statusText}`);
+  }
+
+  return response;
+};
+

@@ -7,12 +7,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Button } from '../../ui/button';
 import { ScrollArea } from '../../ui/scroll-area';
 import { Camera } from 'lucide-react';
+import { createPortion, type PortionPayload, type PortionResponse } from '../../../api/config/Portionapi';
 
 export interface PortionDialogProps {
   isOpen: boolean;
   onClose: () => void;
   buildingId: string;
   buildingIdDisplay: string;
+  parcelId?: string;
   onPortionCreated: (portion: Feature) => void;
   existingPortions: Feature[];
   parentFeatureId?: string;
@@ -52,6 +54,7 @@ export default function PortionDialog({
   onClose,
   buildingId,
   buildingIdDisplay,
+  parcelId,
   onPortionCreated,
   existingPortions,
   parentFeatureId,
@@ -106,6 +109,7 @@ export default function PortionDialog({
     } else {
       setFormData({
         ...createEmptyFormState(),
+        parcel_id: parcelId || '',
         building_id: buildingId,
         portion_id: portionIdPreview
       });
@@ -128,14 +132,46 @@ export default function PortionDialog({
       const timestamp = new Date().toISOString();
       const portionIdentifier = formData.portion_id || portionIdPreview;
 
+      const payload: PortionPayload = {
+        pclId: formData.parcel_id || '',
+        bldId: buildingId,
+        assmNo: formData.assessment_no || undefined,
+        ownName: formData.owner_name || undefined,
+        waterUsg: formData.water_usage || undefined,
+        wcnType: formData.water_connection_type || undefined,
+        wcnTapNo: formData.water_connection_number || undefined,
+        elcNo: formData.electric_connection_number || undefined,
+        floorNo: formData.floor_no || undefined,
+        occSt: formData.occupancy_status || undefined,
+        consType: formData.construction_type || undefined,
+        flUse: formData.floor_usage || undefined,
+        flDet: formData.floor_details || undefined,
+        floorAr: formData.floor_area || undefined,
+        mobNo: formData.mobile_number || undefined,
+        gisId: undefined,
+        guardian: formData.guardian || undefined,
+        gender: formData.gender || undefined,
+        oaadharNo: formData.aadhar_no || undefined,
+        tenName: formData.tenant_name || undefined,
+        buildPNo: formData.building_permission || undefined,
+        regDocNo: formData.registration_document_number || undefined,
+        regPlAr: formData.registration_plinth_area || undefined,
+        occDocNo: formData.occupancy_certificate_number || undefined,
+        emailId: formData.mail_id || undefined,
+      };
+
+      const response: PortionResponse = await createPortion(payload);
+
       const newPortion: Feature = {
-        id: portionToEdit?.id || portionIdentifier,
+        id: portionToEdit?.id || response.portionId,
         type: 'portion',
         parentId: parentFeatureId || buildingId,
         status: 'draft',
         properties: {
           ...formData,
-          portion_id: portionIdentifier,
+          parcel_id: response.pclId,
+          building_id: response.bldId,
+          portion_id: response.portionId,
           created_at: portionToEdit?.properties?.created_at || timestamp,
           updated_at: timestamp
         }
@@ -163,7 +199,7 @@ export default function PortionDialog({
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Parcel ID</Label>
-                <Input value={formData.parcel_id} onChange={(e) => handleChange('parcel_id', e.target.value)} />
+                <Input value={formData.parcel_id} disabled className="bg-slate-50" />
               </div>
 
               <div className="space-y-2">

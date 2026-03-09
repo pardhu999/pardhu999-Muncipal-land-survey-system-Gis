@@ -53,14 +53,13 @@ class ApiService {
     });
   }
 
+  /**
+   * Client-side logout only.
+   * The app clears the stored login token in localStorage (see App.tsx)
+   * so no API call is required here.
+   */
   async logout(): Promise<void> {
-    try {
-      await this.request('/api/logout', {
-        method: 'POST',
-      });
-    } catch (error) {
-      // Log but don't block local logout if backend is unavailable
-    }
+    return;
   }
 }
 

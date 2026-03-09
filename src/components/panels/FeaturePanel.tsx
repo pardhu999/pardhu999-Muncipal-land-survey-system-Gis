@@ -182,6 +182,8 @@ export default function FeaturePanel({
   const [hasSaved, setHasSaved] = useState(false);
   const parcelFormRef = useRef<ParcelFormHandle | null>(null);
   const buildingFormRef = useRef<BuildingFormHandle | null>(null);
+  const isParcel = feature?.type === 'parcel';
+  const isParcelAlreadyCreated = isParcel && !!(feature.properties?.parcel_id || feature.properties?.PCL_ID);
 
   // Reset hasSaved when feature changes so each parcel/building gets Save → Submit flow
   useEffect(() => {
@@ -223,6 +225,15 @@ export default function FeaturePanel({
       }
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handlePrimaryAction = async () => {
+    if (!canEdit || isSaving) return;
+    if (hasSaved) {
+      await handleSubmit();
+    } else {
+      await handleSave();
     }
   };
 
@@ -472,12 +483,18 @@ export default function FeaturePanel({
             <>
               <div className="flex gap-2">
                 <Button
-                  onClick={hasSaved ? handleSubmit : handleSave}
+                  onClick={handlePrimaryAction}
                   className="flex-1 gap-2"
                   disabled={!canEdit || isSaving}
                 >
                   <Save className="w-4 h-4" />
-                  {isSaving ? (hasSaved ? 'Submitting...' : 'Saving...') : (hasSaved ? 'Submit' : 'Save')}
+                {isSaving
+                  ? hasSaved
+                    ? 'Submitting...'
+                    : 'Saving...'
+                  : hasSaved
+                    ? 'Submit'
+                    : 'Save'}
                 </Button>
                 
                 <Button
@@ -536,6 +553,7 @@ export default function FeaturePanel({
           buildingId={feature.properties.building_id || feature.id}
           parentFeatureId={feature.id}
           buildingIdDisplay={feature.properties.building_id}
+          parcelId={feature.properties.parcel_id}
           onPortionCreated={(portion) => {
             onAddPortion(portion);
           }}

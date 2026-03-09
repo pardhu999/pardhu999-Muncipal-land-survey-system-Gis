@@ -16,3 +16,24 @@ export const getAuthHeaders = (): Record<string, string> => {
   };
 };
 
+// --- RBAC helpers ---
+
+export type AuthPrivilege = string;
+
+export const getAuthPrivileges = (): AuthPrivilege[] => {
+  if (typeof window === 'undefined') return [];
+  const raw = localStorage.getItem('auth_privileges');
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as AuthPrivilege[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const hasPrivilege = (privilege: AuthPrivilege): boolean => {
+  return getAuthPrivileges().includes(privilege);
+};
+
+

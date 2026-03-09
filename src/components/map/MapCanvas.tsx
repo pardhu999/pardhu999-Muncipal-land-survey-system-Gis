@@ -220,6 +220,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       });
     });
 
+    const mapInstance = mapRef.current;
+
     if (!isFinite(minLat) || !isFinite(maxLat) || !isFinite(minLng) || !isFinite(maxLng)) {
       return;
     }
@@ -232,7 +234,13 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
 
     lastAutoFitKeyRef.current = boundsKey;
 
-    const mapInstance = mapRef.current;
+    // Constrain map panning/zooming to the project area so only this area is visible.
+    // Add a bit of padding so edges are not hard-clipped.
+    const projectBounds = L.latLngBounds(
+      [minLat, minLng],
+      [maxLat, maxLng]
+    ).pad(0.1);
+    mapInstance.setMaxBounds(projectBounds);
 
     if (minLat === maxLat && minLng === maxLng) {
       const targetZoom = Math.max(mapInstance.getZoom(), 18);
@@ -490,6 +498,9 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     // Add new TIFF tile layer if URL is provided
     if (tileLayerUrl) {
       const nativeZoom = tileLayerMaxZoom ?? 18;
+      // 1x1 transparent PNG so missing tiles (404) show nothing instead of broken image
+      const transparentTile =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
       const tiffTileLayer = L.tileLayer(tileLayerUrl, {
         maxZoom: 22,
         maxNativeZoom: nativeZoom,
@@ -499,6 +510,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         noWrap: true,
         updateWhenIdle: false,
         updateWhenZooming: true,
+        errorTileUrl: transparentTile,
       });
       tiffTileLayer.addTo(mapRef.current);
       tileLayerRef.current = tiffTileLayer;

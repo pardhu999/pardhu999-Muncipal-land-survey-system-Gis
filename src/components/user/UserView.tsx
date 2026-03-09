@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from 'react';
-import { Search, Plus, Pencil, Key, RotateCw, Info, Eye, EyeOff } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Search, Plus, Pencil, Key, RotateCw, Info, Eye, EyeOff, Trash2 } from 'lucide-react';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -13,6 +13,16 @@ import {
   DialogTitle,
   DialogFooter,
 } from '../ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../ui/alert-dialog';
 import {
   Select,
   SelectContent,
@@ -28,6 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from '../ui/table';
+import { createUser, getUsers, updateUserStatus, resetUserPassword, deleteUser } from '../../api/config/Userapi';
 
 export interface UserRow {
   id: string;
@@ -42,24 +53,12 @@ export interface UserRow {
   onlineStatus: string;
 }
 
-const MOCK_USERS: UserRow[] = [
-  { id: '1', name: 'Vinod', userName: 'Vinodd', role: 'Surveyor', emailId: '', contactNo: '9933278871', createdAt: '16-Feb-202...', createdBy: 'Admin', status: true, onlineStatus: '' },
-  { id: '2', name: 'Anish John', userName: 'Anish0', role: 'Surveyor', emailId: '', contactNo: '9933281125', createdAt: '19-Feb-202...', createdBy: 'Admin', status: true, onlineStatus: '' },
-  { id: '3', name: 'karthik raja', userName: 'rajkarthik', role: 'Surveyor', emailId: '', contactNo: '7593908544', createdAt: '01-Dec-202...', createdBy: 'Admin', status: true, onlineStatus: 'Offline 5/12/202' },
-  { id: '4', name: 'kalishwaran', userName: 'kalishwaran', role: 'Surveyor', emailId: '', contactNo: '7063905725', createdAt: '12-Nov-202...', createdBy: 'Admin', status: true, onlineStatus: 'Offline 23/2/202' },
-  { id: '5', name: 'ashok', userName: 'ygs00001', role: 'Manager', emailId: '', contactNo: '9632587414', createdAt: '24-Nov-202...', createdBy: 'Admin', status: true, onlineStatus: 'Offline 1/12/202' },
-  { id: '6', name: 'kaliswaran', userName: 'kalishwaran00', role: 'Surveyor', emailId: '', contactNo: '7063905725', createdAt: '24-Nov-202...', createdBy: 'Admin', status: true, onlineStatus: 'Offline 25/11/20' },
-  { id: '7', name: 'Ajay Padala', userName: 'Ajayyy', role: 'Manager', emailId: '', contactNo: '8497940446', createdAt: '16-Feb-202...', createdBy: 'Admin', status: true, onlineStatus: 'Offline 16/2/202' },
-  { id: '8', name: 'Kanahendiran', userName: 'Kanahendiran', role: 'Surveyor', emailId: '', contactNo: '9679568314', createdAt: '19-Feb-202...', createdBy: 'Admin', status: true, onlineStatus: 'Offline 24/2/202' },
-  { id: '9', name: 'Heeshanrao', userName: 'Heeshan', role: 'Surveyor', emailId: '', contactNo: '7593908544', createdAt: '18-Dec-202...', createdBy: 'Admin', status: true, onlineStatus: 'Offline 18/2/202' },
-];
-
-const ROLES = ['None', 'Surveyor', 'Manager', 'Admin'];
+const ROLES = ['None', 'ADMIN', 'MANAGER', 'SUPERVISOR', 'FIELD_OFFICER'];
 
 export default function UserView() {
   const [activeStatus, setActiveStatus] = useState<string>('all');
   const [search, setSearch] = useState('');
-  const [users, setUsers] = useState<UserRow[]>(MOCK_USERS);
+  const [users, setUsers] = useState<UserRow[]>([]);
   const [userEntryOpen, setUserEntryOpen] = useState(false);
   const [fullName, setFullName] = useState('');
   const [contactNo, setContactNo] = useState('');
@@ -67,6 +66,41 @@ export default function UserView() {
   const [userName, setUserName] = useState('');
   const [password, setPassword] = useState('');
   const [emailId, setEmailId] = useState('');
+  const [userCreateLoading, setUserCreateLoading] = useState(false);
+  const [userCreateError, setUserCreateError] = useState<string | null>(null);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const [usersError, setUsersError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const loadUsers = async () => {
+      setUsersLoading(true);
+      setUsersError(null);
+      try {
+        const data = await getUsers();
+        const rows: UserRow[] = data.map((item) => ({
+          id: String(item.id),
+          name: item.fullName ?? '',
+          userName: item.email ?? '',
+          role: item.role ?? '',
+          emailId: item.email ?? '',
+          contactNo: item.contactNo ?? '',
+          createdAt: item.createdAt
+            ? new Date(item.createdAt).toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' })
+            : '',
+          createdBy: 'Admin',
+          status: item.enabled ?? true,
+          onlineStatus: '',
+        }));
+        setUsers(rows);
+      } catch (err) {
+        setUsersError(err instanceof Error ? err.message : 'Failed to load users.');
+        setUsers([]);
+      } finally {
+        setUsersLoading(false);
+      }
+    };
+    loadUsers();
+  }, []);
 
   const resetUserEntryForm = () => {
     setFullName('');
@@ -77,26 +111,43 @@ export default function UserView() {
     setEmailId('');
   };
 
-  const handleSaveAndClose = () => {
-    if (fullName.trim() && userName.trim() && contactNo.trim() && role && role !== 'None' && password.trim()) {
+  const handleSaveAndClose = async () => {
+    if (!fullName.trim() || !userName.trim() || !contactNo.trim() || !role || role === 'None' || !password.trim()) {
+      return;
+    }
+    setUserCreateError(null);
+    setUserCreateLoading(true);
+    try {
+      const res = await createUser({
+        email: userName.trim(),
+        password: password.trim(),
+        fullName: fullName.trim(),
+        contactNo: contactNo.trim(),
+        role,
+      });
+      const created = res as { id?: number; email?: string; fullName?: string; contactNo?: string; role?: string; enabled?: boolean; createdAt?: string };
       setUsers((prev) => [
         ...prev,
         {
-          id: String(prev.length + 1),
-          name: fullName.trim(),
-          userName: userName.trim(),
-          role,
+          id: String(created.id ?? prev.length + 1),
+          name: created.fullName ?? fullName.trim(),
+          userName: created.email ?? userName.trim(),
+          role: created.role ?? role,
           emailId: emailId.trim(),
-          contactNo: contactNo.trim(),
-          createdAt: new Date().toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/\//g, '-') + '...',
+          contactNo: created.contactNo ?? contactNo.trim(),
+          createdAt: created.createdAt ? new Date(created.createdAt).toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' }) : new Date().toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' }),
           createdBy: 'Admin',
-          status: true,
+          status: created.enabled ?? true,
           onlineStatus: '',
         },
       ]);
+      resetUserEntryForm();
+      setUserEntryOpen(false);
+    } catch (err) {
+      setUserCreateError(err instanceof Error ? err.message : 'Failed to create user.');
+    } finally {
+      setUserCreateLoading(false);
     }
-    resetUserEntryForm();
-    setUserEntryOpen(false);
   };
 
   const filteredUsers = users.filter(
@@ -111,20 +162,32 @@ export default function UserView() {
 
   const onlineCount = users.filter((u) => u.onlineStatus && !u.onlineStatus.startsWith('Offline')).length;
 
-  const handleStatusChange = (id: string, checked: boolean) => {
-    setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, status: checked } : u)));
+  // Status change: popup with No (false) and Yes (true), then PUT /api/users/{id}/status?isActive=
+  const [statusConfirmUser, setStatusConfirmUser] = useState<UserRow | null>(null);
+
+  const handleStatusConfirm = async (isActive: boolean) => {
+    if (!statusConfirmUser) return;
+    const id = statusConfirmUser.id;
+    try {
+      await updateUserStatus(id, isActive);
+      setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, status: isActive } : u)));
+    } finally {
+      setStatusConfirmUser(null);
+    }
   };
 
   // Edit popup: user being edited (null = closed)
   const [editingUser, setEditingUser] = useState<UserRow | null>(null);
   const [editFullName, setEditFullName] = useState('');
   const [editContactNo, setEditContactNo] = useState('');
+  const [editRole, setEditRole] = useState('');
   const [editEmailId, setEditEmailId] = useState('');
 
   const openEditPopup = (row: UserRow) => {
     setEditingUser(row);
     setEditFullName(row.name);
     setEditContactNo(row.contactNo);
+    setEditRole(row.role || '');
     setEditEmailId(row.emailId || '');
   };
 
@@ -132,6 +195,7 @@ export default function UserView() {
     if (editingUser) {
       setEditFullName(editingUser.name);
       setEditContactNo(editingUser.contactNo);
+      setEditRole(editingUser.role || '');
       setEditEmailId(editingUser.emailId || '');
     }
   };
@@ -141,7 +205,7 @@ export default function UserView() {
       setUsers((prev) =>
         prev.map((u) =>
           u.id === editingUser.id
-            ? { ...u, name: editFullName.trim(), contactNo: editContactNo.trim(), emailId: editEmailId.trim() }
+            ? { ...u, name: editFullName.trim(), contactNo: editContactNo.trim(), role: editRole || u.role, emailId: editEmailId.trim() }
             : u
         )
       );
@@ -167,11 +231,49 @@ export default function UserView() {
     setConfirmPassword('');
   };
 
-  const handlePasswordSubmit = () => {
-    if (newPassword.trim() && newPassword === confirmPassword) {
-      // TODO: call API to change password for passwordUser
+  const [passwordSubmitLoading, setPasswordSubmitLoading] = useState(false);
+  const [passwordSubmitError, setPasswordSubmitError] = useState<string | null>(null);
+
+  const handlePasswordSubmit = async () => {
+    if (!passwordUser || !newPassword.trim() || newPassword !== confirmPassword) return;
+    setPasswordSubmitError(null);
+    setPasswordSubmitLoading(true);
+    try {
+      await resetUserPassword(passwordUser.id, newPassword.trim());
       setPasswordUser(null);
       resetPasswordForm();
+    } catch (err) {
+      setPasswordSubmitError(err instanceof Error ? err.message : 'Failed to change password.');
+    } finally {
+      setPasswordSubmitLoading(false);
+    }
+  };
+
+  // Confirmation popup for refresh (log user out from device)
+  const [logoutConfirmUser, setLogoutConfirmUser] = useState<UserRow | null>(null);
+
+  const handleLogoutConfirmYes = () => {
+    // TODO: call API to log this user out from current device
+    setLogoutConfirmUser(null);
+  };
+
+  // Delete user (trash icon)
+  const [deleteConfirmUser, setDeleteConfirmUser] = useState<UserRow | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleDeleteConfirmYes = async () => {
+    if (!deleteConfirmUser) return;
+    setDeleteError(null);
+    setDeleteLoading(true);
+    try {
+      await deleteUser(deleteConfirmUser.id);
+      setUsers((prev) => prev.filter((u) => u.id !== deleteConfirmUser.id));
+      setDeleteConfirmUser(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Failed to delete user.');
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -215,7 +317,11 @@ export default function UserView() {
             size="icon"
             className="rounded-full w-12 h-12 bg-blue-600 hover:bg-blue-700 text-white shrink-0"
             title="Add User"
-            onClick={() => setUserEntryOpen(true)}
+            onClick={() => {
+              resetUserEntryForm();
+              setUserCreateError(null);
+              setUserEntryOpen(true);
+            }}
           >
             <Plus className="w-6 h-6" />
           </Button>
@@ -223,7 +329,16 @@ export default function UserView() {
       </div>
 
       {/* User Entry popup card – two-column layout, Reset (red) + Save & Close */}
-      <Dialog open={userEntryOpen} onOpenChange={(open) => { setUserEntryOpen(open); if (!open) resetUserEntryForm(); }}>
+      <Dialog
+        open={userEntryOpen}
+        onOpenChange={(open) => {
+          setUserEntryOpen(open);
+          setUserCreateError(null);
+          if (open) {
+            resetUserEntryForm();
+          }
+        }}
+      >
         <DialogContent className="sm:max-w-lg rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
           <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
             <DialogTitle className="text-lg font-semibold text-slate-800">User Entry</DialogTitle>
@@ -289,6 +404,7 @@ export default function UserView() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Password"
                   className="h-9 border-slate-200"
+                  autoComplete="new-password"
                 />
               </div>
             </div>
@@ -304,18 +420,22 @@ export default function UserView() {
                 className="h-9 border-slate-200"
               />
             </div>
+            {userCreateError && (
+              <p className="mt-3 text-sm text-red-600" role="alert">{userCreateError}</p>
+            )}
           </div>
           <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex-row gap-2 justify-end">
-            <Button type="button" variant="destructive" onClick={resetUserEntryForm} className="bg-red-600 hover:bg-red-700 text-white">
+            <Button type="button" variant="destructive" onClick={resetUserEntryForm} className="bg-red-600 hover:bg-red-700 text-white" disabled={userCreateLoading}>
               Reset
             </Button>
             <Button
               type="button"
               variant="outline"
-              onClick={handleSaveAndClose}
+              onClick={() => void handleSaveAndClose()}
+              disabled={userCreateLoading}
               className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
             >
-              Save & Close
+              {userCreateLoading ? 'Saving...' : 'Save & Close'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -353,6 +473,19 @@ export default function UserView() {
                 />
               </div>
               <div className="grid gap-2">
+                <Label className="text-sm font-medium text-slate-700">Role</Label>
+                <Select value={editRole || undefined} onValueChange={(v) => setEditRole(v || '')}>
+                  <SelectTrigger className="h-9 border-slate-200">
+                    <SelectValue placeholder="Select role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {['ADMIN', 'MANAGER', 'SUPERVISOR', 'FIELD_OFFICER'].map((r) => (
+                      <SelectItem key={r} value={r}>{r}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-2">
                 <Label htmlFor="editEmailId" className="text-sm font-medium text-slate-700">Email Id</Label>
                 <Input
                   id="editEmailId"
@@ -379,7 +512,7 @@ export default function UserView() {
       {/* Change Password popup – opened from key icon */}
       <Dialog
         open={!!passwordUser}
-        onOpenChange={(open) => { if (!open) { setPasswordUser(null); resetPasswordForm(); } }}
+        onOpenChange={(open) => { if (!open) { setPasswordUser(null); resetPasswordForm(); setPasswordSubmitError(null); } }}
       >
         <DialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
           <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
@@ -410,6 +543,9 @@ export default function UserView() {
                 />
               </div>
             </div>
+            {passwordSubmitError && (
+              <p className="mt-3 text-sm text-red-600" role="alert">{passwordSubmitError}</p>
+            )}
           </div>
           <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex-row gap-2 justify-end flex-wrap">
             <Button
@@ -417,20 +553,21 @@ export default function UserView() {
               variant="outline"
               onClick={() => setShowPassword((p) => !p)}
               className="border-slate-300 text-slate-700"
+              disabled={passwordSubmitLoading}
             >
               {showPassword ? <EyeOff className="w-4 h-4 mr-1.5" /> : <Eye className="w-4 h-4 mr-1.5" />}
               {showPassword ? 'Hide Password' : 'Show Password'}
             </Button>
-            <Button type="button" variant="destructive" onClick={resetPasswordForm} className="bg-red-600 hover:bg-red-700 text-white">
+            <Button type="button" variant="destructive" onClick={resetPasswordForm} className="bg-red-600 hover:bg-red-700 text-white" disabled={passwordSubmitLoading}>
               Reset
             </Button>
             <Button
               type="button"
-              onClick={handlePasswordSubmit}
-              disabled={!newPassword.trim() || newPassword !== confirmPassword}
+              onClick={() => void handlePasswordSubmit()}
+              disabled={!newPassword.trim() || newPassword !== confirmPassword || passwordSubmitLoading}
               className="bg-slate-600 hover:bg-slate-700 text-white"
             >
-              Submit
+              {passwordSubmitLoading ? 'Submitting...' : 'Submit'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -455,7 +592,26 @@ export default function UserView() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredUsers.map((row) => (
+              {usersLoading ? (
+                <TableRow>
+                  <TableCell colSpan={10} className="text-center text-slate-500 py-8">
+                    Loading users...
+                  </TableCell>
+                </TableRow>
+              ) : usersError ? (
+                <TableRow>
+                  <TableCell colSpan={10} className="text-center text-red-600 py-8">
+                    {usersError}
+                  </TableCell>
+                </TableRow>
+              ) : filteredUsers.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={10} className="text-center text-slate-500 py-8">
+                    No users to display. Add a user with the + button.
+                  </TableCell>
+                </TableRow>
+              ) : (
+              filteredUsers.map((row) => (
                 <TableRow key={row.id} className="hover:bg-slate-50/80">
                   <TableCell className="text-slate-800">{row.name}</TableCell>
                   <TableCell className="text-slate-800">{row.userName}</TableCell>
@@ -467,7 +623,7 @@ export default function UserView() {
                   <TableCell>
                     <Checkbox
                       checked={row.status}
-                      onCheckedChange={(c) => handleStatusChange(row.id, c === true)}
+                      onCheckedChange={() => setStatusConfirmUser(row)}
                       className="data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
                     />
                   </TableCell>
@@ -492,17 +648,106 @@ export default function UserView() {
                       >
                         <Key className="w-4 h-4" />
                       </Button>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-green-600 hover:bg-green-50" title="Refresh">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-green-600 hover:bg-green-50"
+                        title="Refresh / Log out from device"
+                        onClick={() => setLogoutConfirmUser(row)}
+                      >
                         <RotateCw className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-slate-600 hover:bg-slate-100"
+                        title="Delete"
+                        onClick={() => { setDeleteError(null); setDeleteConfirmUser(row); }}
+                      >
+                        <Trash2 className="w-4 h-4" />
                       </Button>
                     </div>
                   </TableCell>
                 </TableRow>
-              ))}
+              ))
+              )}
             </TableBody>
           </Table>
         </div>
       </div>
+
+      {/* Confirmation popup – refresh icon: log user out from device */}
+      <AlertDialog open={!!logoutConfirmUser} onOpenChange={(open) => { if (!open) setLogoutConfirmUser(null); }}>
+        <AlertDialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-lg font-semibold text-slate-800">Confirmation</AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-slate-600">
+              You are about to perform an action that will log this user out from their current device. Please confirm if you wish to proceed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-row gap-2 justify-end sm:justify-end">
+            <AlertDialogCancel className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50">
+              No
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={handleLogoutConfirmYes} className="bg-blue-600 hover:bg-blue-700 text-white">
+              Yes
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Confirmation popup – status checkbox: Yes = active (tick), No = inactive (blank) */}
+      <AlertDialog open={!!statusConfirmUser} onOpenChange={(open) => { if (!open) setStatusConfirmUser(null); }}>
+        <AlertDialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-lg font-semibold text-slate-800">Confirmation</AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-slate-600">
+              Are you sure you want to proceed?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-row gap-2 justify-end sm:justify-end">
+            <AlertDialogCancel
+              className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
+              onClick={() => void handleStatusConfirm(false)}
+            >
+              No
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void handleStatusConfirm(true)}
+              className="bg-blue-600 hover:bg-blue-700 text-white"
+            >
+              Yes
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Delete confirmation popup */}
+      <AlertDialog open={!!deleteConfirmUser} onOpenChange={(open) => { if (!open) { setDeleteConfirmUser(null); setDeleteError(null); } }}>
+        <AlertDialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-lg font-semibold text-slate-800">Delete User</AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-slate-600">
+              Are you sure you want to delete this user? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {deleteError && (
+            <p className="text-sm text-red-600" role="alert">{deleteError}</p>
+          )}
+          <AlertDialogFooter className="flex-row gap-2 justify-end sm:justify-end">
+            <AlertDialogCancel className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50" disabled={deleteLoading}>
+              No
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void handleDeleteConfirmYes()}
+              className="bg-red-600 hover:bg-red-700 text-white"
+              disabled={deleteLoading}
+            >
+              {deleteLoading ? 'Deleting...' : 'Yes'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -25,11 +25,18 @@ import {
 } from '../ui/dialog';
 import { fetchGeoJSONDataWithRetry, fetchJobs, extractWardNumbers, fetchWardFeaturesByTypes } from '../../api/mapViewapi';
 import { mergePortionFeatures } from '../../utils/portionFeatures';
-import { getParcelsWithStatusNew, getParcelById, updateParcel, type ParcelResponse } from '../../api/config/parcelapi';
+import {
+  getParcelsWithStatusNew,
+  getParcelById,
+  updateParcel,
+  uploadParcelAttachments,
+  type ParcelResponse
+} from '../../api/config/parcelapi';
 import {
   getBuildingsWithStatusNew,
   getBuildingById,
   updateBuilding,
+  uploadBuildingAttachments,
   type BuildingResponse,
   type BuildingDetailsResponse,
 } from '../../api/config/Buildingapi';
@@ -212,6 +219,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [assignAreaResult, setAssignAreaResult] = useState<{ areaId: string } | null>(null);
   const [assignAreaListOpen, setAssignAreaListOpen] = useState(false);
   const [showAssignAreasOnMap, setShowAssignAreasOnMap] = useState(false);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [photoPreviewError, setPhotoPreviewError] = useState<string | null>(null);
 
   // Load existing assign areas from backend on first mount
   useEffect(() => {
@@ -315,7 +324,11 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [editingParcelDetails, setEditingParcelDetails] = useState<ParcelResponse | null>(null);
   const [isDetailsUpdating, setIsDetailsUpdating] = useState(false);
   const [detailsUpdateError, setDetailsUpdateError] = useState<string | null>(null);
+  const [isParcelPhotoUploading, setIsParcelPhotoUploading] = useState(false);
+  const [isBuildingPhotoUploading, setIsBuildingPhotoUploading] = useState(false);
   const mapCanvasRef = useRef<MapCanvasRef>(null);
+  const parcelPhotoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const buildingPhotoFileInputRef = useRef<HTMLInputElement | null>(null);
   const onFeaturesChangeRef = useRef(onFeaturesChange);
   onFeaturesChangeRef.current = onFeaturesChange;
 
@@ -477,8 +490,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           });
 
         setNewParcelFeatures(parcelFeatures);
-      } catch (parcelError) {
-        console.error('Failed to fetch parcels:', parcelError);
+      } catch {
+        // Parcel fetch failed; optional, no popup
       }
 
       // 4. Fetch buildings with status "new" after parcels load
@@ -519,8 +532,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           });
 
         setNewBuildingFeatures(buildingFeatures);
-      } catch (buildingError) {
-        console.error('Failed to fetch buildings:', buildingError);
+      } catch {
+        // Building fetch failed; optional, no popup
       }
 
       // Show all layers when load succeeds
@@ -538,10 +551,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         building: true,
         road: true,
       }));
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to load wards';
-      console.error('Load wards failed:', msg, err);
-      // Error logged only; no popup so UX is not interrupted when server is unreachable
+    } catch {
+      // Load wards failed; no popup so UX is not interrupted when server is unreachable
     } finally {
       setIsLoadingWards(false);
       setIsLoadingBoundaries(false);
@@ -667,8 +678,9 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         setBuildingInfoDetails(null);
         setBuildingInfoError(null);
         const bldId =
-          feature.properties?.building_id ||
           feature.properties?.BLD_ID ||
+          feature.properties?.building_id ||
+          feature.properties?.building_row_id ||
           feature.id;
         if (bldId) {
           try {
@@ -1121,7 +1133,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           {embedded && (
             <>
               <div className="absolute left-0 top-0 bottom-0 z-20 flex flex-col gap-1 p-2 pointer-events-none">
-                <div className="pointer-events-auto flex flex-col gap-1 bg-blue rounded-lg shadow-lg border border-slate-200 p-1">
+                <div className="pointer-events-auto flex flex-col gap-1 bg-blue-500 rounded-lg shadow-lg border border-slate-200 p-1">
                   <button
                     type="button"
                     onClick={() => mapCanvasRef.current?.zoomIn()}
@@ -1254,6 +1266,32 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                             })
                             .map(([key, value]) => {
                               const label = getPropertyDetailsLabel(key);
+                              // For building Photo Id, show Preview button and hide raw URL
+                              if (key === 'photoId') {
+                                const url = typeof value === 'string' ? value : '';
+                                return (
+                                  <div
+                                    key={key}
+                                    className="flex justify-between gap-2 py-1.5 border-b border-slate-100 last:border-0"
+                                  >
+                                    <span className="text-slate-600 shrink-0">{label}:</span>
+                                    <div className="flex items-center justify-end gap-2 text-right">
+                                      {url && (
+                                        <button
+                                          type="button"
+                                          className="px-2 py-0.5 text-xs rounded border border-blue-500 text-blue-600 hover:bg-blue-50"
+                                          onClick={() => {
+                                            setPhotoPreviewError(null);
+                                            setPhotoPreviewUrl(url);
+                                          }}
+                                        >
+                                          Preview
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              }
                               const display =
                                 value === null || value === undefined
                                   ? '—'
@@ -1293,6 +1331,32 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                             })
                             .map(([key, value]) => {
                               const label = getPropertyDetailsLabel(key);
+                              // Special handling for Photo Id: show Preview button instead of raw URL text
+                              if (key === 'photoId') {
+                                const url = typeof value === 'string' ? value : '';
+                                return (
+                                  <div
+                                    key={key}
+                                    className="flex justify-between gap-2 py-1.5 border-b border-slate-100 last:border-0"
+                                  >
+                                    <span className="text-slate-600 shrink-0">{label}:</span>
+                                    <div className="flex items-center justify-end gap-2 text-right">
+                                      {url && (
+                                        <button
+                                          type="button"
+                                          className="px-2 py-0.5 text-xs rounded border border-blue-500 text-blue-600 hover:bg-blue-50"
+                                          onClick={() => {
+                                            setPhotoPreviewError(null);
+                                            setPhotoPreviewUrl(url);
+                                          }}
+                                        >
+                                          Preview
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              }
                               const display =
                                 value === null || value === undefined
                                   ? '—'
@@ -1337,7 +1401,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
 
             {/* Property Details card (full details modal when View is clicked) */}
             <Dialog open={showDetailsCard} onOpenChange={setShowDetailsCard}>
-              <DialogContent className="w-screen max-w-none max-h-[85vh] flex flex-col p-0 gap-0">
+              <DialogContent className="w-[95vw] max-w-6xl max-h-[85vh] flex flex-col p-0 gap-0">
                 <DialogHeader className="px-6 py-4 bg-[#1e3a5f] text-white shrink-0 rounded-t-lg">
                   <DialogTitle className="text-white text-lg">Property Details</DialogTitle>
                 </DialogHeader>
@@ -1366,6 +1430,55 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                 : typeof value === 'object'
                                   ? JSON.stringify(value)
                                   : String(value);
+
+                            // Special case: Building Photo Id – show URL and an Upload button
+                            if (key === 'photoId') {
+                              return (
+                                <div key={key} className="flex flex-col gap-0.5">
+                                  <Label className="text-slate-500 text-xs">{label}</Label>
+                                  <div className="flex gap-2">
+                                    <Input
+                                      value={displayValue}
+                                      disabled
+                                      placeholder={getPropertyDetailsPlaceholder(key)}
+                                      className="h-9 text-xs bg-white flex-1"
+                                    />
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      ref={buildingPhotoFileInputRef}
+                                      className="hidden"
+                                      onChange={async (e) => {
+                                        const file = e.target.files?.[0];
+                                        if (!file || !editingBuildingDetails?.bldId) return;
+                                        try {
+                                          setIsBuildingPhotoUploading(true);
+                                          await uploadBuildingAttachments(editingBuildingDetails.bldId, file);
+                                          const updated = await getBuildingById(editingBuildingDetails.bldId);
+                                          setEditingBuildingDetails(updated);
+                                          setBuildingInfoDetails(updated);
+                                        } finally {
+                                          setIsBuildingPhotoUploading(false);
+                                          if (buildingPhotoFileInputRef.current) {
+                                            buildingPhotoFileInputRef.current.value = '';
+                                          }
+                                        }
+                                      }}
+                                    />
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      className="text-xs"
+                                      disabled={isBuildingPhotoUploading || !editingBuildingDetails?.bldId}
+                                      onClick={() => buildingPhotoFileInputRef.current?.click()}
+                                    >
+                                      {isBuildingPhotoUploading ? 'Uploading...' : 'Upload'}
+                                    </Button>
+                                  </div>
+                                </div>
+                              );
+                            }
+
                             return (
                               <div key={key} className="flex flex-col gap-0.5">
                                 <Label className="text-slate-500 text-xs">{label}</Label>
@@ -1386,7 +1499,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                       </div>
                     </>
                   )}
-                  {infoPopupFeature?.type === 'parcel' && editingParcelDetails && (
+                {infoPopupFeature?.type === 'parcel' && editingParcelDetails && (
                     <>
                       <h4 className="text-sm font-medium text-slate-700 mb-4">Parcel info</h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 text-sm">
@@ -1405,6 +1518,56 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                 : typeof value === 'object'
                                   ? JSON.stringify(value)
                                   : String(value);
+
+                            // Special case: Parcel Photo Id – show URL and an Upload button
+                            if (key === 'photoId') {
+                              const hasUrl = !!displayValue;
+                              return (
+                                <div key={key} className="flex flex-col gap-0.5">
+                                  <Label className="text-slate-500 text-xs">{label}</Label>
+                                  <div className="flex gap-2">
+                                    <Input
+                                      value={displayValue}
+                                      disabled
+                                      placeholder={getPropertyDetailsPlaceholder(key)}
+                                      className="h-9 text-xs bg-white flex-1"
+                                    />
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      ref={parcelPhotoFileInputRef}
+                                      className="hidden"
+                                      onChange={async (e) => {
+                                        const file = e.target.files?.[0];
+                                        if (!file || !editingParcelDetails?.pclId) return;
+                                        try {
+                                          setIsParcelPhotoUploading(true);
+                                          await uploadParcelAttachments(editingParcelDetails.pclId, file);
+                                          const updated = await getParcelById(editingParcelDetails.pclId);
+                                          setEditingParcelDetails(updated);
+                                          setParcelInfoDetails(updated);
+                                        } finally {
+                                          setIsParcelPhotoUploading(false);
+                                          if (parcelPhotoFileInputRef.current) {
+                                            parcelPhotoFileInputRef.current.value = '';
+                                          }
+                                        }
+                                      }}
+                                    />
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      className="text-xs"
+                                      disabled={isParcelPhotoUploading || !editingParcelDetails?.pclId}
+                                      onClick={() => parcelPhotoFileInputRef.current?.click()}
+                                    >
+                                      {isParcelPhotoUploading ? 'Uploading...' : 'Upload'}
+                                    </Button>
+                                  </div>
+                                </div>
+                              );
+                            }
+
                             return (
                               <div key={key} className="flex flex-col gap-0.5">
                                 <Label className="text-slate-500 text-xs">{label}</Label>
@@ -1598,6 +1761,45 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 Surveyor
               </Button>
             </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Photo preview dialog for parcel Photo Id */}
+        <Dialog
+          open={!!photoPreviewUrl}
+          onOpenChange={(open) => {
+            if (!open) {
+              setPhotoPreviewUrl(null);
+              setPhotoPreviewError(null);
+            }
+          }}
+        >
+          <DialogContent className="sm:max-w-lg w-full p-0">
+            <DialogHeader>
+              <DialogTitle className="bg-[#1e3a5f] text-white px-4 py-3 rounded-t-lg">
+                Image Preview
+              </DialogTitle>
+            </DialogHeader>
+            {photoPreviewUrl && (
+              <div className="flex flex-col items-center justify-center max-h-[70vh] gap-3 px-4 pb-4">
+                {!photoPreviewError ? (
+                  <img
+                    src={photoPreviewUrl}
+                    alt="Parcel photo"
+                    className="max-h-[60vh] max-w-full object-contain rounded-lg border border-slate-200"
+                    onError={() =>
+                      setPhotoPreviewError(
+                        'Unable to load image. You can still open it in a new tab.'
+                      )
+                    }
+                  />
+                ) : (
+                  <div className="text-sm text-red-600 text-center px-4">
+                    {photoPreviewError}
+                  </div>
+                )}
+              </div>
+            )}
           </DialogContent>
         </Dialog>
       </div>

@@ -319,6 +319,7 @@ const normalizeBuildingProperties = (props: Record<string, any>): Record<string,
   const normalized = { ...props };
   const buildingId =
     getFirstNonEmptyString(normalized, [
+      'BLD_ID',
       'building_id',
       'buildingId',
       'building_row_id',
@@ -328,6 +329,7 @@ const normalizeBuildingProperties = (props: Record<string, any>): Record<string,
     ]) ?? undefined;
 
   if (buildingId) {
+    normalized.BLD_ID = normalized.BLD_ID || buildingId;
     normalized.building_id = normalized.building_id || buildingId;
     normalized.building_row_id = normalized.building_row_id || buildingId;
   }
@@ -512,17 +514,10 @@ const convertGeoJSONFeatureToFeature = (geoFeature: GeoJSONFeature): Feature | n
             
             lat = latRad * (180 / Math.PI);
             lng = centralMeridian + (lngRad * (180 / Math.PI));
-            
-            console.log('Converted UTM to WGS84:', { 
-              utm: { x: pair[0], y: pair[1] }, 
-              wgs84: { lat, lng },
-              featureType 
-            });
           }
           
           // Validate converted coordinates
           if (Math.abs(lng) > 180 || Math.abs(lat) > 90) {
-            console.warn('Invalid coordinates after conversion:', { lng, lat, featureType });
             return null;
           }
           
@@ -549,15 +544,17 @@ const convertGeoJSONFeatureToFeature = (geoFeature: GeoJSONFeature): Feature | n
 
     const area = calculateArea(geometry);
 
-    // For parcels, use backend PCL_ID/parcel_id as feature id so UI shows real parcel ID (not Feature-677)
+    // For parcels, use backend PCL_ID/parcel_id as feature id. For buildings, use BLD_ID/building_id so API calls use real ID.
     const id =
       featureType === 'parcel' && (properties.parcel_id || properties.PCL_ID)
         ? String(properties.parcel_id || properties.PCL_ID)
-        : geoFeature.id !== undefined && geoFeature.id !== null
-          ? String(geoFeature.id)
-          : (properties.id !== undefined && properties.id !== null
-            ? String(properties.id)
-            : `${featureType}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
+        : featureType === 'building' && (properties.BLD_ID || properties.building_id || properties.building_row_id)
+          ? String(properties.BLD_ID || properties.building_id || properties.building_row_id)
+          : geoFeature.id !== undefined && geoFeature.id !== null
+            ? String(geoFeature.id)
+            : (properties.id !== undefined && properties.id !== null
+              ? String(properties.id)
+              : `${featureType}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
 
     // Determine status
     const status = properties.status ||
@@ -1129,10 +1126,11 @@ async function processWardFeaturesApiResponse(
             sourceId: item.id,
             sourceName: item.name,
           },
+          // Prefer BLD_ID / PCL_ID from GeoJSON properties so building/parcel API calls use real IDs
           id:
-            featureLike.id ||
             baseProps.BLD_ID ||
             baseProps.PCL_ID ||
+            featureLike.id ||
             baseProps.id ||
             `${item.id || 'item'}-${idx}-${itemIndex}`,
         });

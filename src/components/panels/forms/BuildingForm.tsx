@@ -9,7 +9,12 @@ import { Camera, Edit3, FileText, Home, ChevronDown, ChevronUp } from 'lucide-re
 import { Button } from '../../ui/button';
 import { Badge } from '../../ui/badge';
 import { Separator } from '../../ui/separator';
-import { createBuilding, type BuildingCreatePayload, type BuildingResponse } from '../../../api/config/Buildingapi';
+import {
+  createBuilding,
+  type BuildingCreatePayload,
+  type BuildingResponse,
+  uploadBuildingAttachments
+} from '../../../api/config/Buildingapi';
 import { formatPolygonGeometry, type PositionInput } from '../../../utils/geometry';
 const toNumber = (value: unknown): number => {
   if (typeof value === 'number') {
@@ -248,89 +253,134 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
       [feature, dedupeConsecutiveLatLng]
     );
 
-    const handleSubmitToApi = useCallback(async (options?: BuildingSubmitOptions): Promise<boolean> => {
-      if (!feature.geometry || feature.geometry.length === 0) {
-        setApiError('Building geometry is missing. Draw the building before submitting.');
-        setApiSuccess(false);
-        return false;
-      }
+    const handleSubmitToApi = useCallback(
+      async (options?: BuildingSubmitOptions): Promise<boolean> => {
+        const existingBuildingId =
+          feature.properties.building_id || feature.properties.building_row_id || null;
 
-      // Warn if latLngGeometry is missing (coordinates might not be in correct format)
-      if (!feature.latLngGeometry || feature.latLngGeometry.length === 0) {
-        setApiError('Building coordinates are not in the correct format. Please redraw the building on the map.');
-        setApiSuccess(false);
-        return false;
-      }
-
-      const parcelId = determineParcelId();
-      if (!parcelId) {
-        setApiError('Parent parcel ID is missing. Select a parcel before submitting.');
-        setApiSuccess(false);
-        return false;
-      }
-
-      setIsSubmitting(true);
-      setApiError(null);
-      setApiSuccess(false);
-
-      try {
-        const shouldOverrideQaqc = typeof options?.sendToQaqc !== 'undefined';
-        const sendToQaqc = shouldOverrideQaqc
-          ? Boolean(options?.sendToQaqc)
-          : Boolean(feature.properties.send_to_qaqc);
-
-        const needsBuildingCreate = !feature.properties.building_id || feature.properties.is_new_local;
-        let buildingIdFromResponse: string | null = null;
-
+        // Phase 1: create building in backend (no ID yet)
+        const needsBuildingCreate = !existingBuildingId || feature.properties.is_new_local;
         if (needsBuildingCreate) {
-          const payload = buildBuildingPayload(parcelId, sendToQaqc);
-          const response: BuildingResponse = await createBuilding(payload);
-          buildingIdFromResponse = response.bldId;
-        } else {
-          buildingIdFromResponse = feature.properties.building_id || feature.properties.building_row_id || null;
+          if (!feature.geometry || feature.geometry.length === 0) {
+            setApiError('Building geometry is missing. Draw the building before submitting.');
+            setApiSuccess(false);
+            return false;
+          }
+
+          if (!feature.latLngGeometry || feature.latLngGeometry.length === 0) {
+            setApiError(
+              'Building coordinates are not in the correct format. Please redraw the building on the map.'
+            );
+            setApiSuccess(false);
+            return false;
+          }
+
+          const parcelId = determineParcelId();
+          if (!parcelId) {
+            setApiError('Parent parcel ID is missing. Select a parcel before submitting.');
+            setApiSuccess(false);
+            return false;
+          }
+
+          setIsSubmitting(true);
+          setApiError(null);
+          setApiSuccess(false);
+
+          try {
+            const shouldOverrideQaqc = typeof options?.sendToQaqc !== 'undefined';
+            const sendToQaqc = shouldOverrideQaqc
+              ? Boolean(options?.sendToQaqc)
+              : Boolean(feature.properties.send_to_qaqc);
+
+            const payload = buildBuildingPayload(parcelId, sendToQaqc);
+            const response: BuildingResponse = await createBuilding(payload);
+            const finalBuildingId = response.bldId;
+
+            const updatedFeature: Feature = {
+              ...feature,
+              properties: {
+                ...feature.properties,
+                parcel_id: parcelId,
+                building_id: finalBuildingId,
+                building_row_id: finalBuildingId,
+                send_to_qaqc: sendToQaqc,
+                updated_at: new Date().toISOString(),
+                is_new_local: false
+              }
+            };
+            onUpdate(updatedFeature);
+            setApiSuccess(true);
+            return true;
+          } catch (error) {
+            setApiError(error instanceof Error ? error.message : 'Failed to submit building.');
+            setApiSuccess(false);
+            return false;
+          } finally {
+            setIsSubmitting(false);
+          }
         }
 
-        const finalBuildingId = buildingIdFromResponse || feature.properties.building_id || feature.properties.building_row_id || null;
+        // Phase 2: building already exists, upload attachments if any
+        const finalBuildingId = existingBuildingId;
+        if (!finalBuildingId) {
+          setApiError('Building ID is missing. Please save the building details first.');
+          setApiSuccess(false);
+          return false;
+        }
 
         if (buildingPhotoFile || permitPhotoFile || permitCertificateFile) {
-          setBuildingPhotoFile(null);
-          setPermitPhotoFile(null);
-          setPermitCertificateFile(null);
-          resetAttachmentInputs();
+          if (!buildingPhotoFile) {
+            setApiError('Please select a building photo before submitting attachments.');
+            setApiSuccess(false);
+            return false;
+          }
+
+          setIsSubmitting(true);
+          setApiError(null);
+          setApiSuccess(false);
+
+          try {
+            await uploadBuildingAttachments(
+              finalBuildingId,
+              buildingPhotoFile,
+              permitPhotoFile,
+              permitCertificateFile
+            );
+
+            setBuildingPhotoFile(null);
+            setPermitPhotoFile(null);
+            setPermitCertificateFile(null);
+            resetAttachmentInputs();
+            setApiSuccess(true);
+            return true;
+          } catch (error) {
+            setApiError(
+              error instanceof Error
+                ? error.message
+                : 'Failed to upload building attachments.'
+            );
+            setApiSuccess(false);
+            return false;
+          } finally {
+            setIsSubmitting(false);
+          }
         }
 
-        const updatedFeature: Feature = {
-          ...feature,
-          properties: {
-            ...feature.properties,
-            parcel_id: parcelId,
-            building_id: finalBuildingId ?? feature.properties.building_id,
-            building_row_id: finalBuildingId ?? feature.properties.building_row_id,
-            send_to_qaqc: sendToQaqc,
-            updated_at: new Date().toISOString(),
-            is_new_local: buildingIdFromResponse ? false : feature.properties.is_new_local
-          }
-        };
-        onUpdate(updatedFeature);
-        setApiSuccess(true);
-        return true;
-      } catch (error) {
-        setApiError(error instanceof Error ? error.message : 'Failed to submit building.');
+        setApiError('No new attachments selected. Please choose a file before submitting again.');
         setApiSuccess(false);
         return false;
-      } finally {
-        setIsSubmitting(false);
-      }
-    }, [
-      feature,
-      determineParcelId,
-      buildBuildingPayload,
-      buildingPhotoFile,
-      permitPhotoFile,
-      permitCertificateFile,
-      onUpdate,
-      resetAttachmentInputs
-    ]);
+      },
+      [
+        feature,
+        determineParcelId,
+        buildBuildingPayload,
+        buildingPhotoFile,
+        permitPhotoFile,
+        permitCertificateFile,
+        onUpdate,
+        resetAttachmentInputs
+      ]
+    );
 
     useImperativeHandle(
       ref,
@@ -341,11 +391,12 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
     );
 
     const resolvedParcelId = determineParcelId();
-    const buildingIdentifier = feature.properties.building_id;
-    const buildingIdDisplay =
-      buildingIdentifier && buildingIdentifier.startsWith('parcel-id')
+    const rawBuildingIdentifier =
+      feature.properties.building_id || feature.properties.building_row_id || '';
+    const buildingIdentifier =
+      rawBuildingIdentifier && rawBuildingIdentifier.toString().startsWith('parcel-id')
         ? ''
-        : buildingIdentifier;
+        : rawBuildingIdentifier;
     const buildingAreaValue = resolveBuildingArea();
     const containerStyle = readOnly
       ? { pointerEvents: 'none' as const, opacity: 0.6 }
@@ -438,7 +489,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
               <Label className="text-xs">Building ID</Label>
               <Input
                 type="text"
-                value={buildingIdDisplay ?? ''}
+                value={buildingIdentifier ?? ''}
                 placeholder="Auto-generated after submission"
                 disabled
                 className="h-9 text-xs bg-slate-50"
@@ -745,14 +796,14 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
               className="hidden"
               ref={buildingPhotoInputRef}
               onChange={(e) => setBuildingPhotoFile(e.target.files?.[0] ?? null)}
-              disabled={readOnly}
+              disabled={readOnly || feature.properties.is_new_local}
             />
             <Button
               type="button"
               variant="outline"
               className="w-full h-20 flex flex-col gap-2"
               onClick={() => buildingPhotoInputRef.current?.click()}
-              disabled={readOnly}
+              disabled={readOnly || feature.properties.is_new_local}
             >
               <Camera className="w-5 h-5 text-slate-400" />
               <span className="text-xs text-slate-500">

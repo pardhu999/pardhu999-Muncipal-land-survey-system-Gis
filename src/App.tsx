@@ -8,6 +8,7 @@ import { mergePortionFeatures } from './utils/portionFeatures';
 import LoginPage from './components/auth/LoginPage';
 import UserView from './components/user/UserView';
 import UploadView from './components/upload/UploadView';
+import { hasPrivilege } from './constants/api';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,6 +51,10 @@ export default function App() {
   }, [activeTab]);
   const [features, setFeatures] = useState<Feature[]>([]);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
+
+  const canViewUpload = hasPrivilege('GEOJSON_UPLOAD');
+  const canViewUser = hasPrivilege('USER_READ');
+  const canViewQAQC = hasPrivilege('QAQC_READ') || hasPrivilege('QAQC_UPDATE') || hasPrivilege('QAQC_APPROVE');
 
   // Features are loaded from backend API only - no localStorage or mock data
   // MapView component handles loading data from API on mount
@@ -164,33 +169,41 @@ export default function App() {
           >
             <LayoutGrid className="w-5 h-5" />
           </button>
-          <button
-            onClick={() => setActiveTab('qaqc')}
-            className={`p-2.5 rounded-lg transition-colors relative ${activeTab === 'qaqc' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
-            title="QA/QC Review"
-          >
-            <ClipboardCheck className="w-5 h-5" />
-            {pendingQAQCCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 bg-orange-500 text-white text-[10px] font-medium rounded-full w-4 h-4 flex items-center justify-center">
-                {pendingQAQCCount > 9 ? '9+' : pendingQAQCCount}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setActiveTab('user')}
-            className={`p-2.5 rounded-lg transition-colors ${activeTab === 'user' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
-            title="User"
-          >
-            <Users className="w-5 h-5" />
-          </button>
-          <span className="w-px h-6 bg-white/20 mx-1" aria-hidden />
-          <button
-            onClick={() => setActiveTab('upload')}
-            className={`p-2.5 rounded-lg transition-colors ${activeTab === 'upload' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
-            title="Upload"
-          >
-            <Upload className="w-5 h-5" />
-          </button>
+          {canViewQAQC && (
+            <button
+              onClick={() => setActiveTab('qaqc')}
+              className={`p-2.5 rounded-lg transition-colors relative ${activeTab === 'qaqc' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
+              title="QA/QC Review"
+            >
+              <ClipboardCheck className="w-5 h-5" />
+              {pendingQAQCCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 bg-orange-500 text-white text-[10px] font-medium rounded-full w-4 h-4 flex items-center justify-center">
+                  {pendingQAQCCount > 9 ? '9+' : pendingQAQCCount}
+                </span>
+              )}
+            </button>
+          )}
+          {canViewUser && (
+            <button
+              onClick={() => setActiveTab('user')}
+              className={`p-2.5 rounded-lg transition-colors ${activeTab === 'user' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
+              title="User"
+            >
+              <Users className="w-5 h-5" />
+            </button>
+          )}
+          {canViewUpload && (
+            <>
+              <span className="w-px h-6 bg-white/20 mx-1" aria-hidden />
+              <button
+                onClick={() => setActiveTab('upload')}
+                className={`p-2.5 rounded-lg transition-colors ${activeTab === 'upload' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
+                title="Upload"
+              >
+                <Upload className="w-5 h-5" />
+              </button>
+            </>
+          )}
           <button className="p-2.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors" title="Submit">
             <CheckCircle className="w-5 h-5" />
           </button>
@@ -260,15 +273,18 @@ export default function App() {
           />
         )}
         {activeTab === 'data' && <DataTableView features={features} />}
-        {activeTab === 'qaqc' && (
+        {activeTab === 'qaqc' && canViewQAQC && (
           <Qaqcforms
             features={features}
             onFeaturesChange={handleFeaturesChange}
             onEditFeature={handleEditFeature}
           />
         )}
-        {activeTab === 'user' && <UserView />}
-        {activeTab === 'upload' && <UploadView />}
+        {/* UserView always mounted so getUsers runs on load; hidden when user tab not active */}
+        <div className={activeTab === 'user' && canViewUser ? 'flex-1 flex flex-col min-h-0 overflow-hidden' : 'hidden'}>
+          <UserView />
+        </div>
+        {activeTab === 'upload' && canViewUpload && <UploadView />}
       </main>
 
       {/* Footer: Portblair-style dark bar */}

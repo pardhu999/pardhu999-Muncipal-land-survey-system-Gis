@@ -44,7 +44,7 @@ export interface ParcelResponse extends ParcelPayload {
 
 export const createParcel = async (payload: ParcelPayload): Promise<ParcelResponse> => {
   const url = `${API_BASE_URL}/api/parcels`;
-  
+
   const response = await fetch(url, {
     method: 'POST',
     headers: {
@@ -121,4 +121,37 @@ export const updateParcel = async (
   }
 
   return await response.json();
+};
+
+/**
+ * POST /api/parcels/{parcelId}/upload-attachments
+ * Uploads attachments (e.g. plot picture) for an existing parcel.
+ */
+export const uploadParcelAttachments = async (
+  parcelId: string,
+  plotPicture: File,
+  otherAttachments?: File | null
+): Promise<Response> => {
+  const url = `${API_BASE_URL}/api/parcels/${encodeURIComponent(parcelId)}/upload-attachments`;
+
+  const formData = new FormData();
+  formData.append('plotPicture', plotPicture);
+  // Backend expects the field to exist even if empty
+  formData.append('otherAttachments', otherAttachments ?? '');
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      accept: '*/*',
+      // Important: do NOT set Content-Type here; the browser will set multipart boundary
+      ...getAuthHeaders(),
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to upload parcel attachments: ${response.status} ${response.statusText}`);
+  }
+
+  return response;
 };

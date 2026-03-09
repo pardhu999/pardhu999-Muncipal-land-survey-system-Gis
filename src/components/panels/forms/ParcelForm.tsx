@@ -13,7 +13,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Switch } from '../../ui/switch';
 import { Camera, ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from '../../ui/button';
-import { createParcel, ParcelPayload, ParcelGeometry } from '../../../api/config/parcelapi';
+import {
+  createParcel,
+  ParcelPayload,
+  ParcelGeometry,
+  uploadParcelAttachments
+} from '../../../api/config/parcelapi';
 import { formatPolygonGeometry, type PositionInput } from '../../../utils/geometry';
 interface ParcelFormProps {
   feature: Feature;
@@ -116,52 +121,78 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
 
     const handleSubmitToApi = useCallback(
       async (options?: ParcelSubmitOptions): Promise<boolean> => {
-        if (!feature.geometry || feature.geometry.length === 0) {
-          setApiError('Parcel geometry is missing. Draw the parcel before submitting.');
-          return false;
-        }
+        const existingParcelId = feature.properties.parcel_id || createdParcelId;
 
-        setIsSubmitting(true);
-        setApiError(null);
-        setApiSuccess(false);
-
-        try {
-          const payload = buildParcelPayload();
-          const response = await createParcel(payload);
-
-          const shouldOverrideQaqc = typeof options?.sendToQaqc !== 'undefined';
-
-          const updatedFeature: Feature = {
-            ...feature,
-            properties: {
-              ...feature.properties,
-              parcel_id: response.pclId,
-              parcel_row_id: response.pclId,
-              send_to_qaqc: shouldOverrideQaqc
-                ? options?.sendToQaqc ?? false
-                : feature.properties.send_to_qaqc,
-              updated_at: new Date().toISOString(),
-              is_new_local: false
-            }
-          };
-          onUpdate(updatedFeature);
-          setCreatedParcelId(response.pclId);
-
-          if (plotPictureFile) {
-            setPlotPictureFile(null);
-            resetAttachmentInputs();
+        // Phase 1: create parcel in backend (no ID yet)
+        if (!existingParcelId) {
+          if (!feature.geometry || feature.geometry.length === 0) {
+            setApiError('Parcel geometry is missing. Draw the parcel before submitting.');
+            return false;
           }
 
-          setApiSuccess(true);
-          return true;
-        } catch (error) {
-          setApiError(error instanceof Error ? error.message : 'Failed to submit parcel.');
-          return false;
-        } finally {
-          setIsSubmitting(false);
+          setIsSubmitting(true);
+          setApiError(null);
+          setApiSuccess(false);
+
+          try {
+            const payload = buildParcelPayload();
+            const response = await createParcel(payload);
+
+            const shouldOverrideQaqc = typeof options?.sendToQaqc !== 'undefined';
+
+            const updatedFeature: Feature = {
+              ...feature,
+              properties: {
+                ...feature.properties,
+                parcel_id: response.pclId,
+                parcel_row_id: response.pclId,
+                send_to_qaqc: shouldOverrideQaqc
+                  ? options?.sendToQaqc ?? false
+                  : feature.properties.send_to_qaqc,
+                updated_at: new Date().toISOString(),
+                is_new_local: false
+              }
+            };
+            onUpdate(updatedFeature);
+            setCreatedParcelId(response.pclId);
+
+            // Do not upload attachments in the first phase.
+            setApiSuccess(true);
+            return true;
+          } catch (error) {
+            setApiError(error instanceof Error ? error.message : 'Failed to submit parcel.');
+            return false;
+          } finally {
+            setIsSubmitting(false);
+          }
         }
+
+        // Phase 2: parcel already exists, handle attachment upload if any
+        if (plotPictureFile) {
+          setIsSubmitting(true);
+          setApiError(null);
+          setApiSuccess(false);
+
+          try {
+            await uploadParcelAttachments(existingParcelId, plotPictureFile);
+
+            setPlotPictureFile(null);
+            resetAttachmentInputs();
+            setApiSuccess(true);
+            return true;
+          } catch (error) {
+            setApiError(error instanceof Error ? error.message : 'Failed to upload parcel attachments.');
+            return false;
+          } finally {
+            setIsSubmitting(false);
+          }
+        }
+
+        // Nothing to do (already created and no attachments selected)
+        setApiError('No new attachments selected. Please choose a photo before submitting again.');
+        return false;
       },
-      [feature, onUpdate, plotPictureFile, buildParcelPayload, resetAttachmentInputs]
+      [feature, onUpdate, createdParcelId, plotPictureFile, buildParcelPayload, resetAttachmentInputs]
     );
 
     useImperativeHandle(
@@ -456,14 +487,14 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
               className="hidden"
               ref={plotPictureInputRef}
               onChange={handlePlotPictureSelect}
-              disabled={readOnly}
+              disabled={readOnly || !(feature.properties.parcel_id || createdParcelId)}
             />
             <Button
               type="button"
               variant="outline"
               className="w-full h-24 flex flex-col gap-2"
               onClick={() => plotPictureInputRef.current?.click()}
-              disabled={readOnly}
+              disabled={readOnly || !(feature.properties.parcel_id || createdParcelId)}
             >
               <Camera className="w-6 h-6 text-slate-400" />
               <span className="text-xs text-slate-500">
