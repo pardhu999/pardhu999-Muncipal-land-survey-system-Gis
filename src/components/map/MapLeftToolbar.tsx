@@ -25,6 +25,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
 import { cn } from '../ui/utils';
 import type { WardLayerVisibility, WardLayerKey } from './MapToolbar';
+import BasemapSwitcher from './BasemapSwitcher';
 
 const defaultWardLayerVisibility: WardLayerVisibility = {
   ward_boundary: true,
@@ -64,6 +65,10 @@ interface MapLeftToolbarProps {
   isAssignViewOn?: boolean;
   /** Whether assign draw mode is currently active */
   isAssignDrawOn?: boolean;
+  /** Whether delete assign area mode is on (click drawn area to delete) */
+  isAssignDeleteOn?: boolean;
+  /** Toggle delete assign area mode */
+  onToggleAssignDelete?: () => void;
 }
 
 const formatWardLabel = (n: number) => `Ward ${String(n).padStart(2, '0')}`;
@@ -91,6 +96,8 @@ export default function MapLeftToolbar({
   onOpenAssignAreas,
   isAssignViewOn = false,
   isAssignDrawOn = false,
+  isAssignDeleteOn = false,
+  onToggleAssignDelete,
 }: MapLeftToolbarProps) {
   const [wardNumbersOpen, setWardNumbersOpen] = useState(false);
   const selectedCount = selectedWardNumbers.length;
@@ -217,7 +224,7 @@ export default function MapLeftToolbar({
                 type="button"
                 className={cn(
                   ICON_BTN,
-                  (isAssignViewOn || isAssignDrawOn) && 'bg-pink-500! hover:bg-pink-600!'
+                  (isAssignViewOn || isAssignDrawOn || isAssignDeleteOn) && 'bg-pink-500! hover:bg-pink-600!'
                 )}
                 title="Area Assign"
               >
@@ -243,6 +250,13 @@ export default function MapLeftToolbar({
                   }}
                 >
                   {isAssignDrawOn ? 'Draw assign area (On)' : 'Draw assign area (Off)'}
+                </button>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100"
+                  onClick={() => onToggleAssignDelete?.()}
+                >
+                  Delete assign area {isAssignDeleteOn ? '(On)' : '(Off)'}
                 </button>
               </div>
             </DropdownMenuContent>
@@ -348,19 +362,10 @@ export default function MapLeftToolbar({
                 )}
                 <div className="space-y-2">
                   <label className="text-xs font-medium text-slate-600">Base Map</label>
-                  <div className="flex gap-2">
-                    {(['osm', 'satellite', 'streets'] as const).map((m) => (
-                      <Button
-                        key={m}
-                        variant={baseMap === m ? 'default' : 'outline'}
-                        size="sm"
-                        className={baseMap === m ? 'bg-blue-600 hover:bg-blue-700 text-white' : ''}
-                        onClick={() => onBaseMapChange(m)}
-                      >
-                        {m === 'osm' ? 'OSM' : m === 'satellite' ? 'Satellite' : 'Streets'}
-                      </Button>
-                    ))}
-                  </div>
+                  <BasemapSwitcher
+                    value={baseMap === 'streets' ? 'osm' : baseMap}
+                    onChange={(m) => onBaseMapChange(m)}
+                  />
                 </div>
               </div>
             </DropdownMenuContent>

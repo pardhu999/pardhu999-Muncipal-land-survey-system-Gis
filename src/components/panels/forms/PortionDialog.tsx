@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Button } from '../../ui/button';
 import { ScrollArea } from '../../ui/scroll-area';
 import { Camera } from 'lucide-react';
-import { createPortion, type PortionPayload, type PortionResponse } from '../../../api/config/Portionapi';
+import { createPortion, uploadPortionAttachments, type PortionPayload, type PortionResponse } from '../../../api/config/Portionapi';
 
 export interface PortionDialogProps {
   isOpen: boolean;
@@ -70,19 +70,27 @@ export default function PortionDialog({
   const [error, setError] = useState<string | null>(null);
   const [portionImage1, setPortionImage1] = useState<File | null>(null);
   const [portionImage2, setPortionImage2] = useState<File | null>(null);
+  /** Set after first Save Portion (API response); then Portion Image 1/2 are shown and second save uploads images. */
+  const [receivedPortionId, setReceivedPortionId] = useState<string | null>(null);
 
   const portionImage1Ref = useRef<HTMLInputElement>(null);
   const portionImage2Ref = useRef<HTMLInputElement>(null);
+  /** After first save we get portionId from API; don't reset form when parent re-renders (e.g. portionIdPreview changes). */
+  const hasReceivedPortionIdRef = useRef(false);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      hasReceivedPortionIdRef.current = false;
+      return;
+    }
 
     if (portionToEdit) {
+      hasReceivedPortionIdRef.current = true;
       const props = portionToEdit.properties || {};
       setFormData({
         parcel_id: props.parcel_id || '',
         building_id: props.building_id || buildingId,
-        portion_id: props.portion_id || portionIdPreview,
+        portion_id: (props.portion_id ?? (props as Record<string, unknown>).portionId) as string || portionIdPreview,
         assessment_no: props.assessment_no || '',
         owner_name: props.owner_name || '',
         water_usage: props.water_usage || '',
@@ -106,19 +114,22 @@ export default function PortionDialog({
         registration_plinth_area: props.registration_plinth_area || '',
         occupancy_certificate_number: props.occupancy_certificate_number || ''
       });
-    } else {
+      setReceivedPortionId(((props.portion_id ?? (props as Record<string, unknown>).portionId) as string) || null);
+      setPortionImage1(null);
+      setPortionImage2(null);
+    } else if (!hasReceivedPortionIdRef.current) {
       setFormData({
         ...createEmptyFormState(),
         parcel_id: parcelId || '',
         building_id: buildingId,
         portion_id: portionIdPreview
       });
+      setReceivedPortionId(null);
+      setPortionImage1(null);
+      setPortionImage2(null);
     }
-
-    setPortionImage1(null);
-    setPortionImage2(null);
     setError(null);
-  }, [portionToEdit, isOpen, portionIdPreview, buildingId]);
+  }, [portionToEdit, isOpen, portionIdPreview, buildingId, parcelId]);
 
   const handleChange = (field: string, value: any) => {
     setFormData({ ...formData, [field]: value });
@@ -130,55 +141,62 @@ export default function PortionDialog({
 
     try {
       const timestamp = new Date().toISOString();
-      const portionIdentifier = formData.portion_id || portionIdPreview;
 
-      const payload: PortionPayload = {
-        pclId: formData.parcel_id || '',
-        bldId: buildingId,
-        assmNo: formData.assessment_no || undefined,
-        ownName: formData.owner_name || undefined,
-        waterUsg: formData.water_usage || undefined,
-        wcnType: formData.water_connection_type || undefined,
-        wcnTapNo: formData.water_connection_number || undefined,
-        elcNo: formData.electric_connection_number || undefined,
-        floorNo: formData.floor_no || undefined,
-        occSt: formData.occupancy_status || undefined,
-        consType: formData.construction_type || undefined,
-        flUse: formData.floor_usage || undefined,
-        flDet: formData.floor_details || undefined,
-        floorAr: formData.floor_area || undefined,
-        mobNo: formData.mobile_number || undefined,
-        gisId: undefined,
-        guardian: formData.guardian || undefined,
-        gender: formData.gender || undefined,
-        oaadharNo: formData.aadhar_no || undefined,
-        tenName: formData.tenant_name || undefined,
-        buildPNo: formData.building_permission || undefined,
-        regDocNo: formData.registration_document_number || undefined,
-        regPlAr: formData.registration_plinth_area || undefined,
-        occDocNo: formData.occupancy_certificate_number || undefined,
-        emailId: formData.mail_id || undefined,
-      };
+      if (!receivedPortionId) {
+        // First save: POST portion data, get portion_id from response, show in card and reveal image fields
+        const payload: PortionPayload = {
+          pclId: formData.parcel_id || '',
+          bldId: buildingId,
+          assmNo: formData.assessment_no || undefined,
+          ownName: formData.owner_name || undefined,
+          waterUsg: formData.water_usage || undefined,
+          wcnType: formData.water_connection_type || undefined,
+          wcnTapNo: formData.water_connection_number || undefined,
+          elcNo: formData.electric_connection_number || undefined,
+          floorNo: formData.floor_no || undefined,
+          occSt: formData.occupancy_status || undefined,
+          consType: formData.construction_type || undefined,
+          flUse: formData.floor_usage || undefined,
+          flDet: formData.floor_details || undefined,
+          floorAr: formData.floor_area || undefined,
+          mobNo: formData.mobile_number || undefined,
+          gisId: undefined,
+          guardian: formData.guardian || undefined,
+          gender: formData.gender || undefined,
+          oaadharNo: formData.aadhar_no || undefined,
+          tenName: formData.tenant_name || undefined,
+          buildPNo: formData.building_permission || undefined,
+          regDocNo: formData.registration_document_number || undefined,
+          regPlAr: formData.registration_plinth_area || undefined,
+          occDocNo: formData.occupancy_certificate_number || undefined,
+          emailId: formData.mail_id || undefined,
+        };
 
-      const response: PortionResponse = await createPortion(payload);
+        const response: PortionResponse = await createPortion(payload);
+        hasReceivedPortionIdRef.current = true;
+        setReceivedPortionId(response.portionId);
+        setFormData(prev => ({ ...prev, portion_id: response.portionId }));
 
-      const newPortion: Feature = {
-        id: portionToEdit?.id || response.portionId,
-        type: 'portion',
-        parentId: parentFeatureId || buildingId,
-        status: 'draft',
-        properties: {
-          ...formData,
-          parcel_id: response.pclId,
-          building_id: response.bldId,
-          portion_id: response.portionId,
-          created_at: portionToEdit?.properties?.created_at || timestamp,
-          updated_at: timestamp
-        }
-      };
-
-      onPortionCreated(newPortion);
-      onClose();
+        const newPortion: Feature = {
+          id: portionToEdit?.id || response.portionId,
+          type: 'portion',
+          parentId: parentFeatureId || buildingId,
+          status: 'draft',
+          properties: {
+            ...formData,
+            portion_id: response.portionId,
+            parcel_id: response.pclId,
+            building_id: response.bldId,
+            created_at: portionToEdit?.properties?.created_at || timestamp,
+            updated_at: timestamp
+          }
+        };
+        onPortionCreated(newPortion);
+      } else {
+        // Second save: upload portion images with portion_id, then close
+        await uploadPortionAttachments(receivedPortionId, portionImage1, portionImage2);
+        onClose();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save portion.');
     } finally {
@@ -385,25 +403,27 @@ export default function PortionDialog({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 mt-4">
-              <div className="space-y-2">
-                <Label>Portion Image 1</Label>
-                <input type="file" accept="image/*" className="hidden" ref={portionImage1Ref} onChange={(e) => setPortionImage1(e.target.files?.[0] || null)} />
-                <Button type="button" variant="outline" className="w-full h-20 flex flex-col gap-2" onClick={() => portionImage1Ref.current?.click()}>
-                  <Camera className="w-5 h-5 text-slate-400" />
-                  <span className="text-xs text-slate-500">{portionImage1?.name || 'Upload'}</span>
-                </Button>
-              </div>
+            {receivedPortionId && (
+              <div className="grid grid-cols-2 gap-4 mt-4">
+                <div className="space-y-2">
+                  <Label>Portion Image 1</Label>
+                  <input type="file" accept="image/*" className="hidden" ref={portionImage1Ref} onChange={(e) => setPortionImage1(e.target.files?.[0] || null)} />
+                  <Button type="button" variant="outline" className="w-full h-20 flex flex-col gap-2" onClick={() => portionImage1Ref.current?.click()}>
+                    <Camera className="w-5 h-5 text-slate-400" />
+                    <span className="text-xs text-slate-500">{portionImage1?.name || 'Upload'}</span>
+                  </Button>
+                </div>
 
-              <div className="space-y-2">
-                <Label>Portion Image 2</Label>
-                <input type="file" accept="image/*" className="hidden" ref={portionImage2Ref} onChange={(e) => setPortionImage2(e.target.files?.[0] || null)} />
-                <Button type="button" variant="outline" className="w-full h-20 flex flex-col gap-2" onClick={() => portionImage2Ref.current?.click()}>
-                  <Camera className="w-5 h-5 text-slate-400" />
-                  <span className="text-xs text-slate-500">{portionImage2?.name || 'Upload'}</span>
-                </Button>
+                <div className="space-y-2">
+                  <Label>Portion Image 2</Label>
+                  <input type="file" accept="image/*" className="hidden" ref={portionImage2Ref} onChange={(e) => setPortionImage2(e.target.files?.[0] || null)} />
+                  <Button type="button" variant="outline" className="w-full h-20 flex flex-col gap-2" onClick={() => portionImage2Ref.current?.click()}>
+                    <Camera className="w-5 h-5 text-slate-400" />
+                    <span className="text-xs text-slate-500">{portionImage2?.name || 'Upload'}</span>
+                  </Button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </ScrollArea>
 
@@ -412,7 +432,7 @@ export default function PortionDialog({
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={handleSave} disabled={isSaving}>
-            {isSaving ? 'Saving...' : portionToEdit ? 'Update Portion' : 'Save Portion'}
+            {isSaving ? 'Saving...' : receivedPortionId ? 'Upload Images & Close' : portionToEdit ? 'Update Portion' : 'Save Portion'}
           </Button>
         </DialogFooter>
       </DialogContent>

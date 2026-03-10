@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useState, useMemo, forwardRef, useImperativeHandle } from 'react';
 import { Feature, Point, DrawMode, Layer, LatLngTuple } from '../types';
 import L from 'leaflet';
+import { GEOSERVER_WMS_URL, GEOSERVER_WMS_LAYERS, GEOSERVER_WMS_BOUNDS } from '../../constants/geoserver';
 
 export interface MapCanvasRef {
   zoomIn: () => void;
@@ -269,11 +270,11 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
 
     if (latLngs.length === 1) {
       const [lat, lng] = latLngs[0];
-      const targetZoom = Math.max(mapInstance.getZoom(), 18);
+      const targetZoom = Math.min(Math.max(mapInstance.getZoom(), 16), 18);
       mapInstance.setView([lat, lng], targetZoom);
     } else {
       const bounds = L.latLngBounds(latLngs.map(([lat, lng]) => [lat, lng] as [number, number]));
-      mapInstance.fitBounds(bounds, { padding: [80, 80] });
+      mapInstance.fitBounds(bounds, { padding: [160, 160], maxZoom: 18 });
     }
 
     // Clear any in-progress drawing when focusing a feature from QA/QC
@@ -456,49 +457,101 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     };
   }, []);
 
-  // Update base layer when baseMap (osm / satellite / streets) changes
+  // Update base layer when baseMap (osm / satellite / streets) changes.
+  // Only one basemap at a time: remove previous base layer before adding the new one.
+  // Preserve current center and zoom when switching so OSM ↔ Satellite keeps the same view.
   useEffect(() => {
     if (!mapRef.current) return;
 
-    const tileUrls: Record<typeof baseMap, string> = {
-      osm: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-      satellite: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      streets: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-    };
-    const attributions: Record<typeof baseMap, string> = {
-      osm: '© OpenStreetMap contributors',
-      satellite: '© Esri',
-      streets: '© CARTO',
-    };
+    const map = mapRef.current;
+    const savedCenter = map.getCenter();
+    const savedZoom = map.getZoom();
 
     if (baseLayerRef.current) {
-      mapRef.current.removeLayer(baseLayerRef.current);
+      map.removeLayer(baseLayerRef.current);
       baseLayerRef.current = null;
     }
-    const baseLayer = L.tileLayer(tileUrls[baseMap], {
-      attribution: attributions[baseMap],
-      maxZoom: baseMap === 'satellite' ? 19 : 19,
-      minZoom: 1,
-    });
-    baseLayer.addTo(mapRef.current);
-    baseLayerRef.current = baseLayer;
-    mapRef.current.invalidateSize();
-  }, [baseMap]);
 
-  // Update TIFF tile layer when tileLayerUrl changes
+    let baseLayer: L.TileLayer | L.TileLayer.WMS;
+
+    if (baseMap === 'satellite') {
+      baseLayer = L.tileLayer.wms(GEOSERVER_WMS_URL, {
+        layers: GEOSERVER_WMS_LAYERS,
+        format: 'image/png',
+        transparent: true,
+        attribution: 'GeoServer WMS',
+        maxZoom: 22,
+        minZoom: 1,
+        opacity: 1,
+      });
+      baseLayer.addTo(map);
+      baseLayerRef.current = baseLayer;
+
+      // So unloaded/transparent areas show white, not green or theme color
+      const tilePane = map.getPane('tilePane') as HTMLElement | undefined;
+      if (tilePane) tilePane.style.backgroundColor = '#ffffff';
+
+      const satelliteBounds = L.latLngBounds(
+        L.latLng(GEOSERVER_WMS_BOUNDS[0][0], GEOSERVER_WMS_BOUNDS[0][1]),
+        L.latLng(GEOSERVER_WMS_BOUNDS[1][0], GEOSERVER_WMS_BOUNDS[1][1])
+      );
+      map.setMaxBounds(satelliteBounds);
+      (map.options as L.MapOptions).maxBoundsViscosity = 1;
+      map.invalidateSize();
+    } else {
+      map.setMaxBounds(null as unknown as L.LatLngBoundsExpression);
+      (map.options as L.MapOptions).maxBoundsViscosity = 0;
+      const tilePane = map.getPane('tilePane') as HTMLElement | undefined;
+      if (tilePane) tilePane.style.backgroundColor = '';
+      const tileUrls: Record<'osm' | 'streets', string> = {
+        osm: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        streets: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+      };
+      const attributions: Record<'osm' | 'streets', string> = {
+        osm: '© OpenStreetMap contributors',
+        streets: '© CARTO',
+      };
+      baseLayer = L.tileLayer(tileUrls[baseMap], {
+        attribution: attributions[baseMap],
+        maxZoom: 19,
+        minZoom: 1,
+      });
+      baseLayer.addTo(map);
+      baseLayerRef.current = baseLayer;
+    }
+
+    const hideBaseForOverlay = Boolean(tileLayerUrl && baseMap === 'satellite');
+    baseLayerRef.current?.setOpacity(hideBaseForOverlay ? 0 : 1);
+    map.invalidateSize();
+
+    // Restore view so zoom/pan stay the same when switching OSM ↔ Satellite
+    requestAnimationFrame(() => {
+      if (!mapRef.current) return;
+      mapRef.current.setView(savedCenter, savedZoom, { animate: false });
+    });
+  }, [baseMap, tileLayerUrl]);
+
+  // Port Blair / TIFF extent: fix map view to this area when TIFF is active so TIFF image stays fixed in UI
+  const TIFF_BOUNDS = useMemo(
+    () =>
+      L.latLngBounds(
+        [11.48, 92.62], // SW
+        [11.88, 92.88]  // NE
+      ),
+    []
+  );
+
+  // Update TIFF overlay when tileLayerUrl changes. Only used when baseMap === 'satellite' (parent passes null for OSM).
   useEffect(() => {
     if (!mapRef.current) return;
 
-    // Remove existing TIFF tile layer if any
     if (tileLayerRef.current) {
       mapRef.current.removeLayer(tileLayerRef.current);
       tileLayerRef.current = null;
     }
 
-    // Add new TIFF tile layer if URL is provided
     if (tileLayerUrl) {
       const nativeZoom = tileLayerMaxZoom ?? 18;
-      // 1x1 transparent PNG so missing tiles (404) show nothing instead of broken image
       const transparentTile =
         'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
       const tiffTileLayer = L.tileLayer(tileLayerUrl, {
@@ -514,13 +567,16 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       });
       tiffTileLayer.addTo(mapRef.current);
       tileLayerRef.current = tiffTileLayer;
-      
-      // Zoom to Port Blair area when TIFF loads
-      const TIFF_CENTER: [number, number] = [11.6670, 92.7364];
-      mapRef.current.setView(TIFF_CENTER, 15, { animate: true });
+
+      mapRef.current.setMaxBounds(TIFF_BOUNDS);
+      (mapRef.current.options as L.MapOptions).maxBoundsViscosity = 1;
+      mapRef.current.fitBounds(TIFF_BOUNDS, { padding: [0, 0], maxZoom: 18 });
+      if (baseLayerRef.current) baseLayerRef.current.setOpacity(0);
       mapRef.current.invalidateSize();
+    } else {
+      if (baseLayerRef.current) baseLayerRef.current.setOpacity(1);
     }
-  }, [tileLayerUrl, tileLayerMaxZoom]);
+  }, [tileLayerUrl, tileLayerMaxZoom, TIFF_BOUNDS]);
 
   // Add Leaflet GeoJSON layers for ward features (ward_boundary, road, sector)
   useEffect(() => {
@@ -711,20 +767,18 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       drawPolygon(ctx, feature, geometry, layer.color, feature.id === selectedFeature?.id, feature.id === hoveredFeature?.id);
     });
 
-    // Draw assign areas (dashed blue border)
+    // Draw assign areas (solid blue border)
     projectedAssignAreas.forEach(({ id, geometry }) => {
       if (geometry.length < 3) return;
       ctx.beginPath();
       ctx.moveTo(geometry[0].x, geometry[0].y);
       geometry.forEach(p => ctx.lineTo(p.x, p.y));
       ctx.closePath();
-      ctx.setLineDash([8, 4]);
       ctx.strokeStyle = '#2563eb'; // blue
       ctx.lineWidth = 2.5;
       ctx.stroke();
       ctx.fillStyle = 'rgba(37, 99, 235, 0.08)';
       ctx.fill();
-      ctx.setLineDash([]);
     });
 
     // Draw current drawing (parcel, building, or area assign)
@@ -844,8 +898,12 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     ctx.stroke();
     ctx.shadowBlur = 0;
 
-    // Draw points (vertices) only while drawing or in explicit edit mode
-    if (isDrawing || drawMode === 'edit') {
+    // Draw points (vertices) only while drawing, or when in edit mode for the SELECTED feature
+    const shouldShowVertices =
+      isDrawing ||
+      (drawMode === 'edit' && selectedFeature && feature.id === selectedFeature.id);
+
+    if (shouldShowVertices) {
       geometry.forEach((point, index) => {
         const isHovered = drawMode === 'edit' && hoveredVertex === index;
         const isEditing = drawMode === 'edit' && editingVertex === index;
@@ -1347,6 +1405,17 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   }, []);
 
 
+  // When TIFF is on, set map container background dark so left/right borders aren’t white
+  useEffect(() => {
+    if (!mapContainerRef.current) return;
+    const dark = baseMap === 'satellite' || Boolean(tileLayerUrl);
+    mapContainerRef.current.style.backgroundColor = dark ? '#ffffff' : '#e5e7eb';
+    if (mapRef.current) {
+      const tilePane = mapRef.current.getPane('tilePane') as HTMLElement | undefined;
+      if (tilePane) tilePane.style.backgroundColor = dark ? '#ffffff' : '';
+    }
+  }, [baseMap, tileLayerUrl]);
+
   return (
     <div className="relative w-full h-full">
       {/* Leaflet Map Background */}
@@ -1374,46 +1443,6 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
 
 
 
-      {/* Edit Mode Instruction */}
-      {drawMode === 'edit' && selectedFeature && (
-        <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 px-6 py-3 rounded-xl shadow-2xl text-sm border backdrop-blur-sm transition-all duration-300 ${isConstraintViolated
-          ? 'bg-linear-to-r from-red-600 to-red-700 border-red-500/50'
-          : 'bg-linear-to-r from-orange-600 to-orange-700 border-orange-500/50'
-          }`}>
-          <div className="flex items-center gap-3 text-white">
-            {isConstraintViolated ? (
-              <>
-                <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
-                <div>
-                  <div className="font-medium flex items-center gap-2">
-                    ⚠️ Constraint Violation
-                  </div>
-                  <div className="text-xs text-red-100 mt-0.5">
-                    Building must remain inside its parent parcel
-                  </div>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
-                <div>
-                  <div className="font-medium">
-                    Edit Mode Active
-                    {selectedFeature.type === 'building' && ' • Building Boundary Constrained'}
-                  </div>
-                  <div className="text-xs text-orange-100 mt-0.5">
-                    {selectedFeature.type === 'building' && (
-                      <span className="mr-2">🔒 Must stay inside parcel (blue dashed line) •</span>
-                    )}
-                    Drag vertices to modify shape •
-                    <span className="ml-1 px-1.5 py-0.5 bg-white/20 rounded">Esc</span> to exit
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 });

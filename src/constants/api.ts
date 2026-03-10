@@ -2,7 +2,7 @@
 
 
 // Central location for API base URL + endpoints
-const DEFAULT_API_BASE_URL = 'http://52.226.246.79';
+const DEFAULT_API_BASE_URL = 'http://192.168.100.145:8084';
 
 export const API_BASE_URL: string = DEFAULT_API_BASE_URL;
 

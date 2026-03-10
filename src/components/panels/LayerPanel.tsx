@@ -52,44 +52,49 @@ export default function LayerPanel({
     );
   };
 
-  // Helper to extract parcel ID (only PA00001 format)
+  // Helper to extract parcel ID (e.g. PL00000029, PA00001, etc.)
   const getParcelId = (feature: Feature): string => {
     if (feature.type !== 'parcel') return '';
-    const id = feature.properties?.parcel_id || feature.properties?.parcel_row_id || feature.id || '';
-    // Only return if it looks like a parcel ID (starts with PA or similar, not containing -B or -PR)
+    const id =
+      feature.properties?.parcel_id ||
+      feature.properties?.parcel_row_id ||
+      feature.properties?.PCL_ID ||
+      feature.properties?.pclId ||
+      feature.id ||
+      '';
     const idStr = String(id).trim();
-    if (idStr && !idStr.includes('-B') && !idStr.includes('-PR')) {
-      return idStr;
-    }
-    return '';
+    return idStr;
   };
 
-  // Helper to extract building ID (only PA00001-B00001 format)
+  // Helper to extract building ID (e.g. BL00000003, parcel-based IDs, etc.)
   const getBuildingId = (feature: Feature): string => {
     if (feature.type !== 'building') return '';
-    const id = feature.properties?.building_id || feature.properties?.building_row_id || feature.id || '';
+    const id =
+      feature.properties?.BLD_ID ||
+      feature.properties?.bldId ||
+      feature.properties?.building_id ||
+      feature.properties?.building_row_id ||
+      feature.id ||
+      '';
     const idStr = String(id).trim();
-    // Only return if it looks like a building ID (contains -B but not -PR)
-    if (idStr && idStr.includes('-B') && !idStr.includes('-PR')) {
-      return idStr;
-    }
-    return '';
+    return idStr;
   };
 
-  // Helper to extract portion ID (PA00001-B00001-PR00001 format)
+  // Helper to extract portion ID (e.g. AS0000546, assessment_form_row_id/PTIN formats)
   const getPortionId = (feature: Feature): string => {
     if (feature.type !== 'portion') return '';
     // Check for portion ID in various formats
-    const id = feature.properties?.assessment_form_row_id || 
-               feature.properties?.portion_id || 
-               feature.properties?.ptin || 
-               feature.id || '';
+    const id =
+      feature.properties?.portion_id ||
+      feature.properties?.portionId ||
+      feature.properties?.assessment_form_row_id ||
+      feature.properties?.ASSESSMENT_FORM_ROW_ID ||
+      feature.properties?.ptin ||
+      feature.properties?.PTIN ||
+      feature.id ||
+      '';
     const idStr = String(id).trim();
-    // Return portion ID if it contains -PR or is a valid portion identifier
-    if (idStr && (idStr.includes('-PR') || idStr.includes('-PT'))) {
-      return idStr;
-    }
-    return '';
+    return idStr;
   };
 
   // Helper to get the correct area for each feature type

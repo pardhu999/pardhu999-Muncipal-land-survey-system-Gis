@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import LayerPanel from '../panels/LayerPanel';
 import MapLeftToolbar from './MapLeftToolbar';
 import { type WardLayerVisibility, type WardLayerKey } from './MapToolbar';
 import FeaturePanel from '../panels/FeaturePanel';
 import MapCanvas, { type MapCanvasRef } from './MapCanvas';
+import BasemapSwitcher from './BasemapSwitcher';
 import WelcomeGuide from '../dashboard/WelcomeGuide';
 import { Feature, DrawMode, Layer, type LatLngTuple } from '../types';
 import {
@@ -39,8 +40,12 @@ import {
   uploadBuildingAttachments,
   type BuildingResponse,
   type BuildingDetailsResponse,
+  getPortionsByBuildingId,
+  type PortionByBuildingItem,
 } from '../../api/config/Buildingapi';
-import { createAssignArea, getAssignAreas, type AssignAreaRecord } from '../../api/config/Assignarea';
+import { createAssignArea, getAssignAreas, getUsersByRole, assignAreaToUsers, deleteAssignArea, type AssignAreaRecord, type UserByRoleItem } from '../../api/config/Assignarea';
+import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } from '../../api/config/Gobalsearch';
+import { getPortionById, updatePortion, type PortionDetailsResponse } from '../../api/config/Portionapi';
 import { isPointInPolygonLatLng } from '../../utils/geometry';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -218,43 +223,57 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [assignAreaError, setAssignAreaError] = useState<string | null>(null);
   const [assignAreaResult, setAssignAreaResult] = useState<{ areaId: string } | null>(null);
   const [assignAreaListOpen, setAssignAreaListOpen] = useState(false);
+  const [assignUserListOpen, setAssignUserListOpen] = useState(false);
+  const [usersForAssign, setUsersForAssign] = useState<UserByRoleItem[]>([]);
+  const [usersForAssignLoading, setUsersForAssignLoading] = useState(false);
+  const [assignUserSearch, setAssignUserSearch] = useState('');
+  const [selectedAssignUserIds, setSelectedAssignUserIds] = useState<(number | string)[]>([]);
+  const [assignToUsersSaving, setAssignToUsersSaving] = useState(false);
+  const [assignToUsersError, setAssignToUsersError] = useState<string | null>(null);
+  const [assignDeleteModeOn, setAssignDeleteModeOn] = useState(false);
+  const [assignAreaToDelete, setAssignAreaToDelete] = useState<string | null>(null);
+  const [assignDeleteSaving, setAssignDeleteSaving] = useState(false);
+  const [assignDeleteError, setAssignDeleteError] = useState<string | null>(null);
   const [showAssignAreasOnMap, setShowAssignAreasOnMap] = useState(false);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [photoPreviewError, setPhotoPreviewError] = useState<string | null>(null);
+  const [globalSearchQuery, setGlobalSearchQuery] = useState('');
+  const [globalSearchLoading, setGlobalSearchLoading] = useState(false);
+  const [globalSearchError, setGlobalSearchError] = useState<string | null>(null);
+  const [searchSelectedFeatureId, setSearchSelectedFeatureId] = useState<string | null>(null);
+
+  const fetchAndSetAssignAreas = useCallback(async () => {
+    try {
+      const records = await getAssignAreas();
+      const mapped = records.flatMap(record => {
+        if (!record.assignAreaData) return [];
+        try {
+          const parsed = JSON.parse(record.assignAreaData as string);
+          let latLngs: LatLngTuple[] | null = null;
+          if (Array.isArray(parsed.coordinatesLatLng)) {
+            latLngs = parsed.coordinatesLatLng as LatLngTuple[];
+          } else if (Array.isArray(parsed.coordinates)) {
+            latLngs = parsed.coordinates.map(
+              ([lng, lat]: [number, number]) => [lat, lng] as LatLngTuple
+            );
+          }
+          if (!latLngs || latLngs.length < 3) return [];
+          const id = record.assignId || `assign-${Math.random().toString(36).slice(2)}`;
+          return [{ id, latLngGeometry: latLngs }];
+        } catch {
+          return [];
+        }
+      });
+      setAssignAreas(mapped);
+    } catch {
+      setAssignAreas([]);
+    }
+  }, []);
 
   // Load existing assign areas from backend on first mount
   useEffect(() => {
-    const loadAssignAreas = async () => {
-      try {
-        const records = await getAssignAreas();
-        const mapped = records.flatMap(record => {
-          if (!record.assignAreaData) return [];
-          try {
-            const parsed = JSON.parse(record.assignAreaData as string);
-            let latLngs: LatLngTuple[] | null = null;
-            if (Array.isArray(parsed.coordinatesLatLng)) {
-              latLngs = parsed.coordinatesLatLng as LatLngTuple[];
-            } else if (Array.isArray(parsed.coordinates)) {
-              latLngs = parsed.coordinates.map(
-                ([lng, lat]: [number, number]) => [lat, lng] as LatLngTuple
-              );
-            }
-            if (!latLngs || latLngs.length < 3) return [];
-            const id = record.assignId || `assign-${Math.random().toString(36).slice(2)}`;
-            return [{ id, latLngGeometry: latLngs }];
-          } catch {
-            return [];
-          }
-        });
-        if (mapped.length > 0) {
-          setAssignAreas(prev => [...mapped, ...prev]);
-        }
-      } catch {
-        // Fail silently; user can still draw new assign areas
-      }
-    };
-    loadAssignAreas();
-  }, []);
+    fetchAndSetAssignAreas();
+  }, [fetchAndSetAssignAreas]);
 
   const handleInfoModeChange = (on: boolean) => {
     setInfoMode(on);
@@ -326,6 +345,15 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [detailsUpdateError, setDetailsUpdateError] = useState<string | null>(null);
   const [isParcelPhotoUploading, setIsParcelPhotoUploading] = useState(false);
   const [isBuildingPhotoUploading, setIsBuildingPhotoUploading] = useState(false);
+  const [buildingPortions, setBuildingPortions] = useState<PortionByBuildingItem[]>([]);
+  const [isBuildingPortionsLoading, setIsBuildingPortionsLoading] = useState(false);
+  const [buildingPortionsError, setBuildingPortionsError] = useState<string | null>(null);
+  const [selectedPortionId, setSelectedPortionId] = useState<string | null>(null);
+  const [portionDetails, setPortionDetails] = useState<PortionDetailsResponse | null>(null);
+  const [editingPortionDetails, setEditingPortionDetails] = useState<PortionDetailsResponse | null>(null);
+  const [portionDetailsLoading, setPortionDetailsLoading] = useState(false);
+  const [portionDetailsError, setPortionDetailsError] = useState<string | null>(null);
+  const [portionDetailsUpdateError, setPortionDetailsUpdateError] = useState<string | null>(null);
   const mapCanvasRef = useRef<MapCanvasRef>(null);
   const parcelPhotoFileInputRef = useRef<HTMLInputElement | null>(null);
   const buildingPhotoFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -355,6 +383,124 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       setDetailsUpdateError(null);
     }
   }, [showDetailsCard, infoPopupFeature?.type, buildingInfoDetails, parcelInfoDetails]);
+
+  // Load building portions for Property Details modal (bottom Portion List)
+  useEffect(() => {
+    if (!showDetailsCard || infoPopupFeature?.type !== 'building') {
+      setBuildingPortions([]);
+      setBuildingPortionsError(null);
+      setIsBuildingPortionsLoading(false);
+      return;
+    }
+    const bldId = buildingInfoDetails?.bldId;
+    if (!bldId) return;
+    let cancelled = false;
+    setIsBuildingPortionsLoading(true);
+    setBuildingPortionsError(null);
+    getPortionsByBuildingId(bldId)
+      .then((list) => {
+        if (cancelled) return;
+        setBuildingPortions(list);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setBuildingPortions([]);
+        setBuildingPortionsError(err instanceof Error ? err.message : 'Failed to load portions.');
+      })
+      .finally(() => {
+        if (cancelled) return;
+        setIsBuildingPortionsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showDetailsCard, infoPopupFeature?.type, buildingInfoDetails?.bldId]);
+
+  const handleOpenPortionDetails = async (portionId: string) => {
+    const pid = portionId.trim();
+    if (!pid) return;
+
+    // Toggle selection
+    if (selectedPortionId && selectedPortionId === pid) {
+      setSelectedPortionId(null);
+      setPortionDetails(null);
+      setPortionDetailsError(null);
+      setPortionDetailsLoading(false);
+      return;
+    }
+
+    setSelectedPortionId(pid);
+    setPortionDetails(null);
+    setEditingPortionDetails(null);
+    setPortionDetailsLoading(true);
+    setPortionDetailsError(null);
+    setPortionDetailsUpdateError(null);
+    try {
+      const data = await getPortionById(pid);
+      setPortionDetails(data);
+      setEditingPortionDetails({ ...data });
+    } catch (err) {
+      setPortionDetails(null);
+      setEditingPortionDetails(null);
+      setPortionDetailsError(err instanceof Error ? err.message : 'Failed to load portion details.');
+    } finally {
+      setPortionDetailsLoading(false);
+    }
+  };
+
+  const PORTION_READONLY_KEYS = new Set(['portionId']);
+
+  const handleUpdatePortionDetails = async () => {
+    if (!selectedPortionId || !editingPortionDetails) return;
+
+    setPortionDetailsUpdating(true);
+    setPortionDetailsUpdateError(null);
+    try {
+      // Build payload only with API-supported fields
+      const payload: any = {
+        pclId: editingPortionDetails.pclId,
+        bldId: editingPortionDetails.bldId,
+        assmNo: editingPortionDetails.assmNo,
+        ownName: editingPortionDetails.ownName,
+        waterUsg: editingPortionDetails.waterUsg,
+        wcnType: editingPortionDetails.wcnType,
+        photoId: editingPortionDetails.photoId,
+        wcnTapNo: editingPortionDetails.wcnTapNo,
+        elcNo: editingPortionDetails.elcNo,
+        photoId2: editingPortionDetails.photoId2,
+        floorNo: editingPortionDetails.floorNo,
+        occSt: editingPortionDetails.occSt,
+        consType: editingPortionDetails.consType,
+        flUse: editingPortionDetails.flUse,
+        flDet: editingPortionDetails.flDet,
+        floorAr: editingPortionDetails.floorAr,
+        mobNo: editingPortionDetails.mobNo,
+        photoId3: editingPortionDetails.photoId3,
+        photoId4: editingPortionDetails.photoId4,
+        gisId: editingPortionDetails.gisId,
+        guardian: editingPortionDetails.guardian,
+        gender: editingPortionDetails.gender,
+        oaadharNo: editingPortionDetails.oaadharNo,
+        tenName: editingPortionDetails.tenName,
+        buildPNo: editingPortionDetails.buildPNo,
+        regDocNo: editingPortionDetails.regDocNo,
+        regPlAr: editingPortionDetails.regPlAr,
+        occDocNo: editingPortionDetails.occDocNo,
+        propCat: editingPortionDetails.propCat,
+        catDet: editingPortionDetails.catDet,
+        emailId: editingPortionDetails.emailId,
+      };
+
+      await updatePortion(selectedPortionId, payload);
+      const fresh = await getPortionById(selectedPortionId);
+      setPortionDetails(fresh);
+      setEditingPortionDetails({ ...fresh });
+    } catch (err) {
+      setPortionDetailsUpdateError(err instanceof Error ? err.message : 'Failed to update portion.');
+    } finally {
+      setPortionDetailsUpdating(false);
+    }
+  };
 
   const handleWardLayerVisibilityChange = (layer: WardLayerKey, visible: boolean) => {
     setWardLayerVisibility(prev => {
@@ -596,6 +742,174 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     }
   }, [selectedFeatureId, features]);
 
+  const resolveSearchTargetFeature = (q: string, apiResponse: GlobalSearchApiResponse | null): Feature | null => {
+    const query = q.trim();
+    if (!query) return null;
+    const uq = query.toUpperCase();
+
+    const candidates: string[] = [query];
+    if (apiResponse) {
+      const first: GlobalSearchItem | undefined =
+        apiResponse.parcels?.[0] ??
+        apiResponse.buildings?.[0] ??
+        apiResponse.portions?.[0] ??
+        apiResponse.assignAreas?.[0];
+      if (first?.id) candidates.unshift(first.id);
+    }
+
+    const matches = (f: Feature, token: string) => {
+      const ut = token.trim().toUpperCase();
+      if (!ut) return false;
+      const pid = String(f.properties?.parcel_id ?? f.properties?.pclId ?? f.properties?.PCL_ID ?? '').toUpperCase();
+      const bid = String(f.properties?.building_id ?? f.properties?.bldId ?? f.properties?.BLD_ID ?? '').toUpperCase();
+      const porid = String(f.properties?.portion_id ?? (f.properties as any)?.portionId ?? '').toUpperCase();
+      const fid = String(f.id ?? '').toUpperCase();
+      return fid === ut || pid === ut || bid === ut || porid === ut;
+    };
+
+    // Prefer expected type by prefix
+    if (uq.startsWith('PL') || uq.startsWith('PC')) {
+      for (const token of candidates) {
+        const f = features.find((x) => x.type === 'parcel' && matches(x, token));
+        if (f) return f;
+      }
+    }
+    if (uq.startsWith('BL') || uq.startsWith('BD')) {
+      for (const token of candidates) {
+        const f = features.find((x) => x.type === 'building' && matches(x, token));
+        if (f) return f;
+      }
+    }
+    if (uq.startsWith('PN') || uq.startsWith('PT')) {
+      for (const token of candidates) {
+        const f = features.find((x) => x.type === 'portion' && matches(x, token));
+        if (f) return f;
+      }
+    }
+
+    // Fallback: any feature match
+    for (const token of candidates) {
+      const f = features.find((x) => matches(x, token));
+      if (f) return f;
+    }
+    return null;
+  };
+
+  const coordsToLatLng = (coords: number[][]): LatLngTuple[] => {
+    // coords: [[lng, lat], ...]
+    return coords
+      .map((pair) => {
+        const lng = pair?.[0];
+        const lat = pair?.[1];
+        if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+        return [lat, lng] as LatLngTuple;
+      })
+      .filter((x): x is LatLngTuple => x !== null);
+  };
+
+  const ensureParcelOnMap = async (parcelId: string): Promise<Feature | null> => {
+    const existing = features.find((f) => f.type === 'parcel' && String(f.id) === String(parcelId));
+    if (existing?.latLngGeometry?.length) return existing;
+    try {
+      const p = await getParcelById(parcelId);
+      const ring =
+        (p.geometry && (p.geometry as any).coordinates?.[0] ? (p.geometry as any).coordinates[0] : null) ??
+        ((p as any).coordinates ? (p as any).coordinates : null);
+      if (!Array.isArray(ring) || ring.length < 3) return null;
+      const latLngGeometry = coordsToLatLng(ring as number[][]);
+      if (latLngGeometry.length < 3) return null;
+      const feature: Feature = {
+        id: p.pclId ?? parcelId,
+        type: 'parcel',
+        latLngGeometry,
+        coordinateSystem: 'wgs84',
+        properties: { ...p, parcel_id: p.pclId ?? parcelId, pclId: p.pclId ?? parcelId },
+        status: 'draft',
+      };
+      onFeaturesChange((prev) => {
+        const without = prev.filter((f) => !(f.type === 'parcel' && String(f.id) === String(feature.id)));
+        return [...without, feature];
+      });
+      return feature;
+    } catch {
+      return null;
+    }
+  };
+
+  const ensureBuildingOnMap = async (bldId: string): Promise<Feature | null> => {
+    const existing = features.find((f) => f.type === 'building' && String(f.id) === String(bldId));
+    if (existing?.latLngGeometry?.length) return existing;
+    try {
+      const b = await getBuildingById(bldId);
+      const ring =
+        (b.geometry && (b.geometry as any).coordinates?.[0] ? (b.geometry as any).coordinates[0] : null) ??
+        ((b as any).coordinates ? (b as any).coordinates : null);
+      if (!Array.isArray(ring) || ring.length < 3) return null;
+      const latLngGeometry = coordsToLatLng(ring as number[][]);
+      if (latLngGeometry.length < 3) return null;
+      const feature: Feature = {
+        id: b.bldId ?? bldId,
+        type: 'building',
+        latLngGeometry,
+        coordinateSystem: 'wgs84',
+        properties: { ...b, building_id: b.bldId ?? bldId, bldId: b.bldId ?? bldId, pclId: (b as any).pclId },
+        parentId: (b as any).pclId ? String((b as any).pclId) : undefined,
+        status: 'draft',
+      };
+      onFeaturesChange((prev) => {
+        const without = prev.filter((f) => !(f.type === 'building' && String(f.id) === String(feature.id)));
+        return [...without, feature];
+      });
+      return feature;
+    } catch {
+      return null;
+    }
+  };
+
+  const handleGlobalSearch = async () => {
+    const q = globalSearchQuery.trim();
+    if (!q) return;
+
+    setGlobalSearchLoading(true);
+    setGlobalSearchError(null);
+
+    let apiResponse: GlobalSearchApiResponse | null = null;
+    try {
+      apiResponse = await globalSearch(q);
+    } catch (err) {
+      // If API fails, still try to locate locally in already-loaded features
+      setGlobalSearchError(err instanceof Error ? err.message : 'Search failed.');
+    } finally {
+      setGlobalSearchLoading(false);
+    }
+
+    // If API provides an ID but feature isn't drawn yet, fetch geometry by ID
+    const uq = q.toUpperCase();
+    const apiId =
+      apiResponse?.parcels?.[0]?.id ??
+      apiResponse?.buildings?.[0]?.id ??
+      apiResponse?.portions?.[0]?.id ??
+      null;
+
+    let target: Feature | null = resolveSearchTargetFeature(q, apiResponse);
+    if (!target && apiId) {
+      if (uq.startsWith('PL') || uq.startsWith('PC') || apiResponse?.parcels?.some((p) => p.id === apiId)) {
+        target = await ensureParcelOnMap(apiId);
+      } else if (uq.startsWith('BL') || uq.startsWith('BD') || apiResponse?.buildings?.some((b) => b.id === apiId)) {
+        target = await ensureBuildingOnMap(apiId);
+      }
+    }
+
+    if (!target) {
+      if (!globalSearchError) setGlobalSearchError('No matching parcel/building found.');
+      return;
+    }
+
+    setSelectedFeature(target);
+    setIsFeaturePanelOpen(false);
+    setSearchSelectedFeatureId(String(target.id));
+  };
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -668,7 +982,9 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
 
   const handleFeatureClick = async (feature: Feature) => {
     if (String(feature.type) === 'ward_boundary') return; // Don't open details panel for ward boundary
-    // Building: show only left Building Info popup when in info mode; do not open right panel
+
+    // Building: when Info mode is ON, show only left Building Info popup.
+    // When Info mode is OFF, just select the building (for highlight / label) without opening the right panel.
     if (feature.type === 'building') {
       if (infoMode) {
         // Ensure the main details panel stays closed in Info mode
@@ -695,6 +1011,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             setIsBuildingInfoLoading(false);
           }
         }
+      } else {
+        // Info OFF: select building so it highlights and its ID shows on the map label
+        setSelectedFeature(feature);
+        setIsFeaturePanelOpen(false);
       }
       return;
     }
@@ -741,14 +1061,66 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
 
   const handlePropertyDetailsUpdate = async () => {
     setDetailsUpdateError(null);
+    setPortionDetailsUpdateError(null);
+
     if (infoPopupFeature?.type === 'building' && editingBuildingDetails?.bldId) {
       setIsDetailsUpdating(true);
       try {
-        const { bldId, geometry, coordinates, ...payload } = editingBuildingDetails as BuildingDetailsResponse & { geometry?: unknown; coordinates?: unknown };
+        // 1) Update building
+        const { bldId, geometry, coordinates, ...payload } =
+          editingBuildingDetails as BuildingDetailsResponse & { geometry?: unknown; coordinates?: unknown };
         await updateBuilding(editingBuildingDetails.bldId, payload);
-        const updated = await getBuildingById(editingBuildingDetails.bldId);
-        setBuildingInfoDetails(updated);
-        setEditingBuildingDetails(updated);
+        const updatedBuilding = await getBuildingById(editingBuildingDetails.bldId);
+        setBuildingInfoDetails(updatedBuilding);
+        setEditingBuildingDetails(updatedBuilding);
+
+        // 2) If a portion is selected, update portion as well
+        if (selectedPortionId && editingPortionDetails) {
+          const payloadPortion: PortionPayload = {
+            pclId: (editingPortionDetails.pclId as string) || '',
+            bldId: (editingPortionDetails.bldId as string) || editingBuildingDetails.bldId,
+            assmNo: editingPortionDetails.assmNo as string | undefined,
+            ownName: editingPortionDetails.ownName as string | undefined,
+            waterUsg: editingPortionDetails.waterUsg as string | undefined,
+            wcnType: editingPortionDetails.wcnType as string | undefined,
+            photoId: editingPortionDetails.photoId as string | undefined,
+            wcnTapNo: editingPortionDetails.wcnTapNo as string | undefined,
+            elcNo: editingPortionDetails.elcNo as string | undefined,
+            photoId2: editingPortionDetails.photoId2 as string | undefined,
+            floorNo: editingPortionDetails.floorNo as string | undefined,
+            occSt: editingPortionDetails.occSt as string | undefined,
+            consType: editingPortionDetails.consType as string | undefined,
+            flUse: editingPortionDetails.flUse as string | undefined,
+            flDet: editingPortionDetails.flDet as string | undefined,
+            floorAr: editingPortionDetails.floorAr as number | undefined,
+            mobNo: editingPortionDetails.mobNo as string | undefined,
+            photoId3: editingPortionDetails.photoId3 as string | undefined,
+            photoId4: editingPortionDetails.photoId4 as string | undefined,
+            gisId: editingPortionDetails.gisId as string | undefined,
+            guardian: editingPortionDetails.guardian as string | undefined,
+            gender: editingPortionDetails.gender as string | undefined,
+            oaadharNo: editingPortionDetails.oaadharNo as string | undefined,
+            tenName: editingPortionDetails.tenName as string | undefined,
+            buildPNo: editingPortionDetails.buildPNo as string | undefined,
+            regDocNo: editingPortionDetails.regDocNo as string | undefined,
+            regPlAr: editingPortionDetails.regPlAr as string | undefined,
+            occDocNo: editingPortionDetails.occDocNo as string | undefined,
+            propCat: editingPortionDetails.propCat as string | undefined,
+            catDet: editingPortionDetails.catDet as string | undefined,
+            emailId: editingPortionDetails.emailId as string | undefined,
+          };
+
+          try {
+            await updatePortion(selectedPortionId, payloadPortion);
+            const fresh = await getPortionById(selectedPortionId);
+            setPortionDetails(fresh);
+            setEditingPortionDetails({ ...fresh });
+          } catch (err) {
+            setPortionDetailsUpdateError(
+              err instanceof Error ? err.message : 'Failed to update portion.'
+            );
+          }
+        }
       } catch (err) {
         setDetailsUpdateError(err instanceof Error ? err.message : 'Failed to update building.');
       } finally {
@@ -851,6 +1223,96 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       setAssignAreaError(err instanceof Error ? err.message : 'Failed to save assign area.');
     } finally {
       setAssignAreaSaving(false);
+    }
+  };
+
+  const handleAssignRoleClick = async (role: 'FIELD_OFFICER' | 'SUPERVISOR') => {
+    setAssignUserListOpen(true);
+    setUsersForAssign([]);
+    setUsersForAssignLoading(true);
+    setAssignUserSearch('');
+    setSelectedAssignUserIds([]);
+    setAssignToUsersError(null);
+    try {
+      const list = await getUsersByRole(role);
+      setUsersForAssign(list);
+    } catch {
+      setUsersForAssign([]);
+    } finally {
+      setUsersForAssignLoading(false);
+    }
+  };
+
+  const handleAssignUserListClose = () => {
+    setAssignUserListOpen(false);
+    setUsersForAssign([]);
+    setAssignUserSearch('');
+    setSelectedAssignUserIds([]);
+    setAssignAreaResult(null);
+    setAssignToUsersError(null);
+  };
+
+  const handleAssignAreaClick = (areaId: string) => {
+    if (assignDeleteModeOn) {
+      setAssignAreaToDelete(areaId);
+      setAssignDeleteError(null);
+    } else {
+      setAssignAreaResult({ areaId });
+    }
+  };
+
+  const handleAssignDeleteConfirmClose = () => {
+    if (!assignDeleteSaving) {
+      setAssignAreaToDelete(null);
+      setAssignDeleteError(null);
+    }
+  };
+
+  const handleAssignDeleteConfirmYes = async () => {
+    const areaId = assignAreaToDelete;
+    if (!areaId) return;
+    setAssignDeleteSaving(true);
+    setAssignDeleteError(null);
+    try {
+      await deleteAssignArea(areaId);
+      setAssignAreas((prev) => prev.filter((a) => a.id !== areaId));
+      setAssignAreaToDelete(null);
+      await fetchAndSetAssignAreas();
+    } catch (err) {
+      setAssignDeleteError(err instanceof Error ? err.message : 'Failed to delete assign area.');
+    } finally {
+      setAssignDeleteSaving(false);
+    }
+  };
+
+  const handleToggleAssignUser = (id: number | string) => {
+    setSelectedAssignUserIds((prev) => {
+      const s = String(id);
+      if (prev.some((x) => String(x) === s)) return prev.filter((x) => String(x) !== s);
+      return [...prev, id];
+    });
+  };
+
+  const handleSaveAndCloseAssignUsers = async () => {
+    const assignId = assignAreaResult?.areaId;
+    if (!assignId) {
+      setAssignToUsersError('No area selected.');
+      return;
+    }
+    const userIds = selectedAssignUserIds.map((id) => (typeof id === 'string' ? parseInt(id, 10) : id)).filter((n) => !Number.isNaN(n));
+    if (userIds.length === 0) {
+      setAssignToUsersError('Select at least one user.');
+      return;
+    }
+    setAssignToUsersSaving(true);
+    setAssignToUsersError(null);
+    try {
+      await assignAreaToUsers(assignId, userIds);
+      handleAssignUserListClose();
+    } catch (err) {
+      setAssignToUsersError(err instanceof Error ? err.message : 'Failed to assign area to users.');
+    } finally {
+      setAssignToUsersSaving(false);
     }
   };
 
@@ -1158,9 +1620,23 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                   <input
                     type="text"
                     placeholder="Search anything..."
+                    value={globalSearchQuery}
+                    disabled={globalSearchLoading}
+                    onChange={(e) => {
+                      setGlobalSearchQuery(e.target.value);
+                      if (globalSearchError) setGlobalSearchError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleGlobalSearch();
+                    }}
                     className="w-full h-10 pl-10 pr-4 bg-white/95 border border-slate-200 rounded-lg shadow-lg text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   />
                 </div>
+                {globalSearchError && (
+                  <div className="mt-1 text-xs text-red-600 bg-white/90 rounded px-2 py-1 border border-red-200">
+                    {globalSearchError}
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -1189,13 +1665,17 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               isLoadingWards={isLoadingWards}
               infoMode={infoMode}
               onInfoModeChange={handleInfoModeChange}
-              onOpenAssignAreas={() => {
-                // Toggle only the visibility of assign areas on the map.
-                // No popup should open automatically.
-                setShowAssignAreasOnMap((prev) => !prev);
-                }}
+              onOpenAssignAreas={async () => {
+                const nextShow = !showAssignAreasOnMap;
+                if (nextShow) {
+                  await fetchAndSetAssignAreas();
+                }
+                setShowAssignAreasOnMap(nextShow);
+              }}
                 isAssignViewOn={showAssignAreasOnMap}
                 isAssignDrawOn={drawMode === 'area_assign'}
+                isAssignDeleteOn={assignDeleteModeOn}
+                onToggleAssignDelete={() => setAssignDeleteModeOn((on) => !on)}
               />
             </div>
           </div>
@@ -1210,9 +1690,23 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               <input
                 type="text"
                 placeholder="Search anything..."
+                value={globalSearchQuery}
+                disabled={globalSearchLoading}
+                onChange={(e) => {
+                  setGlobalSearchQuery(e.target.value);
+                  if (globalSearchError) setGlobalSearchError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleGlobalSearch();
+                }}
                 className="w-full h-10 pl-10 pr-4 bg-white/95 border border-slate-200 rounded-lg shadow-lg text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
+            {globalSearchError && (
+              <div className="mt-1 text-xs text-red-600 bg-white/90 rounded px-2 py-1 border border-red-200">
+                {globalSearchError}
+              </div>
+            )}
           </div>
 
           {/* Fullscreen - top right of map */}
@@ -1401,7 +1895,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
 
             {/* Property Details card (full details modal when View is clicked) */}
             <Dialog open={showDetailsCard} onOpenChange={setShowDetailsCard}>
-              <DialogContent className="w-[95vw] max-w-6xl max-h-[85vh] flex flex-col p-0 gap-0">
+              <DialogContent className="w-[98vw] sm:max-w-[90vw] max-w-[90vw] max-h-[85vh] flex flex-col p-0 gap-0">
                 <DialogHeader className="px-6 py-4 bg-[#1e3a5f] text-white shrink-0 rounded-t-lg">
                   <DialogTitle className="text-white text-lg">Property Details</DialogTitle>
                 </DialogHeader>
@@ -1496,6 +1990,122 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                               </div>
                             );
                           })}
+                      </div>
+
+                      {/* Portion List (from GET /api/portions/building/{buildingId}) */}
+                      <div className="mt-6">
+                        <h4 className="text-sm font-medium text-slate-700 mb-3">Portion List</h4>
+                        {buildingPortionsError && (
+                          <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                            {buildingPortionsError}
+                          </div>
+                        )}
+                        {isBuildingPortionsLoading ? (
+                          <div className="text-sm text-slate-500">Loading portions...</div>
+                        ) : buildingPortions.length === 0 ? (
+                          <div className="text-sm text-slate-500">No portions found for this building.</div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            {buildingPortions.map((p, idx) => {
+                              const pid = (p.portionId ?? p.portion_id ?? p.id ?? `portion-${idx}`) as string;
+                              const isSelected = selectedPortionId === String(pid);
+                              return (
+                                <button
+                                  key={String(pid)}
+                                  type="button"
+                                  onClick={() => handleOpenPortionDetails(String(pid))}
+                                  className={`rounded-lg border p-3 text-sm text-left transition-colors ${
+                                    isSelected
+                                      ? 'border-blue-500 bg-blue-50'
+                                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <div className="font-medium text-slate-800">{pid}</div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Portion Details (same page) */}
+                        {selectedPortionId && (
+                          <div className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
+                            <div className="flex items-center justify-between gap-2 mb-3">
+                              <h5 className="text-sm font-medium text-slate-800">
+                                Portion Details: {selectedPortionId}
+                              </h5>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-8 text-xs"
+                                onClick={() => {
+                                  setSelectedPortionId(null);
+                                  setPortionDetails(null);
+                                  setEditingPortionDetails(null);
+                                  setPortionDetailsError(null);
+                                  setPortionDetailsLoading(false);
+                                  setPortionDetailsUpdateError(null);
+                                  setPortionDetailsUpdating(false);
+                                }}
+                              >
+                                Close
+                              </Button>
+                            </div>
+
+                            {portionDetailsError && (
+                              <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                                {portionDetailsError}
+                              </div>
+                            )}
+                            {portionDetailsUpdateError && (
+                              <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                                {portionDetailsUpdateError}
+                              </div>
+                            )}
+                            {portionDetailsLoading ? (
+                              <div className="text-sm text-slate-500">Loading portion details...</div>
+                            ) : editingPortionDetails ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 text-sm">
+                                {Object.entries(editingPortionDetails)
+                                  .filter(([key]) => {
+                                    if (key.startsWith('_')) return false;
+                                    // hide non-form keys
+                                    if (key === 'geometry' || key === 'coordinates') return false;
+                                    return true;
+                                  })
+                                  .map(([key, value]) => {
+                                    const label = getPropertyDetailsLabel(key);
+                                    const isReadOnly = PORTION_READONLY_KEYS.has(key) || key === 'pclId' || key === 'bldId';
+                                    const displayValue =
+                                      value === null || value === undefined
+                                        ? ''
+                                        : typeof value === 'object'
+                                          ? JSON.stringify(value)
+                                          : String(value);
+                                    return (
+                                      <div key={key} className="flex flex-col gap-0.5">
+                                        <Label className="text-slate-500 text-xs">{label}</Label>
+                                        <Input
+                                          value={displayValue}
+                                          disabled={isReadOnly}
+                                          placeholder={getPropertyDetailsPlaceholder(key)}
+                                          className="h-9 text-xs bg-white"
+                                          onChange={(e) =>
+                                            setEditingPortionDetails((prev) =>
+                                              prev ? { ...prev, [key]: e.target.value } : null
+                                            )
+                                          }
+                                        />
+                                      </div>
+                                    );
+                                  })}
+                              </div>
+                            ) : (
+                              <div className="text-sm text-slate-500">No data.</div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </>
                   )}
@@ -1608,18 +2218,16 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               layers={layers}
               drawMode={drawMode}
               selectedFeature={selectedFeature}
-              selectedFeatureId={selectedFeatureId}
+              selectedFeatureId={selectedFeatureId ?? searchSelectedFeatureId}
               baseMap={baseMap}
-              tileLayerUrl={tileLayerUrl}
+              tileLayerUrl={baseMap === 'satellite' ? tileLayerUrl : null}
               tileLayerMaxZoom={tileLayerMaxZoom}
               onFeatureCreated={handleFeatureCreated}
               onFeatureClick={handleFeatureClick}
               onFeatureUpdate={handleFeatureUpdate}
               assignAreas={showAssignAreasOnMap ? assignAreas : []}
               onAreaAssignComplete={handleAreaAssignComplete}
-              onAssignAreaClick={(areaId) => {
-                setAssignAreaResult({ areaId });
-              }}
+              onAssignAreaClick={handleAssignAreaClick}
             />
 
           </div>
@@ -1735,7 +2343,43 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           </DialogContent>
         </Dialog>
 
-        {/* Area Assignment popup – after API success */}
+        {/* Delete assign area – confirm when delete mode is on and user clicks a drawn area */}
+        <Dialog open={!!assignAreaToDelete} onOpenChange={(open) => !open && handleAssignDeleteConfirmClose()}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
+                Delete assign area
+              </DialogTitle>
+            </DialogHeader>
+            <p className="text-sm text-slate-700 py-2">
+              Are you sure you want to delete assign area <strong>{assignAreaToDelete}</strong>?
+            </p>
+            {assignDeleteError && (
+              <div className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {assignDeleteError}
+              </div>
+            )}
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleAssignDeleteConfirmClose}
+                disabled={assignDeleteSaving}
+              >
+                No
+              </Button>
+              <Button
+                type="button"
+                onClick={handleAssignDeleteConfirmYes}
+                disabled={assignDeleteSaving}
+              >
+                {assignDeleteSaving ? 'Deleting...' : 'Yes'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Area Assignment popup – after API success; Field Officer / Supervisor open user list */}
         <Dialog open={!!assignAreaResult} onOpenChange={(open) => !open && setAssignAreaResult(null)}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
@@ -1748,19 +2392,107 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 type="button"
                 variant="outline"
                 className="flex-1"
-                onClick={() => setAssignAreaResult(null)}
+                onClick={() => handleAssignRoleClick('FIELD_OFFICER')}
               >
-                Manager
+                Field Officer
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 className="flex-1"
-                onClick={() => setAssignAreaResult(null)}
+                onClick={() => handleAssignRoleClick('SUPERVISOR')}
               >
-                Surveyor
+                Supervisor
               </Button>
             </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Work assignment – user list by role (after clicking Field Officer or Supervisor) */}
+        <Dialog open={assignUserListOpen} onOpenChange={(open) => !open && handleAssignUserListClose()}>
+          <DialogContent className="sm:max-w-lg max-h-[85vh] flex flex-col">
+            <DialogHeader className="shrink-0">
+              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg flex items-center justify-between gap-2">
+                <span>
+                  Work assignment of {assignAreaResult?.areaId ?? 'area'}
+                </span>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="text-white hover:bg-white/20 h-8 w-8"
+                    onClick={handleAssignUserListClose}
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </Button>
+                </div>
+              </DialogTitle>
+            </DialogHeader>
+            <div className="px-1 pb-2">
+              <Input
+                type="text"
+                placeholder="Smart search"
+                value={assignUserSearch}
+                onChange={(e) => setAssignUserSearch(e.target.value)}
+                className="w-full h-9 text-sm border-slate-200"
+              />
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto border border-slate-200 rounded-lg">
+              {usersForAssignLoading ? (
+                <div className="p-6 text-center text-sm text-slate-500">Loading users...</div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2">
+                  {usersForAssign
+                    .filter((u) => {
+                      const name = (u.fullName ?? u.name ?? '').toString().toLowerCase();
+                      const phone = (u.contactNo ?? u.phone ?? '').toString();
+                      const alias = (u.alias ?? u.userName ?? u.email ?? u.id ?? '').toString().toLowerCase();
+                      const q = assignUserSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return name.includes(q) || phone.includes(q) || alias.includes(q);
+                    })
+                    .map((u) => {
+                      const id = u.id ?? u.userId ?? '';
+                      const name = u.fullName ?? u.name ?? '—';
+                      const phone = u.contactNo ?? u.phone ?? '—';
+                      const alias = u.alias ?? u.userName ?? u.email ?? String(id);
+                      const isSelected = selectedAssignUserIds.some((x) => String(x) === String(id));
+                      return (
+                        <button
+                          key={String(id)}
+                          type="button"
+                          onClick={() => handleToggleAssignUser(id)}
+                          className={`text-left p-3 rounded-lg border transition-colors ${
+                            isSelected ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="font-medium text-slate-800 text-sm">{name}</div>
+                          <div className="text-xs text-slate-600 mt-0.5">{phone}</div>
+                          <div className="text-xs text-slate-500 mt-0.5">{alias}</div>
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
+              {!usersForAssignLoading && usersForAssign.length === 0 && (
+                <div className="p-6 text-center text-sm text-slate-500">No users found.</div>
+              )}
+            </div>
+            {assignToUsersError && (
+              <div className="rounded-md border border-red-200 bg-red-50 p-2 text-sm text-red-700">
+                {assignToUsersError}
+              </div>
+            )}
+            <DialogFooter className="shrink-0 pt-4 border-t border-slate-200">
+              <Button type="button" variant="outline" onClick={handleAssignUserListClose} disabled={assignToUsersSaving}>
+                Close
+              </Button>
+              <Button type="button" onClick={handleSaveAndCloseAssignUsers} disabled={assignToUsersSaving}>
+                {assignToUsersSaving ? 'Saving...' : 'Save & close'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 

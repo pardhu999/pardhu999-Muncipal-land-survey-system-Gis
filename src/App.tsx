@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import MapView from './components/map/MapView';
 import DataTableView from './components/datatable/DataTableView';
 import Qaqcforms from './components/panels/forms/Qaqcforms';
-import { MapIcon, LayoutGrid, ClipboardCheck, Upload, CheckCircle, LogOut, User, Users } from 'lucide-react';
+import { MapIcon, LayoutGrid, ClipboardCheck, Upload, LogOut, User, Users } from 'lucide-react';
 import { Feature } from './components/types';
 import { mergePortionFeatures } from './utils/portionFeatures';
 import LoginPage from './components/auth/LoginPage';
@@ -204,9 +204,6 @@ export default function App() {
               </button>
             </>
           )}
-          <button className="p-2.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors" title="Submit">
-            <CheckCircle className="w-5 h-5" />
-          </button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className="p-2.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors" title="Profile">

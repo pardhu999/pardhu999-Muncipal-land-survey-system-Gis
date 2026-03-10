@@ -145,7 +145,7 @@ const normalizePortionStatus = (status?: string): string => {
   const filteredPortions = filterRows(portions);
 
   return (
-    <div className="h-full flex flex-col bg-slate-50">
+    <div className="flex-1 min-h-0 flex flex-col bg-slate-50 overflow-hidden">
       <div className="bg-white border-b border-slate-200 p-6 shadow-sm">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-slate-800">Data Tables</h2>
@@ -172,7 +172,7 @@ const normalizePortionStatus = (status?: string): string => {
         </div>
       </div>
 
-      <Tabs defaultValue="parcels" className="flex-1 flex flex-col">
+      <Tabs defaultValue="parcels" className="flex-1 min-h-0 flex flex-col">
         <div className="bg-white border-b border-slate-200 px-4">
           <TabsList className="bg-transparent">
             <TabsTrigger value="parcels">

@@ -190,7 +190,23 @@ export default function FeaturePanel({
     setHasSaved(false);
   }, [feature?.id]);
 
+  // When user selects a portion, open Add Portion form (dialog) directly instead of showing PortionDetailsView
+  useEffect(() => {
+    if (feature?.type === 'portion') {
+      setPortionToEdit(feature);
+      setIsPortionDialogOpen(true);
+    } else if (feature?.type !== 'building') {
+      setIsPortionDialogOpen(false);
+      setPortionToEdit(null);
+    }
+  }, [feature?.type, feature?.id]);
+
   if (!isOpen || !feature) return null;
+
+  const parentBuildingForPortion = feature.type === 'portion'
+    ? features.find((f): f is Feature => f.type === 'building' && f.id === feature.parentId)
+    : null;
+  const displayFeature = feature.type === 'portion' && parentBuildingForPortion ? parentBuildingForPortion : feature;
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -416,15 +432,14 @@ export default function FeaturePanel({
               />
             )}
             
-            {feature.type === 'building' && (
+            {(feature.type === 'building' || (feature.type === 'portion' && parentBuildingForPortion)) && (
               <BuildingForm
                 ref={buildingFormRef}
-                feature={feature}
+                feature={displayFeature}
                 onUpdate={onUpdate}
-                portions={getPortionsForBuilding(feature.id)}
-              onManagePortions={() => openPortionDialog()}
-              onEditPortion={openPortionDialog}
-
+                portions={getPortionsForBuilding(displayFeature.id)}
+                onManagePortions={() => openPortionDialog()}
+                onEditPortion={openPortionDialog}
                 parentParcel={
                   features.find(
                     f => {
@@ -432,7 +447,7 @@ export default function FeaturePanel({
                       // Exclude zone/boundary features
                       const idOrName = f.id || f.properties?.name || f.properties?.parcel_id || '';
                       const str = String(idOrName).toUpperCase();
-                      const isZoneBoundary = 
+                      const isZoneBoundary =
                         str.includes('ZONE-BOUNDARY') ||
                         str.includes('ZONE_BOUNDARY') ||
                         str.includes('BOUNDARY') ||
@@ -442,9 +457,9 @@ export default function FeaturePanel({
                         str.includes('SECTOR_BOUNDARY');
                       if (isZoneBoundary) return false;
                       return (
-                        f.id === feature.parentId ||
-                        f.properties?.parcel_id === feature.properties?.parent_parcel_id ||
-                        f.properties?.parcel_row_id === feature.properties?.parent_parcel_id
+                        f.id === displayFeature.parentId ||
+                        f.properties?.parcel_id === displayFeature.properties?.parent_parcel_id ||
+                        f.properties?.parcel_row_id === displayFeature.properties?.parent_parcel_id
                       );
                     }
                   ) || null
@@ -453,8 +468,8 @@ export default function FeaturePanel({
                 isEditModeActive={isEditModeActive}
               />
             )}
-            
-            {feature.type === 'portion' && (
+
+            {feature.type === 'portion' && !parentBuildingForPortion && (
               <PortionDetailsView feature={feature} />
             )}
 
@@ -464,7 +479,7 @@ export default function FeaturePanel({
 
             {/* Action Buttons - inside scroll so whole form scrolls together */}
             <div className="border-t border-slate-200 pt-4 mt-2 space-y-2">
-          {feature.type === 'building' && canEdit && (
+          {(feature.type === 'building' || (feature.type === 'portion' && parentBuildingForPortion)) && canEdit && (
             <>
               <Button
                 onClick={() => openPortionDialog()}
@@ -545,20 +560,20 @@ export default function FeaturePanel({
         </ScrollArea>
       </div>
 
-      {/* Portion Dialog */}
-      {feature.type === 'building' && (
+      {/* Portion Dialog - when building selected, or when portion selected (open Add/Edit Portion form directly) */}
+      {(feature.type === 'building' || (feature.type === 'portion' && parentBuildingForPortion)) && (
         <PortionDialog
           isOpen={isPortionDialogOpen}
           onClose={closePortionDialog}
-          buildingId={feature.properties.building_id || feature.id}
-          parentFeatureId={feature.id}
-          buildingIdDisplay={feature.properties.building_id}
-          parcelId={feature.properties.parcel_id}
+          buildingId={displayFeature.properties?.building_id || displayFeature.properties?.BLD_ID || displayFeature.id}
+          parentFeatureId={displayFeature.id}
+          buildingIdDisplay={displayFeature.properties?.building_id || displayFeature.properties?.BLD_ID || displayFeature.id}
+          parcelId={displayFeature.properties?.parcel_id || displayFeature.properties?.pclId}
           onPortionCreated={(portion) => {
             onAddPortion(portion);
           }}
-          existingPortions={getPortionsForBuilding(feature.id)}
-          portionToEdit={portionToEdit}
+          existingPortions={getPortionsForBuilding(displayFeature.id)}
+          portionToEdit={feature.type === 'portion' ? feature : portionToEdit}
         />
       )}
     </>

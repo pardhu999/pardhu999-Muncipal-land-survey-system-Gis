@@ -164,3 +164,35 @@ export const uploadBuildingAttachments = async (
   return response;
 };
 
+/** Portion item returned by GET /api/portions/building/{buildingId} */
+export interface PortionByBuildingItem {
+  portionId?: string;
+  portion_id?: string;
+  id?: string;
+  [key: string]: unknown;
+}
+
+/**
+ * GET /api/portions/building/{buildingId}
+ * Used in Property Details modal to show Portion List for a building.
+ */
+export const getPortionsByBuildingId = async (buildingId: string): Promise<PortionByBuildingItem[]> => {
+  const url = `${API_BASE_URL}/api/portions/building/${encodeURIComponent(buildingId)}`;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Failed to fetch portions: ${response.status} ${response.statusText}`);
+  }
+
+  const data = await response.json().catch(() => []);
+  return Array.isArray(data) ? (data as PortionByBuildingItem[]) : [];
+};
+
