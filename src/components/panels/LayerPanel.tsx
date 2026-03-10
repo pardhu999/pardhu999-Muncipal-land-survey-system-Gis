@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Layer, Feature } from '../types';
-import { ChevronLeft, ChevronRight, Eye, EyeOff, Layers, Search, Info, Shield } from 'lucide-react';
+import { ChevronLeft, Eye, EyeOff, Layers, Search, Info, Shield } from 'lucide-react';
 import { Input } from '../ui/input';
 import { ScrollArea } from '../ui/scroll-area';
 import { Badge } from '../ui/badge';
@@ -52,44 +52,49 @@ export default function LayerPanel({
     );
   };
 
-  // Helper to extract parcel ID (only PA00001 format)
+  // Helper to extract parcel ID (e.g. PL00000029, PA00001, etc.)
   const getParcelId = (feature: Feature): string => {
     if (feature.type !== 'parcel') return '';
-    const id = feature.properties?.parcel_id || feature.properties?.parcel_row_id || feature.id || '';
-    // Only return if it looks like a parcel ID (starts with PA or similar, not containing -B or -PR)
+    const id =
+      feature.properties?.parcel_id ||
+      feature.properties?.parcel_row_id ||
+      feature.properties?.PCL_ID ||
+      feature.properties?.pclId ||
+      feature.id ||
+      '';
     const idStr = String(id).trim();
-    if (idStr && !idStr.includes('-B') && !idStr.includes('-PR')) {
-      return idStr;
-    }
-    return '';
+    return idStr;
   };
 
-  // Helper to extract building ID (only PA00001-B00001 format)
+  // Helper to extract building ID (e.g. BL00000003, parcel-based IDs, etc.)
   const getBuildingId = (feature: Feature): string => {
     if (feature.type !== 'building') return '';
-    const id = feature.properties?.building_id || feature.properties?.building_row_id || feature.id || '';
+    const id =
+      feature.properties?.BLD_ID ||
+      feature.properties?.bldId ||
+      feature.properties?.building_id ||
+      feature.properties?.building_row_id ||
+      feature.id ||
+      '';
     const idStr = String(id).trim();
-    // Only return if it looks like a building ID (contains -B but not -PR)
-    if (idStr && idStr.includes('-B') && !idStr.includes('-PR')) {
-      return idStr;
-    }
-    return '';
+    return idStr;
   };
 
-  // Helper to extract portion ID (PA00001-B00001-PR00001 format)
+  // Helper to extract portion ID (e.g. AS0000546, assessment_form_row_id/PTIN formats)
   const getPortionId = (feature: Feature): string => {
     if (feature.type !== 'portion') return '';
     // Check for portion ID in various formats
-    const id = feature.properties?.assessment_form_row_id || 
-               feature.properties?.portion_id || 
-               feature.properties?.ptin || 
-               feature.id || '';
+    const id =
+      feature.properties?.portion_id ||
+      feature.properties?.portionId ||
+      feature.properties?.assessment_form_row_id ||
+      feature.properties?.ASSESSMENT_FORM_ROW_ID ||
+      feature.properties?.ptin ||
+      feature.properties?.PTIN ||
+      feature.id ||
+      '';
     const idStr = String(id).trim();
-    // Return portion ID if it contains -PR or is a valid portion identifier
-    if (idStr && (idStr.includes('-PR') || idStr.includes('-PT'))) {
-      return idStr;
-    }
-    return '';
+    return idStr;
   };
 
   // Helper to get the correct area for each feature type
@@ -178,7 +183,7 @@ export default function LayerPanel({
   return (
     <>
       {isOpen && (
-        <div className="w-80 bg-white border-r border-slate-200 flex flex-col shadow-lg">
+        <div className="w-80 min-h-0 bg-white border-r border-slate-200 flex flex-col shadow-lg overflow-hidden">
           {/* Panel Header */}
           <div className="px-4 py-4 border-b border-slate-200 bg-linear-to-r from-slate-50 to-white">
             <div className="flex items-center justify-between mb-3">
@@ -213,8 +218,9 @@ export default function LayerPanel({
             </div>
           </div>
 
-          {/* Layers List */}
-          <ScrollArea className="flex-1">
+          {/* Layers List - only this area scrolls; map stays fixed */}
+          <ScrollArea className="flex-1 min-h-0 overflow-hidden">
+            <div className="flex flex-col">
             <div className="p-2">
               {layers.map((layer) => {
                 const layerFeatures = getLayerFeatures(layer.id);
@@ -380,46 +386,31 @@ export default function LayerPanel({
                 </div>
               )}
             </div>
-          </ScrollArea>
 
-          {/* Legend */}
-          <div className="border-t border-slate-200 p-3">
-            <div className="flex items-center gap-2 mb-2">
-              <Info className="w-4 h-4 text-slate-500" />
-              <span className="text-xs text-slate-600">Legend</span>
-            </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-xs">
-                <div className="w-3 h-3 border-2 border-blue-500 bg-blue-500/20 rounded"></div>
-                <span className="text-slate-600">Parcels (Draw)</span>
+            {/* Legend - inside scroll area so it scrolls with the form */}
+            <div className="border-t border-slate-200 p-3 mt-2">
+              <div className="flex items-center gap-2 mb-2">
+                <Info className="w-4 h-4 text-slate-500" />
+                <span className="text-xs text-slate-600">Legend</span>
               </div>
-              <div className="flex items-center gap-2 text-xs">
-                <div className="w-3 h-3 border-2 border-orange-500 bg-orange-500/40 rounded"></div>
-                <span className="text-slate-600">Buildings (Draw)</span>
-              </div>
-              <div className="flex items-center gap-2 text-xs">
-                <div className="w-3 h-3 bg-purple-500 rounded"></div>
-                <span className="text-slate-600">Portions (Data Only)</span>
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 text-xs">
+                  <div className="w-3 h-3 border-2 border-blue-500 bg-blue-500/20 rounded"></div>
+                  <span className="text-slate-600">Parcels (Draw)</span>
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  <div className="w-3 h-3 border-2 border-orange-500 bg-orange-500/40 rounded"></div>
+                  <span className="text-slate-600">Buildings (Draw)</span>
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  <div className="w-3 h-3 bg-purple-500 rounded"></div>
+                  <span className="text-slate-600">Portions (Data Only)</span>
+                </div>
               </div>
             </div>
           </div>
+          </ScrollArea>
         </div>
-      )}
-
-      {/* Toggle Button when Closed */}
-      {!isOpen && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onToggle();
-          }}
-          className="absolute left-0 top-20 bg-white border border-slate-200 rounded-r-xl p-3 shadow-lg hover:bg-blue-50 hover:border-blue-300 transition-all z-50 group"
-          title="Show Layers Panel"
-        >
-          <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-blue-600" />
-        </button>
       )}
     </>
   );

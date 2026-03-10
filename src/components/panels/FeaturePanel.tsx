@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { Feature } from '../types';
 import { X, Save, Trash2, Send, Plus, Lock, CheckCircle, XCircle, Clock } from 'lucide-react';
 import { Button } from '../ui/button';
@@ -115,6 +115,45 @@ function PortionDetailsView({ feature }: { feature: Feature }) {
   );
 }
 
+// Generic Feature Details View for ward_boundary and other types
+function GenericFeatureView({ feature }: { feature: Feature }) {
+  const props = feature.properties;
+  
+  return (
+    <div className="space-y-4">
+      <div>
+        <h3 className="text-sm text-slate-700 mb-3">Feature Information</h3>
+        <div className="space-y-3 text-sm">
+          {props.PCL_ID && (
+            <div className="flex justify-between">
+              <span className="text-slate-600">PCL ID:</span>
+              <span className="text-slate-800 font-medium">{props.PCL_ID}</span>
+            </div>
+          )}
+          {props.name && (
+            <div className="flex justify-between">
+              <span className="text-slate-600">Name:</span>
+              <span className="text-slate-800">{props.name}</span>
+            </div>
+          )}
+          {props.wardNumber && (
+            <div className="flex justify-between">
+              <span className="text-slate-600">Ward Number:</span>
+              <span className="text-slate-800">{props.wardNumber}</span>
+            </div>
+          )}
+          {props.fileType && (
+            <div className="flex justify-between">
+              <span className="text-slate-600">Type:</span>
+              <span className="text-slate-800">{props.fileType}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface FeaturePanelProps {
   feature: Feature | null;
   isOpen: boolean;
@@ -140,33 +179,78 @@ export default function FeaturePanel({
   const [portionToEdit, setPortionToEdit] = useState<Feature | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isSubmittingToQaqc, setIsSubmittingToQaqc] = useState(false);
+  const [hasSaved, setHasSaved] = useState(false);
   const parcelFormRef = useRef<ParcelFormHandle | null>(null);
   const buildingFormRef = useRef<BuildingFormHandle | null>(null);
+  const isParcel = feature?.type === 'parcel';
+  const isParcelAlreadyCreated = isParcel && !!(feature.properties?.parcel_id || feature.properties?.PCL_ID);
+
+  // Reset hasSaved when feature changes so each parcel/building gets Save → Submit flow
+  useEffect(() => {
+    setHasSaved(false);
+  }, [feature?.id]);
+
+  // When user selects a portion, open Add Portion form (dialog) directly instead of showing PortionDetailsView
+  useEffect(() => {
+    if (feature?.type === 'portion') {
+      setPortionToEdit(feature);
+      setIsPortionDialogOpen(true);
+    } else if (feature?.type !== 'building') {
+      setIsPortionDialogOpen(false);
+      setPortionToEdit(null);
+    }
+  }, [feature?.type, feature?.id]);
 
   if (!isOpen || !feature) return null;
 
+  const parentBuildingForPortion = feature.type === 'portion'
+    ? features.find((f): f is Feature => f.type === 'building' && f.id === feature.parentId)
+    : null;
+  const displayFeature = feature.type === 'portion' && parentBuildingForPortion ? parentBuildingForPortion : feature;
+
   const handleSave = async () => {
-    if (feature.type === 'parcel') {
-      if (!parcelFormRef.current) return;
-      setIsSaving(true);
-      try {
-        await parcelFormRef.current.submit();
-      } finally {
-        setIsSaving(false);
-      }
-      return;
+    setIsSaving(true);
+    try {
+      // Just save locally, don't call API
+      const updatedFeature = {
+        ...feature,
+        properties: {
+          ...feature.properties,
+          updated_at: new Date().toISOString()
+        }
+      };
+      onUpdate(updatedFeature);
+      setHasSaved(true);
+    } finally {
+      setIsSaving(false);
     }
-    if (feature.type === 'building') {
-      if (!buildingFormRef.current) return;
-      setIsSaving(true);
-      try {
-        await buildingFormRef.current.submit();
-      } finally {
-        setIsSaving(false);
+  };
+
+  const handleSubmit = async () => {
+    setIsSaving(true);
+    try {
+      // Now call the API to submit
+      if (feature.type === 'parcel') {
+        if (parcelFormRef.current) {
+          await parcelFormRef.current.submit();
+        }
+      } else if (feature.type === 'building') {
+        if (buildingFormRef.current) {
+          await buildingFormRef.current.submit();
+        }
       }
-      return;
+    } finally {
+      setIsSaving(false);
     }
-    onClose();
+  };
+
+  const handlePrimaryAction = async () => {
+    if (!canEdit || isSaving) return;
+    if (hasSaved) {
+      await handleSubmit();
+    } else {
+      await handleSave();
+    }
   };
 
   const handleDelete = () => {
@@ -271,7 +355,7 @@ export default function FeaturePanel({
 
   return (
     <>
-      <div className="w-96 bg-white border-l border-slate-200 flex flex-col shadow-2xl">
+      <div className="w-96 min-h-0 bg-white border-l border-slate-200 flex flex-col shadow-2xl">
         {/* Panel Header */}
         <div className="px-4 py-4 border-b border-slate-200 bg-linear-to-r from-slate-50 to-white">
           <div className="flex items-center justify-between">
@@ -281,9 +365,11 @@ export default function FeaturePanel({
                 {getStatusBadge()}
               </div>
               <p className="text-xs text-slate-500">
-                {feature.type === 'parcel' && (feature.properties.parcel_id || feature.properties.parcel_row_id || feature.id || 'Unnamed Parcel')}
-                {feature.type === 'building' && (feature.properties.building_id || feature.properties.building_row_id || feature.id || 'Unnamed Building')}
+                {feature.type === 'parcel' && (feature.properties.parcel_id || feature.properties.PCL_ID ? (feature.properties.parcel_id || feature.properties.PCL_ID) : 'New Parcel')}
+                {feature.type === 'building' && (feature.properties.BLD_ID || feature.properties.building_id || feature.properties.building_row_id || feature.id || 'Unnamed Building')}
                 {feature.type === 'portion' && (feature.properties.ptin || feature.properties.assessment_form_row_id || `Portion for ${feature.parentId || 'Unknown'}`)}
+                {feature.type === 'ward_boundary' && (feature.properties.name || feature.properties.WRD_NAME || feature.id || 'Ward Boundary')}
+                {!['parcel', 'building', 'portion', 'ward_boundary'].includes(feature.type) && (feature.properties.PCL_ID || feature.properties.name || feature.id || 'Feature')}
               </p>
             </div>
             <button
@@ -333,9 +419,9 @@ export default function FeaturePanel({
           </div>
         )}
 
-        {/* Form Content */}
-        <ScrollArea className="flex-1">
-          <div className="p-4">
+        {/* Form Content - entire form scrolls including buttons; map stays fixed */}
+        <ScrollArea className="flex-1 min-h-0 overflow-hidden">
+          <div className="p-4 pb-4 flex flex-col gap-4">
             {feature.type === 'parcel' && (
               <ParcelForm
                 feature={feature}
@@ -346,15 +432,14 @@ export default function FeaturePanel({
               />
             )}
             
-            {feature.type === 'building' && (
+            {(feature.type === 'building' || (feature.type === 'portion' && parentBuildingForPortion)) && (
               <BuildingForm
                 ref={buildingFormRef}
-                feature={feature}
+                feature={displayFeature}
                 onUpdate={onUpdate}
-                portions={getPortionsForBuilding(feature.id)}
-              onManagePortions={() => openPortionDialog()}
-              onEditPortion={openPortionDialog}
-
+                portions={getPortionsForBuilding(displayFeature.id)}
+                onManagePortions={() => openPortionDialog()}
+                onEditPortion={openPortionDialog}
                 parentParcel={
                   features.find(
                     f => {
@@ -362,7 +447,7 @@ export default function FeaturePanel({
                       // Exclude zone/boundary features
                       const idOrName = f.id || f.properties?.name || f.properties?.parcel_id || '';
                       const str = String(idOrName).toUpperCase();
-                      const isZoneBoundary = 
+                      const isZoneBoundary =
                         str.includes('ZONE-BOUNDARY') ||
                         str.includes('ZONE_BOUNDARY') ||
                         str.includes('BOUNDARY') ||
@@ -372,9 +457,9 @@ export default function FeaturePanel({
                         str.includes('SECTOR_BOUNDARY');
                       if (isZoneBoundary) return false;
                       return (
-                        f.id === feature.parentId ||
-                        f.properties?.parcel_id === feature.properties?.parent_parcel_id ||
-                        f.properties?.parcel_row_id === feature.properties?.parent_parcel_id
+                        f.id === displayFeature.parentId ||
+                        f.properties?.parcel_id === displayFeature.properties?.parent_parcel_id ||
+                        f.properties?.parcel_row_id === displayFeature.properties?.parent_parcel_id
                       );
                     }
                   ) || null
@@ -383,16 +468,18 @@ export default function FeaturePanel({
                 isEditModeActive={isEditModeActive}
               />
             )}
-            
-            {feature.type === 'portion' && (
+
+            {feature.type === 'portion' && !parentBuildingForPortion && (
               <PortionDetailsView feature={feature} />
             )}
-          </div>
-        </ScrollArea>
 
-        {/* Action Buttons */}
-        <div className="border-t border-slate-200 p-4 space-y-2">
-          {feature.type === 'building' && canEdit && (
+            {!['parcel', 'building', 'portion'].includes(feature.type) && (
+              <GenericFeatureView feature={feature} />
+            )}
+
+            {/* Action Buttons - inside scroll so whole form scrolls together */}
+            <div className="border-t border-slate-200 pt-4 mt-2 space-y-2">
+          {(feature.type === 'building' || (feature.type === 'portion' && parentBuildingForPortion)) && canEdit && (
             <>
               <Button
                 onClick={() => openPortionDialog()}
@@ -411,12 +498,18 @@ export default function FeaturePanel({
             <>
               <div className="flex gap-2">
                 <Button
-                  onClick={handleSave}
+                  onClick={handlePrimaryAction}
                   className="flex-1 gap-2"
-                  disabled={!canEdit || (feature.type === 'parcel' && isSaving)}
+                  disabled={!canEdit || isSaving}
                 >
                   <Save className="w-4 h-4" />
-                  {feature.type === 'parcel' && isSaving ? 'Saving...' : 'Save'}
+                {isSaving
+                  ? hasSaved
+                    ? 'Submitting...'
+                    : 'Saving...'
+                  : hasSaved
+                    ? 'Submit'
+                    : 'Save'}
                 </Button>
                 
                 <Button
@@ -452,32 +545,35 @@ export default function FeaturePanel({
               <Button
                 onClick={handleSave}
                 className="w-full gap-2"
-                disabled={feature.type === 'parcel' && isSaving}
+                disabled={isSaving}
               >
                 <Save className="w-4 h-4" />
-                {feature.type === 'parcel' && isSaving ? 'Saving...' : 'Save Changes'}
+                {isSaving ? 'Saving...' : (hasSaved ? 'Submit Changes' : 'Save Changes')}
               </Button>
               <p className="text-xs text-slate-500 text-center">
                 This approved feature can still be edited if needed
               </p>
             </>
           ) : null}
-        </div>
+            </div>
+          </div>
+        </ScrollArea>
       </div>
 
-      {/* Portion Dialog */}
-      {feature.type === 'building' && (
+      {/* Portion Dialog - when building selected, or when portion selected (open Add/Edit Portion form directly) */}
+      {(feature.type === 'building' || (feature.type === 'portion' && parentBuildingForPortion)) && (
         <PortionDialog
           isOpen={isPortionDialogOpen}
           onClose={closePortionDialog}
-          buildingId={feature.properties.building_id || feature.id}
-          parentFeatureId={feature.id}
-          buildingIdDisplay={feature.properties.building_id}
+          buildingId={displayFeature.properties?.building_id || displayFeature.properties?.BLD_ID || displayFeature.id}
+          parentFeatureId={displayFeature.id}
+          buildingIdDisplay={displayFeature.properties?.building_id || displayFeature.properties?.BLD_ID || displayFeature.id}
+          parcelId={displayFeature.properties?.parcel_id || displayFeature.properties?.pclId}
           onPortionCreated={(portion) => {
             onAddPortion(portion);
           }}
-          existingPortions={getPortionsForBuilding(feature.id)}
-          portionToEdit={portionToEdit}
+          existingPortions={getPortionsForBuilding(displayFeature.id)}
+          portionToEdit={feature.type === 'portion' ? feature : portionToEdit}
         />
       )}
     </>

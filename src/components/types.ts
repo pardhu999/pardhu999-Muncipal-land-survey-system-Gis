@@ -1,4 +1,4 @@
-export type DrawMode = 'parcel' | 'building' | 'edit' | 'select' | null;
+export type DrawMode = 'parcel' | 'building' | 'area_assign' | 'edit' | 'select' | null;
 export type CoordinateSystem = 'pixel' | 'wgs84';
 export type LatLngTuple = [number, number];
 
@@ -19,7 +19,7 @@ export type FeatureStatus = 'draft' | 'pending_qaqc' | 'approved' | 'rejected';
 
 export interface Feature {
   id: string;
-  type: 'parcel' | 'building' | 'portion';
+  type: 'parcel' | 'building' | 'portion' | 'ward_boundary' | 'road' | 'sector';
   geometry?: Point[];
   latLngGeometry?: LatLngTuple[];
   properties: any;

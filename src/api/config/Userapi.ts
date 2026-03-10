@@ -1,0 +1,154 @@
+import { API_BASE_URL, getAuthHeaders } from '../../constants/api';
+
+export interface CreateUserPayload {
+  email: string;
+  password: string;
+  fullName: string;
+  contactNo: string;
+  role: string;
+}
+
+export interface UserResponse {
+  id?: string | number;
+  email?: string;
+  fullName?: string;
+  contactNo?: string;
+  role?: string;
+  [key: string]: unknown;
+}
+
+/** Single user from GET /api/users response data array */
+export interface UserApiItem {
+  id: number;
+  email: string;
+  fullName: string;
+  contactNo: string | null;
+  role: string;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GetUsersResponse {
+  success: boolean;
+  message: string | null;
+  data: UserApiItem[];
+}
+
+/**
+ * GET /api/users – fetch all users
+ */
+export const getUsers = async (): Promise<UserApiItem[]> => {
+  const url = `${API_BASE_URL}/api/users`;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch users: ${response.status} ${response.statusText}`);
+  }
+
+  const json: GetUsersResponse = await response.json();
+  if (!json.success || !Array.isArray(json.data)) {
+    return [];
+  }
+  return json.data;
+};
+
+/**
+ * POST /api/users – create a new user
+ */
+export const createUser = async (payload: CreateUserPayload): Promise<UserResponse> => {
+  const url = `${API_BASE_URL}/api/users`;
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Failed to create user: ${response.status} ${response.statusText}`);
+  }
+
+  const json = await response.json().catch(() => ({})) as { success?: boolean; message?: string; data?: UserApiItem };
+  const data = json?.data ?? json;
+  return data as UserResponse;
+};
+
+/**
+ * PUT /api/users/{id}/status?isActive=true|false – update user active status
+ */
+export const updateUserStatus = async (
+  userId: string | number,
+  isActive: boolean
+): Promise<void> => {
+  const url = `${API_BASE_URL}/api/users/${encodeURIComponent(String(userId))}/status?isActive=${isActive}`;
+
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to update user status: ${response.status} ${response.statusText}`);
+  }
+};
+
+/**
+ * PUT /api/users/{id}/reset-password – set new password for user
+ */
+export const resetUserPassword = async (
+  userId: string | number,
+  newPassword: string
+): Promise<void> => {
+  const url = `${API_BASE_URL}/api/users/${encodeURIComponent(String(userId))}/reset-password`;
+
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify({ newPassword }),
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Failed to reset password: ${response.status} ${response.statusText}`);
+  }
+};
+
+/**
+ * DELETE /api/users/{id} – delete user
+ */
+export const deleteUser = async (userId: string | number): Promise<void> => {
+  const url = `${API_BASE_URL}/api/users/${encodeURIComponent(String(userId))}`;
+
+  const response = await fetch(url, {
+    method: 'DELETE',
+    headers: {
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Failed to delete user: ${response.status} ${response.statusText}`);
+  }
+};

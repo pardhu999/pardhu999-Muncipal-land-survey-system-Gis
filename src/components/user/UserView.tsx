@@ -1,0 +1,753 @@
+"use client";
+
+import React, { useState, useEffect } from 'react';
+import { Search, Plus, Pencil, Key, RotateCw, Info, Eye, EyeOff, Trash2 } from 'lucide-react';
+import { Input } from '../ui/input';
+import { Button } from '../ui/button';
+import { Checkbox } from '../ui/checkbox';
+import { Label } from '../ui/label';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '../ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../ui/alert-dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../ui/table';
+import { createUser, getUsers, updateUserStatus, resetUserPassword, deleteUser } from '../../api/config/Userapi';
+
+export interface UserRow {
+  id: string;
+  name: string;
+  userName: string;
+  role: string;
+  emailId: string;
+  contactNo: string;
+  createdAt: string;
+  createdBy: string;
+  status: boolean;
+  onlineStatus: string;
+}
+
+const ROLES = ['None', 'ADMIN', 'MANAGER', 'SUPERVISOR', 'FIELD_OFFICER'];
+
+export default function UserView() {
+  const [activeStatus, setActiveStatus] = useState<string>('all');
+  const [search, setSearch] = useState('');
+  const [users, setUsers] = useState<UserRow[]>([]);
+  const [userEntryOpen, setUserEntryOpen] = useState(false);
+  const [fullName, setFullName] = useState('');
+  const [contactNo, setContactNo] = useState('');
+  const [role, setRole] = useState<string>('None');
+  const [userName, setUserName] = useState('');
+  const [password, setPassword] = useState('');
+  const [emailId, setEmailId] = useState('');
+  const [userCreateLoading, setUserCreateLoading] = useState(false);
+  const [userCreateError, setUserCreateError] = useState<string | null>(null);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const [usersError, setUsersError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const loadUsers = async () => {
+      setUsersLoading(true);
+      setUsersError(null);
+      try {
+        const data = await getUsers();
+        const rows: UserRow[] = data.map((item) => ({
+          id: String(item.id),
+          name: item.fullName ?? '',
+          userName: item.email ?? '',
+          role: item.role ?? '',
+          emailId: item.email ?? '',
+          contactNo: item.contactNo ?? '',
+          createdAt: item.createdAt
+            ? new Date(item.createdAt).toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' })
+            : '',
+          createdBy: 'Admin',
+          status: item.enabled ?? true,
+          onlineStatus: '',
+        }));
+        setUsers(rows);
+      } catch (err) {
+        setUsersError(err instanceof Error ? err.message : 'Failed to load users.');
+        setUsers([]);
+      } finally {
+        setUsersLoading(false);
+      }
+    };
+    loadUsers();
+  }, []);
+
+  const resetUserEntryForm = () => {
+    setFullName('');
+    setContactNo('');
+    setRole('None');
+    setUserName('');
+    setPassword('');
+    setEmailId('');
+  };
+
+  const handleSaveAndClose = async () => {
+    if (!fullName.trim() || !userName.trim() || !contactNo.trim() || !role || role === 'None' || !password.trim()) {
+      return;
+    }
+    setUserCreateError(null);
+    setUserCreateLoading(true);
+    try {
+      const res = await createUser({
+        email: userName.trim(),
+        password: password.trim(),
+        fullName: fullName.trim(),
+        contactNo: contactNo.trim(),
+        role,
+      });
+      const created = res as { id?: number; email?: string; fullName?: string; contactNo?: string; role?: string; enabled?: boolean; createdAt?: string };
+      setUsers((prev) => [
+        ...prev,
+        {
+          id: String(created.id ?? prev.length + 1),
+          name: created.fullName ?? fullName.trim(),
+          userName: created.email ?? userName.trim(),
+          role: created.role ?? role,
+          emailId: emailId.trim(),
+          contactNo: created.contactNo ?? contactNo.trim(),
+          createdAt: created.createdAt ? new Date(created.createdAt).toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' }) : new Date().toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' }),
+          createdBy: 'Admin',
+          status: created.enabled ?? true,
+          onlineStatus: '',
+        },
+      ]);
+      resetUserEntryForm();
+      setUserEntryOpen(false);
+    } catch (err) {
+      setUserCreateError(err instanceof Error ? err.message : 'Failed to create user.');
+    } finally {
+      setUserCreateLoading(false);
+    }
+  };
+
+  const filteredUsers = users.filter(
+    (u) =>
+      (activeStatus === 'all' || (activeStatus === 'active' && u.status) || (activeStatus === 'inactive' && !u.status)) &&
+      (search === '' ||
+        u.name.toLowerCase().includes(search.toLowerCase()) ||
+        u.userName.toLowerCase().includes(search.toLowerCase()) ||
+        u.role.toLowerCase().includes(search.toLowerCase()) ||
+        u.contactNo.includes(search))
+  );
+
+  const onlineCount = users.filter((u) => u.onlineStatus && !u.onlineStatus.startsWith('Offline')).length;
+
+  // Status change: popup with No (false) and Yes (true), then PUT /api/users/{id}/status?isActive=
+  const [statusConfirmUser, setStatusConfirmUser] = useState<UserRow | null>(null);
+
+  const handleStatusConfirm = async (isActive: boolean) => {
+    if (!statusConfirmUser) return;
+    const id = statusConfirmUser.id;
+    try {
+      await updateUserStatus(id, isActive);
+      setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, status: isActive } : u)));
+    } finally {
+      setStatusConfirmUser(null);
+    }
+  };
+
+  // Edit popup: user being edited (null = closed)
+  const [editingUser, setEditingUser] = useState<UserRow | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editContactNo, setEditContactNo] = useState('');
+  const [editRole, setEditRole] = useState('');
+  const [editEmailId, setEditEmailId] = useState('');
+
+  const openEditPopup = (row: UserRow) => {
+    setEditingUser(row);
+    setEditFullName(row.name);
+    setEditContactNo(row.contactNo);
+    setEditRole(row.role || '');
+    setEditEmailId(row.emailId || '');
+  };
+
+  const resetEditForm = () => {
+    if (editingUser) {
+      setEditFullName(editingUser.name);
+      setEditContactNo(editingUser.contactNo);
+      setEditRole(editingUser.role || '');
+      setEditEmailId(editingUser.emailId || '');
+    }
+  };
+
+  const handleUpdateAndClose = () => {
+    if (editingUser && editFullName.trim() && editContactNo.trim()) {
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === editingUser.id
+            ? { ...u, name: editFullName.trim(), contactNo: editContactNo.trim(), role: editRole || u.role, emailId: editEmailId.trim() }
+            : u
+        )
+      );
+    }
+    setEditingUser(null);
+  };
+
+  // Change Password popup (key icon)
+  const [passwordUser, setPasswordUser] = useState<UserRow | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const openChangePasswordPopup = (row: UserRow) => {
+    setPasswordUser(row);
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+  };
+
+  const resetPasswordForm = () => {
+    setNewPassword('');
+    setConfirmPassword('');
+  };
+
+  const [passwordSubmitLoading, setPasswordSubmitLoading] = useState(false);
+  const [passwordSubmitError, setPasswordSubmitError] = useState<string | null>(null);
+
+  const handlePasswordSubmit = async () => {
+    if (!passwordUser || !newPassword.trim() || newPassword !== confirmPassword) return;
+    setPasswordSubmitError(null);
+    setPasswordSubmitLoading(true);
+    try {
+      await resetUserPassword(passwordUser.id, newPassword.trim());
+      setPasswordUser(null);
+      resetPasswordForm();
+    } catch (err) {
+      setPasswordSubmitError(err instanceof Error ? err.message : 'Failed to change password.');
+    } finally {
+      setPasswordSubmitLoading(false);
+    }
+  };
+
+  // Confirmation popup for refresh (log user out from device)
+  const [logoutConfirmUser, setLogoutConfirmUser] = useState<UserRow | null>(null);
+
+  const handleLogoutConfirmYes = () => {
+    // TODO: call API to log this user out from current device
+    setLogoutConfirmUser(null);
+  };
+
+  // Delete user (trash icon)
+  const [deleteConfirmUser, setDeleteConfirmUser] = useState<UserRow | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleDeleteConfirmYes = async () => {
+    if (!deleteConfirmUser) return;
+    setDeleteError(null);
+    setDeleteLoading(true);
+    try {
+      await deleteUser(deleteConfirmUser.id);
+      setUsers((prev) => prev.filter((u) => u.id !== deleteConfirmUser.id));
+      setDeleteConfirmUser(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Failed to delete user.');
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0 bg-slate-50">
+      {/* Controls row: Active Status, Smart Search, User info + Add button */}
+      <div className="flex flex-wrap items-center justify-between gap-4 p-4 border-b border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-slate-600">Active Status</label>
+            <Select value={activeStatus} onValueChange={setActiveStatus}>
+              <SelectTrigger className="w-[140px] h-9">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="inactive">Inactive</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-slate-600">Smart Search</label>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Input
+                placeholder="Smart Search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9 w-[200px] h-9"
+              />
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-4">
+          <div className="text-sm text-slate-700">
+            <span className="font-medium">User</span>
+            <span className="ml-2 text-slate-600">Online Count : {onlineCount}</span>
+          </div>
+          <Button
+            size="icon"
+            className="rounded-full w-12 h-12 bg-blue-600 hover:bg-blue-700 text-white shrink-0"
+            title="Add User"
+            onClick={() => {
+              resetUserEntryForm();
+              setUserCreateError(null);
+              setUserEntryOpen(true);
+            }}
+          >
+            <Plus className="w-6 h-6" />
+          </Button>
+        </div>
+      </div>
+
+      {/* User Entry popup card – two-column layout, Reset (red) + Save & Close */}
+      <Dialog
+        open={userEntryOpen}
+        onOpenChange={(open) => {
+          setUserEntryOpen(open);
+          setUserCreateError(null);
+          if (open) {
+            resetUserEntryForm();
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-lg rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
+            <DialogTitle className="text-lg font-semibold text-slate-800">User Entry</DialogTitle>
+          </DialogHeader>
+          <div className="px-6 py-5">
+            {/* Row 1: Full Name | Contact No. | Roles */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+              <div className="grid gap-2">
+                <Label htmlFor="fullName" className="text-sm font-medium text-slate-700">Full Name*</Label>
+                <Input
+                  id="fullName"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Full Name"
+                  className="h-9 border-slate-200"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="contactNo" className="text-sm font-medium text-slate-700">Contact No.*</Label>
+                <Input
+                  id="contactNo"
+                  value={contactNo}
+                  onChange={(e) => setContactNo(e.target.value)}
+                  placeholder="Contact No."
+                  className="h-9 border-slate-200"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label className="text-sm font-medium text-slate-700">Roles*</Label>
+                <Select value={role} onValueChange={setRole}>
+                  <SelectTrigger className="h-9 border-slate-200">
+                    <SelectValue placeholder="None" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ROLES.map((r) => (
+                      <SelectItem key={r} value={r}>{r}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            {/* Row 2: User Name | Password */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div className="grid gap-2">
+                <Label htmlFor="userName" className="text-sm font-medium text-slate-700 flex items-center gap-1.5">
+                  User Name*
+                  <Info className="w-3.5 h-3.5 text-blue-500 shrink-0" aria-hidden />
+                </Label>
+                <Input
+                  id="userName"
+                  value={userName}
+                  onChange={(e) => setUserName(e.target.value)}
+                  placeholder="User Name"
+                  className="h-9 border-slate-200"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="password" className="text-sm font-medium text-slate-700">Password*</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Password"
+                  className="h-9 border-slate-200"
+                  autoComplete="new-password"
+                />
+              </div>
+            </div>
+            {/* Row 3: Email Id (full width) */}
+            <div className="grid gap-2">
+              <Label htmlFor="emailId" className="text-sm font-medium text-slate-700">Email Id</Label>
+              <Input
+                id="emailId"
+                type="email"
+                value={emailId}
+                onChange={(e) => setEmailId(e.target.value)}
+                placeholder="Email Id"
+                className="h-9 border-slate-200"
+              />
+            </div>
+            {userCreateError && (
+              <p className="mt-3 text-sm text-red-600" role="alert">{userCreateError}</p>
+            )}
+          </div>
+          <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex-row gap-2 justify-end">
+            <Button type="button" variant="destructive" onClick={resetUserEntryForm} className="bg-red-600 hover:bg-red-700 text-white" disabled={userCreateLoading}>
+              Reset
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void handleSaveAndClose()}
+              disabled={userCreateLoading}
+              className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
+            >
+              {userCreateLoading ? 'Saving...' : 'Save & Close'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* User Edit popup – opened from pencil icon */}
+      <Dialog
+        open={!!editingUser}
+        onOpenChange={(open) => { if (!open) setEditingUser(null); }}
+      >
+        <DialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
+            <DialogTitle className="text-lg font-semibold text-slate-800">User Edit</DialogTitle>
+          </DialogHeader>
+          <div className="px-6 py-5">
+            <div className="grid gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="editFullName" className="text-sm font-medium text-slate-700">Full Name*</Label>
+                <Input
+                  id="editFullName"
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  placeholder="Full Name"
+                  className="h-9 border-slate-200"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="editContactNo" className="text-sm font-medium text-slate-700">Contact No.*</Label>
+                <Input
+                  id="editContactNo"
+                  value={editContactNo}
+                  onChange={(e) => setEditContactNo(e.target.value)}
+                  placeholder="Contact No."
+                  className="h-9 border-slate-200"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label className="text-sm font-medium text-slate-700">Role</Label>
+                <Select value={editRole || undefined} onValueChange={(v) => setEditRole(v || '')}>
+                  <SelectTrigger className="h-9 border-slate-200">
+                    <SelectValue placeholder="Select role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {['ADMIN', 'MANAGER', 'SUPERVISOR', 'FIELD_OFFICER'].map((r) => (
+                      <SelectItem key={r} value={r}>{r}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="editEmailId" className="text-sm font-medium text-slate-700">Email Id</Label>
+                <Input
+                  id="editEmailId"
+                  type="email"
+                  value={editEmailId}
+                  onChange={(e) => setEditEmailId(e.target.value)}
+                  placeholder="Email Id"
+                  className="h-9 border-slate-200"
+                />
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex-row gap-2 justify-end">
+            <Button type="button" variant="destructive" onClick={resetEditForm} className="bg-red-600 hover:bg-red-700 text-white">
+              Reset
+            </Button>
+            <Button type="button" onClick={handleUpdateAndClose} className="bg-blue-600 hover:bg-blue-700 text-white">
+              Update & Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Change Password popup – opened from key icon */}
+      <Dialog
+        open={!!passwordUser}
+        onOpenChange={(open) => { if (!open) { setPasswordUser(null); resetPasswordForm(); setPasswordSubmitError(null); } }}
+      >
+        <DialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
+            <DialogTitle className="text-lg font-semibold text-slate-800">Change Password</DialogTitle>
+          </DialogHeader>
+          <div className="px-6 py-5">
+            <div className="grid gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="newPassword" className="text-sm font-medium text-slate-700">New Password*</Label>
+                <Input
+                  id="newPassword"
+                  type={showPassword ? 'text' : 'password'}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="New Password"
+                  className="h-9 border-slate-200"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="confirmPassword" className="text-sm font-medium text-slate-700">Confirm Password*</Label>
+                <Input
+                  id="confirmPassword"
+                  type={showPassword ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Confirm Password"
+                  className="h-9 border-slate-200"
+                />
+              </div>
+            </div>
+            {passwordSubmitError && (
+              <p className="mt-3 text-sm text-red-600" role="alert">{passwordSubmitError}</p>
+            )}
+          </div>
+          <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex-row gap-2 justify-end flex-wrap">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowPassword((p) => !p)}
+              className="border-slate-300 text-slate-700"
+              disabled={passwordSubmitLoading}
+            >
+              {showPassword ? <EyeOff className="w-4 h-4 mr-1.5" /> : <Eye className="w-4 h-4 mr-1.5" />}
+              {showPassword ? 'Hide Password' : 'Show Password'}
+            </Button>
+            <Button type="button" variant="destructive" onClick={resetPasswordForm} className="bg-red-600 hover:bg-red-700 text-white" disabled={passwordSubmitLoading}>
+              Reset
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void handlePasswordSubmit()}
+              disabled={!newPassword.trim() || newPassword !== confirmPassword || passwordSubmitLoading}
+              className="bg-slate-600 hover:bg-slate-700 text-white"
+            >
+              {passwordSubmitLoading ? 'Submitting...' : 'Submit'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Table */}
+      <div className="flex-1 overflow-auto p-4">
+        <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-slate-50 hover:bg-slate-50">
+                <TableHead className="font-medium text-slate-700">Name</TableHead>
+                <TableHead className="font-medium text-slate-700">User Name</TableHead>
+                <TableHead className="font-medium text-slate-700">Role</TableHead>
+                <TableHead className="font-medium text-slate-700">Email Id</TableHead>
+                <TableHead className="font-medium text-slate-700">Contact No</TableHead>
+                <TableHead className="font-medium text-slate-700">Created At</TableHead>
+                <TableHead className="font-medium text-slate-700">Created By</TableHead>
+                <TableHead className="font-medium text-slate-700">Status</TableHead>
+                <TableHead className="font-medium text-slate-700">Online St...</TableHead>
+                <TableHead className="font-medium text-slate-700 text-right">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {usersLoading ? (
+                <TableRow>
+                  <TableCell colSpan={10} className="text-center text-slate-500 py-8">
+                    Loading users...
+                  </TableCell>
+                </TableRow>
+              ) : usersError ? (
+                <TableRow>
+                  <TableCell colSpan={10} className="text-center text-red-600 py-8">
+                    {usersError}
+                  </TableCell>
+                </TableRow>
+              ) : filteredUsers.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={10} className="text-center text-slate-500 py-8">
+                    No users to display. Add a user with the + button.
+                  </TableCell>
+                </TableRow>
+              ) : (
+              filteredUsers.map((row) => (
+                <TableRow key={row.id} className="hover:bg-slate-50/80">
+                  <TableCell className="text-slate-800">{row.name}</TableCell>
+                  <TableCell className="text-slate-800">{row.userName}</TableCell>
+                  <TableCell className="text-slate-800">{row.role}</TableCell>
+                  <TableCell className="text-slate-600">{row.emailId || '—'}</TableCell>
+                  <TableCell className="text-slate-800">{row.contactNo}</TableCell>
+                  <TableCell className="text-slate-600">{row.createdAt}</TableCell>
+                  <TableCell className="text-slate-600">{row.createdBy}</TableCell>
+                  <TableCell>
+                    <Checkbox
+                      checked={row.status}
+                      onCheckedChange={() => setStatusConfirmUser(row)}
+                      className="data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
+                    />
+                  </TableCell>
+                  <TableCell className="text-slate-600 text-sm">{row.onlineStatus || '—'}</TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-blue-600 hover:bg-blue-50"
+                        title="Edit"
+                        onClick={() => openEditPopup(row)}
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-red-600 hover:bg-red-50"
+                        title="Change Password"
+                        onClick={() => openChangePasswordPopup(row)}
+                      >
+                        <Key className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-green-600 hover:bg-green-50"
+                        title="Refresh / Log out from device"
+                        onClick={() => setLogoutConfirmUser(row)}
+                      >
+                        <RotateCw className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-slate-600 hover:bg-slate-100"
+                        title="Delete"
+                        onClick={() => { setDeleteError(null); setDeleteConfirmUser(row); }}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+
+      {/* Confirmation popup – refresh icon: log user out from device */}
+      <AlertDialog open={!!logoutConfirmUser} onOpenChange={(open) => { if (!open) setLogoutConfirmUser(null); }}>
+        <AlertDialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-lg font-semibold text-slate-800">Confirmation</AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-slate-600">
+              You are about to perform an action that will log this user out from their current device. Please confirm if you wish to proceed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-row gap-2 justify-end sm:justify-end">
+            <AlertDialogCancel className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50">
+              No
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={handleLogoutConfirmYes} className="bg-blue-600 hover:bg-blue-700 text-white">
+              Yes
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Confirmation popup – status checkbox: Yes = active (tick), No = inactive (blank) */}
+      <AlertDialog open={!!statusConfirmUser} onOpenChange={(open) => { if (!open) setStatusConfirmUser(null); }}>
+        <AlertDialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-lg font-semibold text-slate-800">Confirmation</AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-slate-600">
+              Are you sure you want to proceed?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-row gap-2 justify-end sm:justify-end">
+            <AlertDialogCancel
+              className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
+              onClick={() => void handleStatusConfirm(false)}
+            >
+              No
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void handleStatusConfirm(true)}
+              className="bg-blue-600 hover:bg-blue-700 text-white"
+            >
+              Yes
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Delete confirmation popup */}
+      <AlertDialog open={!!deleteConfirmUser} onOpenChange={(open) => { if (!open) { setDeleteConfirmUser(null); setDeleteError(null); } }}>
+        <AlertDialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-lg font-semibold text-slate-800">Delete User</AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-slate-600">
+              Are you sure you want to delete this user? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {deleteError && (
+            <p className="text-sm text-red-600" role="alert">{deleteError}</p>
+          )}
+          <AlertDialogFooter className="flex-row gap-2 justify-end sm:justify-end">
+            <AlertDialogCancel className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50" disabled={deleteLoading}>
+              No
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void handleDeleteConfirmYes()}
+              className="bg-red-600 hover:bg-red-700 text-white"
+              disabled={deleteLoading}
+            >
+              {deleteLoading ? 'Deleting...' : 'Yes'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

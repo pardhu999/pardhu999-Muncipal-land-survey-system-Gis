@@ -11,16 +11,15 @@ import { Input } from '../../ui/input';
 import { Label } from '../../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
 import { Switch } from '../../ui/switch';
-import { Camera } from 'lucide-react';
+import { Camera, ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from '../../ui/button';
 import {
-  extractParcelId,
-  ParcelFormRequest,
-  submitParcelWithAttachments,
-  uploadParcelAttachments,
-  ParcelAttachmentPayload
-} from '../../../api/parcelFormApi.js';
-
+  createParcel,
+  ParcelPayload,
+  ParcelGeometry,
+  uploadParcelAttachments
+} from '../../../api/config/parcelapi';
+import { formatPolygonGeometry, type PositionInput } from '../../../utils/geometry';
 interface ParcelFormProps {
   feature: Feature;
   onUpdate: (feature: Feature) => void;
@@ -36,6 +35,16 @@ export type ParcelFormHandle = {
   submit: (options?: ParcelSubmitOptions) => Promise<boolean>;
 };
 
+function getCentroidFromLatLng(latLngs: [number, number][] | undefined): { lat: string; lng: string } | null {
+  if (!latLngs?.length) return null;
+  const sumLat = latLngs.reduce((s, [lat]) => s + lat, 0);
+  const sumLng = latLngs.reduce((s, [, lng]) => s + lng, 0);
+  return {
+    lat: Number((sumLat / latLngs.length).toFixed(8)).toString(),
+    lng: Number((sumLng / latLngs.length).toFixed(8)).toString()
+  };
+}
+
 const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
   ({ feature, onUpdate, readOnly = false }, ref) => {
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -43,6 +52,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
     const [apiSuccess, setApiSuccess] = useState(false);
     const [createdParcelId, setCreatedParcelId] = useState<string | null>(feature.properties.parcel_id || null);
     const [plotPictureFile, setPlotPictureFile] = useState<File | null>(null);
+    const [isCollapsed, setIsCollapsed] = useState(true);
 
     const plotPictureInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -62,37 +72,46 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
       onUpdate(updatedFeature);
     };
 
-    const buildParcelPayload = useCallback((): ParcelFormRequest => {
-      // Use latLngGeometry (WGS84 coordinates) if available, otherwise fall back to geometry
-      let geometryCoordinates: { longitude: number; latitude: number }[] = [];
+    const centroidFromGeometry = getCentroidFromLatLng(feature.latLngGeometry);
 
-      if (feature.latLngGeometry && feature.latLngGeometry.length > 0) {
-        // Use WGS84 coordinates (lat/lng format)
-        geometryCoordinates = feature.latLngGeometry.map(([lat, lng]) => ({
-          longitude: Number(lng) || 0,
-          latitude: Number(lat) || 0
-        }));
-      } else if (feature.geometry && feature.geometry.length > 0) {
-        // Fallback to pixel coordinates if latLngGeometry is not available
-        // This should not happen if drawing was done correctly
-        geometryCoordinates = feature.geometry.map(point => ({
-          longitude: Number(point.x) || 0,
-          latitude: Number(point.y) || 0
-        }));
+    const buildParcelPayload = useCallback((): ParcelPayload => {
+      const lat = feature.properties.latitude || centroidFromGeometry?.lat;
+      const lng = feature.properties.longitude || centroidFromGeometry?.lng;
+      const latLngs = feature.latLngGeometry;
+      let geometry: ParcelGeometry | undefined;
+      if (latLngs && latLngs.length >= 3) {
+        const lngLatPositions: PositionInput[] = latLngs.map(([latVal, lngVal]) => [lngVal, latVal]);
+        geometry = formatPolygonGeometry(lngLatPositions);
       }
-
       return {
-        parcelType: feature.properties.parcel_type || '',
-        plotArea: Number(feature.properties.plot_area) || 0,
-        circle: feature.properties.circle || '',
-        colony: feature.properties.colony || '',
-        zone: feature.properties.zone || '',
-        ward: feature.properties.ward || '',
-        docketNo: feature.properties.docket_no || '',
-        sendToQaqc: Boolean(feature.properties.send_to_qaqc),
-        coordinates: geometryCoordinates
+        locality: feature.properties.locality || undefined,
+        revWard: feature.properties.ward_id || undefined,
+        zoneNo: feature.properties.zone_no ? Number(feature.properties.zone_no) : undefined,
+        landType: feature.properties.land_type || undefined,
+        photoId: feature.properties.photo_id || undefined,
+        tpltAr: feature.properties.total_plot_area ? Number(feature.properties.total_plot_area) : (feature.area ? Number(feature.area.toFixed(2)) : undefined),
+        rdName: feature.properties.road_name || undefined,
+        pinCode: feature.properties.pin_code || undefined,
+        govtType: feature.properties.government_type || undefined,
+        deptName: feature.properties.department_name || undefined,
+        landmark: feature.properties.landmark || undefined,
+        latitude: lat || undefined,
+        longitude: lng || undefined,
+        geometry,
+        ulbCode: feature.properties.ulb_code || undefined,
+        timeSt: feature.properties.time_st || new Date().toISOString(),
+        landStype: feature.properties.land_stype || undefined,
+        gisId: feature.properties.gis_id || undefined,
+        prpUsg: feature.properties.property_usage || undefined,
+        surveyNo: feature.properties.survey_number || undefined,
+        eleWard: feature.properties.election_ward_no ? Number(feature.properties.election_ward_no) : undefined,
+        oldHNo: feature.properties.existing_house_number || undefined,
+        newHNo: feature.properties.new_house_number || undefined,
+        plotNo: feature.properties.plot_no || undefined,
+        unauth: feature.properties.unauthorised || undefined,
+        othDep: feature.properties.other_department_name || undefined
       };
-    }, [feature]);
+    }, [feature, centroidFromGeometry?.lat, centroidFromGeometry?.lng]);
 
     const resetAttachmentInputs = useCallback(() => {
       if (plotPictureInputRef.current) {
@@ -102,93 +121,78 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
 
     const handleSubmitToApi = useCallback(
       async (options?: ParcelSubmitOptions): Promise<boolean> => {
-        if (!feature.geometry || feature.geometry.length === 0) {
-          setApiError('Parcel geometry is missing. Draw the parcel before submitting.');
-          return false;
-        }
+        const existingParcelId = feature.properties.parcel_id || createdParcelId;
 
-        // Warn if latLngGeometry is missing (coordinates might not be in correct format)
-        if (!feature.latLngGeometry || feature.latLngGeometry.length === 0) {
-          setApiError('Parcel coordinates are not in the correct format. Please redraw the parcel on the map.');
-          return false;
-        }
-
-        setIsSubmitting(true);
-        setApiError(null);
-        setApiSuccess(false);
-
-        try {
-          const payload = buildParcelPayload();
-          if (typeof options?.sendToQaqc !== 'undefined') {
-            payload.sendToQaqc = options.sendToQaqc;
+        // Phase 1: create parcel in backend (no ID yet)
+        if (!existingParcelId) {
+          if (!feature.geometry || feature.geometry.length === 0) {
+            setApiError('Parcel geometry is missing. Draw the parcel before submitting.');
+            return false;
           }
 
-          const needsParcelCreate =
-            !feature.properties.parcel_id || feature.properties.is_new_local;
-          let parcelIdFromResponse: string | null = needsParcelCreate
-            ? null
-            : feature.properties.parcel_id || null;
-          let submissionResult: Awaited<ReturnType<typeof submitParcelWithAttachments>> | null = null;
+          setIsSubmitting(true);
+          setApiError(null);
+          setApiSuccess(false);
 
-          if (needsParcelCreate) {
-            submissionResult = await submitParcelWithAttachments(payload);
-            parcelIdFromResponse =
-              submissionResult.parcelId ??
-              extractParcelId(submissionResult.parcelResponse) ??
-              extractParcelId(submissionResult.attachmentResponse);
+          try {
+            const payload = buildParcelPayload();
+            const response = await createParcel(payload);
 
-            if (!parcelIdFromResponse) {
-              // Parcel ID not found in response
-            }
-          }
-
-          const shouldOverrideQaqc = typeof options?.sendToQaqc !== 'undefined';
-
-          const finalParcelId =
-            parcelIdFromResponse ?? createdParcelId ?? feature.properties.parcel_row_id ?? null;
-
-          if (parcelIdFromResponse || shouldOverrideQaqc) {
-            if (parcelIdFromResponse) {
-              setCreatedParcelId(parcelIdFromResponse);
-            }
+            const shouldOverrideQaqc = typeof options?.sendToQaqc !== 'undefined';
 
             const updatedFeature: Feature = {
               ...feature,
               properties: {
                 ...feature.properties,
-                parcel_id: parcelIdFromResponse ?? feature.properties.parcel_id,
-                parcel_row_id: parcelIdFromResponse ?? feature.properties.parcel_row_id,
+                parcel_id: response.pclId,
+                parcel_row_id: response.pclId,
                 send_to_qaqc: shouldOverrideQaqc
                   ? options?.sendToQaqc ?? false
                   : feature.properties.send_to_qaqc,
                 updated_at: new Date().toISOString(),
-                is_new_local: parcelIdFromResponse ? false : feature.properties.is_new_local
+                is_new_local: false
               }
             };
             onUpdate(updatedFeature);
-          }
+            setCreatedParcelId(response.pclId);
 
-          if (options?.sendToQaqc && plotPictureFile && finalParcelId) {
-            await uploadParcelAttachments(finalParcelId, {
-              plotPicture: plotPictureFile,
-            });
+            // Do not upload attachments in the first phase.
+            setApiSuccess(true);
+            return true;
+          } catch (error) {
+            setApiError(error instanceof Error ? error.message : 'Failed to submit parcel.');
+            return false;
+          } finally {
+            setIsSubmitting(false);
           }
+        }
 
-          if (plotPictureFile && options?.sendToQaqc) {
+        // Phase 2: parcel already exists, handle attachment upload if any
+        if (plotPictureFile) {
+          setIsSubmitting(true);
+          setApiError(null);
+          setApiSuccess(false);
+
+          try {
+            await uploadParcelAttachments(existingParcelId, plotPictureFile);
+
             setPlotPictureFile(null);
             resetAttachmentInputs();
+            setApiSuccess(true);
+            return true;
+          } catch (error) {
+            setApiError(error instanceof Error ? error.message : 'Failed to upload parcel attachments.');
+            return false;
+          } finally {
+            setIsSubmitting(false);
           }
-
-          setApiSuccess(true);
-          return true;
-        } catch (error) {
-          setApiError(error instanceof Error ? error.message : 'Failed to submit parcel.');
-          return false;
-        } finally {
-          setIsSubmitting(false);
         }
+
+        // Nothing to do (already created and no attachments selected)
+        setApiError('No new attachments selected. Please choose a photo before submitting again.');
+        return false;
       },
-      [feature, onUpdate, plotPictureFile, buildParcelPayload, resetAttachmentInputs]
+      [feature, onUpdate, createdParcelId, plotPictureFile, buildParcelPayload, resetAttachmentInputs]
     );
 
     useImperativeHandle(
@@ -217,51 +221,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             <p className="text-xs text-amber-800">🔒 Read-only mode - Form is locked</p>
           </div>
         )}
-        {/* Metadata Section */}
-        <div>
-          <h3 className="text-sm text-slate-700 mb-3">Metadata</h3>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs">Created At</Label>
-              <Input
-                type="text"
-                value={new Date(feature.properties.created_at).toLocaleDateString()}
-                disabled
-                className="h-9 text-xs"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs">Created By</Label>
-              <Input
-                type="text"
-                value={feature.properties.created_by}
-                disabled
-                className="h-9 text-xs"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs">Updated At</Label>
-              <Input
-                type="text"
-                value={new Date(feature.properties.updated_at).toLocaleDateString()}
-                disabled
-                className="h-9 text-xs"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs">Updated By</Label>
-              <Input
-                type="text"
-                value={feature.properties.updated_by}
-                disabled
-                className="h-9 text-xs"
-              />
-            </div>
-          </div>
-        </div>
+        
 
         {/* Parcel Information */}
         <div>
@@ -279,94 +239,239 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Parcel Type</Label>
-              <Select
-                value={feature.properties.parcel_type}
-                onValueChange={(value) => handleChange('parcel_type', value)}
+              <Label className="text-xs">Locality</Label>
+              <Input
+                type="text"
+                value={feature.properties.locality || ''}
+                onChange={(e) => handleChange('locality', e.target.value)}
                 disabled={readOnly}
-              >
-                <SelectTrigger className="h-9 text-xs">
-                  <SelectValue placeholder="Select type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="residential">Residential</SelectItem>
-                  <SelectItem value="commercial">Commercial</SelectItem>
-                  <SelectItem value="industrial">Industrial</SelectItem>
-                  <SelectItem value="agricultural">Agricultural</SelectItem>
-                  <SelectItem value="mixed">Mixed Use</SelectItem>
-                </SelectContent>
-              </Select>
+                className="h-9 text-xs"
+              />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Plot Area (m²)</Label>
+              <Label className="text-xs">Ward ID</Label>
+              <Input
+                type="text"
+                value={feature.properties.ward_id || ''}
+                onChange={(e) => handleChange('ward_id', e.target.value)}
+                disabled={readOnly}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Zone No</Label>
+              <Input
+                type="text"
+                value={feature.properties.zone_no || ''}
+                onChange={(e) => handleChange('zone_no', e.target.value)}
+                disabled={readOnly}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Land Type</Label>
+              <Input
+                type="text"
+                value={feature.properties.land_type || ''}
+                onChange={(e) => handleChange('land_type', e.target.value)}
+                disabled={readOnly}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Total Plot Area</Label>
               <Input
                 type="number"
-                value={feature.properties.plot_area || feature.area?.toFixed(2) || '0'}
-                disabled
-                className="h-9 text-xs bg-slate-50"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Location Details */}
-        <div>
-          <h3 className="text-sm text-slate-700 mb-3">Location Details</h3>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs">Circle</Label>
-              <Input
-                type="text"
-                value={feature.properties.circle}
-                onChange={(e) => handleChange('circle', e.target.value)}
+                value={feature.properties.total_plot_area || feature.area?.toFixed(2) || '0'}
+                onChange={(e) => handleChange('total_plot_area', e.target.value)}
                 disabled={readOnly}
                 className="h-9 text-xs"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Colony</Label>
+              <Label className="text-xs">Road Name</Label>
               <Input
                 type="text"
-                value={feature.properties.colony}
-                onChange={(e) => handleChange('colony', e.target.value)}
+                value={feature.properties.road_name || ''}
+                onChange={(e) => handleChange('road_name', e.target.value)}
                 disabled={readOnly}
                 className="h-9 text-xs"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Zone</Label>
+              <Label className="text-xs">PIN Code</Label>
               <Input
                 type="text"
-                value={feature.properties.zone}
-                onChange={(e) => handleChange('zone', e.target.value)}
+                value={feature.properties.pin_code || ''}
+                onChange={(e) => handleChange('pin_code', e.target.value)}
                 disabled={readOnly}
                 className="h-9 text-xs"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Ward</Label>
+              <Label className="text-xs">Government Type</Label>
               <Input
                 type="text"
-                value={feature.properties.ward}
-                onChange={(e) => handleChange('ward', e.target.value)}
+                value={feature.properties.government_type || ''}
+                onChange={(e) => handleChange('government_type', e.target.value)}
                 disabled={readOnly}
                 className="h-9 text-xs"
               />
             </div>
 
-            <div className="space-y-1.5 col-span-2">
-              <Label className="text-xs">Docket No.</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Department Name</Label>
               <Input
                 type="text"
-                value={feature.properties.docket_no}
-                onChange={(e) => handleChange('docket_no', e.target.value)}
+                value={feature.properties.department_name || ''}
+                onChange={(e) => handleChange('department_name', e.target.value)}
                 disabled={readOnly}
                 className="h-9 text-xs"
               />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Landmark</Label>
+              <Input
+                type="text"
+                value={feature.properties.landmark || ''}
+                onChange={(e) => handleChange('landmark', e.target.value)}
+                disabled={readOnly}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Latitude</Label>
+              <Input
+                type="text"
+                value={feature.properties.latitude || centroidFromGeometry?.lat || ''}
+                onChange={(e) => handleChange('latitude', e.target.value)}
+                disabled={readOnly}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Longitude</Label>
+              <Input
+                type="text"
+                value={feature.properties.longitude || centroidFromGeometry?.lng || ''}
+                onChange={(e) => handleChange('longitude', e.target.value)}
+                disabled={readOnly}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Time Stamp</Label>
+              <Input
+                type="text"
+                value={feature.properties.time_st || ''}
+                onChange={(e) => handleChange('time_st', e.target.value)}
+                disabled={readOnly}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="border rounded-lg p-3 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setIsCollapsed(!isCollapsed)}
+                className="flex items-center justify-between w-full text-left mb-2"
+                disabled={readOnly}
+              >
+                <Label className="text-xs font-semibold cursor-pointer">Additional Fields</Label>
+                {isCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+              </button>
+              
+              {!isCollapsed && (
+                <div className="space-y-3 mt-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Property Usage</Label>
+                    <Input
+                      type="text"
+                      value={feature.properties.property_usage || ''}
+                      onChange={(e) => handleChange('property_usage', e.target.value)}
+                      disabled={readOnly}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Survey Number</Label>
+                    <Input
+                      type="text"
+                      value={feature.properties.survey_number || ''}
+                      onChange={(e) => handleChange('survey_number', e.target.value)}
+                      disabled={readOnly}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Election Ward No</Label>
+                    <Input
+                      type="text"
+                      value={feature.properties.election_ward_no || ''}
+                      onChange={(e) => handleChange('election_ward_no', e.target.value)}
+                      disabled={readOnly}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Existing House Number</Label>
+                    <Input
+                      type="text"
+                      value={feature.properties.existing_house_number || ''}
+                      onChange={(e) => handleChange('existing_house_number', e.target.value)}
+                      disabled={readOnly}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">New House Number</Label>
+                    <Input
+                      type="text"
+                      value={feature.properties.new_house_number || ''}
+                      onChange={(e) => handleChange('new_house_number', e.target.value)}
+                      disabled={readOnly}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Unauthorised</Label>
+                    <Input
+                      type="text"
+                      value={feature.properties.unauthorised || ''}
+                      onChange={(e) => handleChange('unauthorised', e.target.value)}
+                      disabled={readOnly}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Other Department Name</Label>
+                    <Input
+                      type="text"
+                      value={feature.properties.other_department_name || ''}
+                      onChange={(e) => handleChange('other_department_name', e.target.value)}
+                      disabled={readOnly}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -382,14 +487,14 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
               className="hidden"
               ref={plotPictureInputRef}
               onChange={handlePlotPictureSelect}
-              disabled={readOnly}
+              disabled={readOnly || !(feature.properties.parcel_id || createdParcelId)}
             />
             <Button
               type="button"
               variant="outline"
               className="w-full h-24 flex flex-col gap-2"
               onClick={() => plotPictureInputRef.current?.click()}
-              disabled={readOnly}
+              disabled={readOnly || !(feature.properties.parcel_id || createdParcelId)}
             >
               <Camera className="w-6 h-6 text-slate-400" />
               <span className="text-xs text-slate-500">
@@ -401,13 +506,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
         </div>
 
         {/* QA/QC */}
-        <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-          <Label className="text-xs">Send to QA/QC</Label>
-          <Switch
-            checked={feature.properties.send_to_qaqc}
-            onCheckedChange={(checked) => handleChange('send_to_qaqc', checked)}
-          />
-        </div>
+        
 
         <div className="space-y-3">
           {apiError && (
@@ -416,16 +515,6 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
           )}
 
-          {apiSuccess && !apiError && (
-            <div className="rounded-md border border-green-200 bg-green-50 p-3 text-xs text-green-800">
-              <p>Parcel submitted successfully.</p>
-              {parcelIdentifier && (
-                <p className="mt-1 font-semibold text-green-900">
-                  ID: {parcelIdentifier}
-                </p>
-              )}
-            </div>
-          )}
           {isSubmitting && (
             <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
               Submitting parcel...

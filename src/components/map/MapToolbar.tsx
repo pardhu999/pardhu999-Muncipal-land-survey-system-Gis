@@ -12,10 +12,13 @@ import {
   Layers,
   HelpCircle,
   Info,
-  FilePlus
+  FilePlus,
+  MapPinned,
+  ChevronDown,
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Separator } from '../ui/separator';
+import { Checkbox } from '../ui/checkbox';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,6 +33,16 @@ import {
 } from '../ui/tooltip';
 import { cn } from '../ui/utils';
 
+export type WardLayerKey = 'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road';
+
+export interface WardLayerVisibility {
+  ward_boundary: boolean;
+  parcel: boolean;
+  sector: boolean;
+  building: boolean;
+  road: boolean;
+}
+
 interface MapToolbarProps {
   drawMode: DrawMode;
   onDrawModeChange: (mode: DrawMode) => void;
@@ -41,7 +54,20 @@ interface MapToolbarProps {
   onSubmit?: () => void;
   onUploadPhoto?: () => void;
   onNewSession?: () => void;
+  wardLayerVisibility?: WardLayerVisibility;
+  onWardLayerVisibilityChange?: (layer: WardLayerKey, visible: boolean) => void;
+  selectedWardCount?: number;
+  onLoadWards?: () => void;
+  isLoadingWards?: boolean;
 }
+
+const defaultWardLayerVisibility: WardLayerVisibility = {
+  ward_boundary: true,
+  parcel: false,
+  sector: true,
+  building: false,
+  road: false,
+};
 
 export default function MapToolbar({
   drawMode,
@@ -53,7 +79,11 @@ export default function MapToolbar({
   onSave,
   onSubmit,
   onUploadPhoto,
-  onNewSession
+  wardLayerVisibility = defaultWardLayerVisibility,
+  onWardLayerVisibilityChange,
+  selectedWardCount = 1,
+  onLoadWards,
+  isLoadingWards = false,
 }: MapToolbarProps) {
   return (
     <TooltipProvider>
@@ -228,23 +258,66 @@ export default function MapToolbar({
             </TooltipContent>
           </Tooltip>
           
-          <Tooltip>
-            <TooltipTrigger asChild>
+          {/* Map Layers: Ward Numbers, layer checkboxes, Load wards */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={onNewSession}
-                className="h-9 gap-2 text-green-600 hover:text-green-700 hover:bg-green-50"
+                className="h-9 gap-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
               >
-                <FilePlus className="w-4 h-4" />
-                <span className="text-xs">New Session</span>
+                <MapPinned className="w-4 h-4" />
+                <span className="text-xs">Map Layers</span>
+                <ChevronDown className="w-3.5 h-3.5 opacity-70" />
               </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>Start Fresh Map Session</p>
-              <p className="text-xs text-slate-400">Clear all draft features</p>
-            </TooltipContent>
-          </Tooltip>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72 p-0" onCloseAutoFocus={(e) => e.preventDefault()}>
+              <div className="p-4 space-y-4">
+                <h4 className="font-medium text-slate-800">Map Layers</h4>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-medium text-slate-600">Ward Numbers</label>
+                  <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                    <span>{selectedWardCount === 0 ? 'No wards selected' : selectedWardCount === 1 ? '1 ward selected' : `${selectedWardCount} wards selected`}</span>
+                    <ChevronDown className="w-4 h-4 opacity-50" />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-medium text-slate-600">Layers</label>
+                  <div className="space-y-2">
+                    {([
+                      { key: 'ward_boundary' as const, label: 'Ward boundary' },
+                      { key: 'parcel' as const, label: 'Parcel' },
+                      { key: 'sector' as const, label: 'Sector' },
+                      { key: 'building' as const, label: 'Building' },
+                      { key: 'road' as const, label: 'Road' },
+                    ]).map(({ key, label }) => (
+                      <label
+                        key={key}
+                        className="flex items-center gap-2 cursor-pointer text-sm text-slate-700"
+                      >
+                        <Checkbox
+                          checked={wardLayerVisibility[key]}
+                          onCheckedChange={(checked: boolean | 'indeterminate') => onWardLayerVisibilityChange?.(key, checked === true)}
+                        />
+                        <span>{label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <Button
+                  type="button"
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+                  onClick={onLoadWards}
+                  disabled={isLoadingWards}
+                >
+                  {isLoadingWards ? 'Loading…' : 'Load wards'}
+                </Button>
+              </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
 
         <Separator orientation="vertical" className="h-6 mx-1" />

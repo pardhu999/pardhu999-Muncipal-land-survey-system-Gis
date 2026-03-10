@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import LayerPanel from '../panels/LayerPanel';
-import MapToolbar from './MapToolbar';
+import MapLeftToolbar from './MapLeftToolbar';
+import { type WardLayerVisibility, type WardLayerKey } from './MapToolbar';
 import FeaturePanel from '../panels/FeaturePanel';
-import MapCanvas from './MapCanvas';
+import MapCanvas, { type MapCanvasRef } from './MapCanvas';
+import BasemapSwitcher from './BasemapSwitcher';
 import WelcomeGuide from '../dashboard/WelcomeGuide';
-import { Feature, DrawMode, Layer } from '../types';
+import { Feature, DrawMode, Layer, type LatLngTuple } from '../types';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -14,17 +16,187 @@ import {
   AlertDialogTitle
 } from '../ui/alert-dialog';
 import { Button } from '../ui/button';
-import { CheckCircle2, MapIcon, ClipboardCheckIcon, Loader2 } from 'lucide-react';
-import { fetchGeoJSONDataWithRetry, fetchJobs } from '../../api/mapViewapi';
+import { CheckCircle2, MapIcon, ClipboardCheckIcon, Search, Maximize2, X, Eye, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../ui/dialog';
+import { fetchGeoJSONDataWithRetry, fetchJobs, extractWardNumbers, fetchWardFeaturesByTypes } from '../../api/mapViewapi';
 import { mergePortionFeatures } from '../../utils/portionFeatures';
+import {
+  getParcelsWithStatusNew,
+  getParcelById,
+  updateParcel,
+  uploadParcelAttachments,
+  type ParcelResponse
+} from '../../api/config/parcelapi';
+import {
+  getBuildingsWithStatusNew,
+  getBuildingById,
+  updateBuilding,
+  uploadBuildingAttachments,
+  type BuildingResponse,
+  type BuildingDetailsResponse,
+  getPortionsByBuildingId,
+  type PortionByBuildingItem,
+} from '../../api/config/Buildingapi';
+import { createAssignArea, getAssignAreas, getUsersByRole, assignAreaToUsers, deleteAssignArea, type AssignAreaRecord, type UserByRoleItem } from '../../api/config/Assignarea';
+import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } from '../../api/config/Gobalsearch';
+import { getPortionById, updatePortion, type PortionDetailsResponse } from '../../api/config/Portionapi';
+import { isPointInPolygonLatLng } from '../../utils/geometry';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
+
+/** Map API keys to full display names for Property Details modal */
+const PARCEL_FIELD_LABELS: Record<string, string> = {
+  pclId: 'Parcel ID',
+  locality: 'Locality',
+  revWard: 'Revenue Ward',
+  zoneNo: 'Zone No',
+  landType: 'Land Type',
+  photoId: 'Photo Id',
+  tpltAr: 'Total Plot Area',
+  rdName: 'Road Name',
+  pinCode: 'PIN Code',
+  govtType: 'Government Type',
+  deptName: 'Department Name',
+  landmark: 'Landmark',
+  latitude: 'Latitude',
+  longitude: 'Longitude',
+  ulbCode: 'ULB Code',
+  timeSt: 'Time Stamp',
+  landStype: 'Land Subtype',
+  gisId: 'GIS Id',
+  prpUsg: 'Property Usage',
+  surveyNo: 'Survey Number',
+  eleWard: 'Election Ward',
+  oldHNo: 'Old House Number',
+  newHNo: 'New House Number',
+  plotNo: 'Plot No',
+  unauth: 'Unauthorised',
+  othDep: 'Other Department',
+};
+
+const BUILDING_FIELD_LABELS: Record<string, string> = {
+  // API keys (camelCase) → full names matching BuildingForm labels
+  bldId: 'Building ID',
+  bldType: 'Building Type',
+  bldName: 'Building Name',
+  bldHgt: 'Building Height',
+  bldAge: 'Building Age',
+  buildingId: 'Building Id',
+  buildingHouseNumber: 'Building House Number',
+  buildingName: 'Building Name',
+  buildingType: 'Building Type',
+  buildingRowId: 'Building Row Id',
+  buildingPermissionCertificate: 'Building Permission Certificate',
+  buildingPermissionDate: 'Building Permission Date',
+  buildingPermissionNumber: 'Building Permission Number',
+  buildingPermitPhoto: 'Building Permit Photo',
+  pclId: 'Parcel ID',
+  parcelId: 'Parcel Id',
+  parcelRowId: 'Parcel Row Id',
+  parcelType: 'Parcel Type',
+  photoId: 'Photo Id',
+  tassmNo: 'Total Assessment Count',
+  tflor: 'Total Floors',
+  totpAr: 'Total Plinth Area (m²)',
+  liftF: 'Lift Facility',
+  parkFac: 'Parking Facility',
+  parkingAr: 'Parking Area (m²)',
+  ffFac: 'Fire Fighting Facility',
+  rwhs: 'Rain Water Harvesting System',
+  solar: 'Solar Panels',
+  powBu: 'Power Backup',
+  latitude: 'Latitude',
+  longitude: 'Longitude',
+  timeSt: 'Time Stamp',
+  distCode: 'District Code',
+  ulbCode: 'ULB Code',
+  gisId: 'GIS Id',
+  tpArGf: 'Total Plinth Area on Ground Floor (m²)',
+  tsRAr: 'Total Self Occupied Residential Area (m²)',
+  tsNrAr: 'Total Self Occupied Non-Residential Area (m²)',
+  sewCon: 'Sewerage Connection',
+  sewNo: 'Sewerage Number',
+  tnrAr: 'Total Non-Residential Area (m²)',
+  trar: 'Total Residential Area (m²)',
+  colony: 'Colony',
+  circle: 'Circle',
+  plotArea: 'Plot Area',
+  plotPicture: 'Plot Picture',
+  createdAt: 'Created At',
+  createdBy: 'Created By',
+  docketNo: 'Docket No',
+  facilitiesOfFireSafety: 'Facilities Of Fire Safety',
+  fireSafety: 'Fire Safety',
+  isParkingArea: 'Is Parking Area',
+  lift: 'Lift',
+  countOfLift: 'Count Of Lift',
+  noOfCellars: 'No Of Cellars',
+  noOfFloorsExcludingGroundCellar: 'No Of Floors Excluding Ground Cellar',
+  noOfFormCollected: 'No Of Form Collected',
+  numberOfPits: 'Number Of Pits',
+  numberOfProperties: 'Number Of Properties',
+  parkingArea: 'Parking Area',
+  parkingAreaDescription: 'Parking Area Description',
+  plantationArea: 'Plantation Area',
+  propertyStatus: 'Property Status',
+};
+
+const PROPERTY_DETAILS_LABELS: Record<string, string> = {
+  ...PARCEL_FIELD_LABELS,
+  ...BUILDING_FIELD_LABELS,
+};
+
+/** Placeholders for editable fields in Property Details modal */
+const PROPERTY_DETAILS_PLACEHOLDERS: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.keys(PARCEL_FIELD_LABELS).map(k => [k, `Enter ${(PARCEL_FIELD_LABELS[k] || k).toLowerCase()}`])
+  ),
+  ...Object.fromEntries(
+    Object.keys(BUILDING_FIELD_LABELS).map(k => [k, `Enter ${(BUILDING_FIELD_LABELS[k] || k).toLowerCase()}`])
+  ),
+  buildingName: 'Enter building name',
+  bldName: 'Enter building name',
+  locality: 'Enter locality',
+  total_assessment_count: 'Enter total assessment count',
+  total_floors: 'Enter number of floors (G, -1, 1-99)',
+  building_height: 'Enter building height (m)',
+  latitude: 'Enter latitude',
+  longitude: 'Enter longitude',
+  photoId: 'Enter or upload photo ID',
+  parkingAr: 'Enter parking area (m²)',
+  sewNo: 'Enter sewerage number',
+};
+
+/** Keys that are read-only (IDs) in Property Details edit form */
+const READONLY_DETAIL_KEYS = new Set(['bldId', 'buildingId', 'pclId', 'parcelId', 'buildingRowId', 'parcelRowId', 'createdAt', 'createdBy']);
+
+function getPropertyDetailsLabel(key: string): string {
+  return PROPERTY_DETAILS_LABELS[key] ?? key
+    .replace(/_/g, ' ')
+    .replace(/([A-Z])/g, ' $1')
+    .replace(/^\w/, (c) => c.toUpperCase())
+    .trim();
+}
+
+function getPropertyDetailsPlaceholder(key: string): string {
+  return PROPERTY_DETAILS_PLACEHOLDERS[key] ?? `Enter ${getPropertyDetailsLabel(key).toLowerCase()}`;
+}
 
 interface MapViewProps {
   features: Feature[];
   onFeaturesChange: (features: Feature[]) => void;
   selectedFeatureId?: string | null;
+  /** When true, only the map is shown (no left toolbar, search bar, or fullscreen button). Used when embedded e.g. in QA/QC view. */
+  embedded?: boolean;
 }
 
-export default function MapView({ features, onFeaturesChange, selectedFeatureId }: MapViewProps) {
+export default function MapView({ features, onFeaturesChange, selectedFeatureId, embedded = false }: MapViewProps) {
   const [layers, setLayers] = useState<Layer[]>([
     { id: 'parcels', name: 'Parcels', visible: true, type: 'polygon', color: '#3b82f6' },
     { id: 'buildings', name: 'Buildings', visible: true, type: 'polygon', color: '#f97316' },
@@ -32,7 +204,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   ]);
   const [selectedFeature, setSelectedFeature] = useState<Feature | null>(null);
   const [drawMode, setDrawMode] = useState<DrawMode>(null);
-  const [isPanelOpen, setIsPanelOpen] = useState(true);
+  const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [isFeaturePanelOpen, setIsFeaturePanelOpen] = useState(false);
   const [baseMap, setBaseMap] = useState<'osm' | 'satellite' | 'streets'>('osm');
   const [showWelcome, setShowWelcome] = useState(() => {
@@ -42,20 +214,506 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   const [showSubmissionDialog, setShowSubmissionDialog] = useState(false);
   const [submittedCount, setSubmittedCount] = useState(0);
   const [canvasKey, setCanvasKey] = useState(0); // Key to force canvas remount on new session
+  const [infoMode, setInfoMode] = useState(false);
+  const [infoPopupFeature, setInfoPopupFeature] = useState<Feature | null>(null);
+  const [assignAreas, setAssignAreas] = useState<{ id: string; latLngGeometry: LatLngTuple[] }[]>([]);
+  const [pendingAssignArea, setPendingAssignArea] = useState<LatLngTuple[] | null>(null);
+  const [assignConfirmOpen, setAssignConfirmOpen] = useState(false);
+  const [assignAreaSaving, setAssignAreaSaving] = useState(false);
+  const [assignAreaError, setAssignAreaError] = useState<string | null>(null);
+  const [assignAreaResult, setAssignAreaResult] = useState<{ areaId: string } | null>(null);
+  const [assignAreaListOpen, setAssignAreaListOpen] = useState(false);
+  const [assignUserListOpen, setAssignUserListOpen] = useState(false);
+  const [usersForAssign, setUsersForAssign] = useState<UserByRoleItem[]>([]);
+  const [usersForAssignLoading, setUsersForAssignLoading] = useState(false);
+  const [assignUserSearch, setAssignUserSearch] = useState('');
+  const [selectedAssignUserIds, setSelectedAssignUserIds] = useState<(number | string)[]>([]);
+  const [assignToUsersSaving, setAssignToUsersSaving] = useState(false);
+  const [assignToUsersError, setAssignToUsersError] = useState<string | null>(null);
+  const [assignDeleteModeOn, setAssignDeleteModeOn] = useState(false);
+  const [assignAreaToDelete, setAssignAreaToDelete] = useState<string | null>(null);
+  const [assignDeleteSaving, setAssignDeleteSaving] = useState(false);
+  const [assignDeleteError, setAssignDeleteError] = useState<string | null>(null);
+  const [showAssignAreasOnMap, setShowAssignAreasOnMap] = useState(false);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [photoPreviewError, setPhotoPreviewError] = useState<string | null>(null);
+  const [globalSearchQuery, setGlobalSearchQuery] = useState('');
+  const [globalSearchLoading, setGlobalSearchLoading] = useState(false);
+  const [globalSearchError, setGlobalSearchError] = useState<string | null>(null);
+  const [searchSelectedFeatureId, setSearchSelectedFeatureId] = useState<string | null>(null);
+
+  const fetchAndSetAssignAreas = useCallback(async () => {
+    try {
+      const records = await getAssignAreas();
+      const mapped = records.flatMap(record => {
+        if (!record.assignAreaData) return [];
+        try {
+          const parsed = JSON.parse(record.assignAreaData as string);
+          let latLngs: LatLngTuple[] | null = null;
+          if (Array.isArray(parsed.coordinatesLatLng)) {
+            latLngs = parsed.coordinatesLatLng as LatLngTuple[];
+          } else if (Array.isArray(parsed.coordinates)) {
+            latLngs = parsed.coordinates.map(
+              ([lng, lat]: [number, number]) => [lat, lng] as LatLngTuple
+            );
+          }
+          if (!latLngs || latLngs.length < 3) return [];
+          const id = record.assignId || `assign-${Math.random().toString(36).slice(2)}`;
+          return [{ id, latLngGeometry: latLngs }];
+        } catch {
+          return [];
+        }
+      });
+      setAssignAreas(mapped);
+    } catch {
+      setAssignAreas([]);
+    }
+  }, []);
+
+  // Load existing assign areas from backend on first mount
+  useEffect(() => {
+    fetchAndSetAssignAreas();
+  }, [fetchAndSetAssignAreas]);
+
+  const handleInfoModeChange = (on: boolean) => {
+    setInfoMode(on);
+    if (on) {
+      // When Info mode is ON, we only want the small info card on the left.
+      // Close any open parcel/building details panel on the right and clear selection.
+      setDrawMode(null);
+      setSelectedFeature(null);
+      setIsFeaturePanelOpen(false);
+    } else {
+      // Turning Info mode OFF: clear any existing info popup + loading/errors.
+      setInfoPopupFeature(null);
+      setShowDetailsCard(false);
+      setBuildingInfoDetails(null);
+      setBuildingInfoError(null);
+      setIsBuildingInfoLoading(false);
+      setParcelInfoDetails(null);
+      setParcelInfoError(null);
+      setIsParcelInfoLoading(false);
+    }
+  };
   const [isLoadingGeoJSON, setIsLoadingGeoJSON] = useState(false);
   const [geoJSONError, setGeoJSONError] = useState<string | null>(null);
   const [hasLoadedGeoJSON, setHasLoadedGeoJSON] = useState(() => features.length > 0);
   const [tileLayerUrl, setTileLayerUrl] = useState<string | null>(null);
+  const [tileLayerMaxZoom, setTileLayerMaxZoom] = useState<number | null>(null);
 
-  // Load jobs to get tile layer URL
+  // Map Layers: ward boundary, parcel, sector, building, road (from /api/geojson)
+  const [wardLayerVisibility, setWardLayerVisibility] = useState<WardLayerVisibility>(() => {
+    const saved = localStorage.getItem('wardLayerVisibility');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch {
+        return {
+          ward_boundary: true,
+          parcel: false,
+          sector: false,
+          building: false,
+          road: false,
+        };
+      }
+    }
+    return {
+      ward_boundary: true,
+      parcel: false,
+      sector: true,
+      building: false,
+      road: false,
+    };
+  });
+  const [selectedWardNumbers, setSelectedWardNumbers] = useState<number[]>([]);
+  const [availableWardNumbers, setAvailableWardNumbers] = useState<number[]>([]);
+  const [isLoadingWards, setIsLoadingWards] = useState(false);
+  const [wardBoundaryFeatures, setWardBoundaryFeatures] = useState<Feature[]>([]);
+  const [isLoadingBoundaries, setIsLoadingBoundaries] = useState(false);
+  const [newParcelFeatures, setNewParcelFeatures] = useState<Feature[]>([]);
+  const [newBuildingFeatures, setNewBuildingFeatures] = useState<Feature[]>([]);
+  const [buildingInfoDetails, setBuildingInfoDetails] = useState<BuildingDetailsResponse | null>(null);
+  const [isBuildingInfoLoading, setIsBuildingInfoLoading] = useState(false);
+  const [buildingInfoError, setBuildingInfoError] = useState<string | null>(null);
+  const [parcelInfoDetails, setParcelInfoDetails] = useState<ParcelResponse | null>(null);
+  const [isParcelInfoLoading, setIsParcelInfoLoading] = useState(false);
+  const [parcelInfoError, setParcelInfoError] = useState<string | null>(null);
+  const [showDetailsCard, setShowDetailsCard] = useState(false);
+  const [editingBuildingDetails, setEditingBuildingDetails] = useState<BuildingDetailsResponse | null>(null);
+  const [editingParcelDetails, setEditingParcelDetails] = useState<ParcelResponse | null>(null);
+  const [isDetailsUpdating, setIsDetailsUpdating] = useState(false);
+  const [detailsUpdateError, setDetailsUpdateError] = useState<string | null>(null);
+  const [isParcelPhotoUploading, setIsParcelPhotoUploading] = useState(false);
+  const [isBuildingPhotoUploading, setIsBuildingPhotoUploading] = useState(false);
+  const [buildingPortions, setBuildingPortions] = useState<PortionByBuildingItem[]>([]);
+  const [isBuildingPortionsLoading, setIsBuildingPortionsLoading] = useState(false);
+  const [buildingPortionsError, setBuildingPortionsError] = useState<string | null>(null);
+  const [selectedPortionId, setSelectedPortionId] = useState<string | null>(null);
+  const [portionDetails, setPortionDetails] = useState<PortionDetailsResponse | null>(null);
+  const [editingPortionDetails, setEditingPortionDetails] = useState<PortionDetailsResponse | null>(null);
+  const [portionDetailsLoading, setPortionDetailsLoading] = useState(false);
+  const [portionDetailsError, setPortionDetailsError] = useState<string | null>(null);
+  const [portionDetailsUpdateError, setPortionDetailsUpdateError] = useState<string | null>(null);
+  const mapCanvasRef = useRef<MapCanvasRef>(null);
+  const parcelPhotoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const buildingPhotoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const onFeaturesChangeRef = useRef(onFeaturesChange);
+  onFeaturesChangeRef.current = onFeaturesChange;
+
+  // When Layers panel opens/closes, map container size changes; tell Leaflet to reflow after layout
+  useEffect(() => {
+    const id = requestAnimationFrame(() => mapCanvasRef.current?.invalidateSize());
+    return () => cancelAnimationFrame(id);
+  }, [isPanelOpen]);
+
+  // Sync editable state when Property Details dialog opens
+  useEffect(() => {
+    if (showDetailsCard) {
+      setDetailsUpdateError(null);
+      if (infoPopupFeature?.type === 'building' && buildingInfoDetails) {
+        setEditingBuildingDetails({ ...buildingInfoDetails });
+        setEditingParcelDetails(null);
+      } else if (infoPopupFeature?.type === 'parcel' && parcelInfoDetails) {
+        setEditingParcelDetails({ ...parcelInfoDetails });
+        setEditingBuildingDetails(null);
+      }
+    } else {
+      setEditingBuildingDetails(null);
+      setEditingParcelDetails(null);
+      setDetailsUpdateError(null);
+    }
+  }, [showDetailsCard, infoPopupFeature?.type, buildingInfoDetails, parcelInfoDetails]);
+
+  // Load building portions for Property Details modal (bottom Portion List)
+  useEffect(() => {
+    if (!showDetailsCard || infoPopupFeature?.type !== 'building') {
+      setBuildingPortions([]);
+      setBuildingPortionsError(null);
+      setIsBuildingPortionsLoading(false);
+      return;
+    }
+    const bldId = buildingInfoDetails?.bldId;
+    if (!bldId) return;
+    let cancelled = false;
+    setIsBuildingPortionsLoading(true);
+    setBuildingPortionsError(null);
+    getPortionsByBuildingId(bldId)
+      .then((list) => {
+        if (cancelled) return;
+        setBuildingPortions(list);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setBuildingPortions([]);
+        setBuildingPortionsError(err instanceof Error ? err.message : 'Failed to load portions.');
+      })
+      .finally(() => {
+        if (cancelled) return;
+        setIsBuildingPortionsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showDetailsCard, infoPopupFeature?.type, buildingInfoDetails?.bldId]);
+
+  const handleOpenPortionDetails = async (portionId: string) => {
+    const pid = portionId.trim();
+    if (!pid) return;
+
+    // Toggle selection
+    if (selectedPortionId && selectedPortionId === pid) {
+      setSelectedPortionId(null);
+      setPortionDetails(null);
+      setPortionDetailsError(null);
+      setPortionDetailsLoading(false);
+      return;
+    }
+
+    setSelectedPortionId(pid);
+    setPortionDetails(null);
+    setEditingPortionDetails(null);
+    setPortionDetailsLoading(true);
+    setPortionDetailsError(null);
+    setPortionDetailsUpdateError(null);
+    try {
+      const data = await getPortionById(pid);
+      setPortionDetails(data);
+      setEditingPortionDetails({ ...data });
+    } catch (err) {
+      setPortionDetails(null);
+      setEditingPortionDetails(null);
+      setPortionDetailsError(err instanceof Error ? err.message : 'Failed to load portion details.');
+    } finally {
+      setPortionDetailsLoading(false);
+    }
+  };
+
+  const PORTION_READONLY_KEYS = new Set(['portionId']);
+
+  const handleUpdatePortionDetails = async () => {
+    if (!selectedPortionId || !editingPortionDetails) return;
+
+    setPortionDetailsUpdating(true);
+    setPortionDetailsUpdateError(null);
+    try {
+      // Build payload only with API-supported fields
+      const payload: any = {
+        pclId: editingPortionDetails.pclId,
+        bldId: editingPortionDetails.bldId,
+        assmNo: editingPortionDetails.assmNo,
+        ownName: editingPortionDetails.ownName,
+        waterUsg: editingPortionDetails.waterUsg,
+        wcnType: editingPortionDetails.wcnType,
+        photoId: editingPortionDetails.photoId,
+        wcnTapNo: editingPortionDetails.wcnTapNo,
+        elcNo: editingPortionDetails.elcNo,
+        photoId2: editingPortionDetails.photoId2,
+        floorNo: editingPortionDetails.floorNo,
+        occSt: editingPortionDetails.occSt,
+        consType: editingPortionDetails.consType,
+        flUse: editingPortionDetails.flUse,
+        flDet: editingPortionDetails.flDet,
+        floorAr: editingPortionDetails.floorAr,
+        mobNo: editingPortionDetails.mobNo,
+        photoId3: editingPortionDetails.photoId3,
+        photoId4: editingPortionDetails.photoId4,
+        gisId: editingPortionDetails.gisId,
+        guardian: editingPortionDetails.guardian,
+        gender: editingPortionDetails.gender,
+        oaadharNo: editingPortionDetails.oaadharNo,
+        tenName: editingPortionDetails.tenName,
+        buildPNo: editingPortionDetails.buildPNo,
+        regDocNo: editingPortionDetails.regDocNo,
+        regPlAr: editingPortionDetails.regPlAr,
+        occDocNo: editingPortionDetails.occDocNo,
+        propCat: editingPortionDetails.propCat,
+        catDet: editingPortionDetails.catDet,
+        emailId: editingPortionDetails.emailId,
+      };
+
+      await updatePortion(selectedPortionId, payload);
+      const fresh = await getPortionById(selectedPortionId);
+      setPortionDetails(fresh);
+      setEditingPortionDetails({ ...fresh });
+    } catch (err) {
+      setPortionDetailsUpdateError(err instanceof Error ? err.message : 'Failed to update portion.');
+    } finally {
+      setPortionDetailsUpdating(false);
+    }
+  };
+
+  const handleWardLayerVisibilityChange = (layer: WardLayerKey, visible: boolean) => {
+    setWardLayerVisibility(prev => {
+      const updated = { ...prev, [layer]: visible };
+      localStorage.setItem('wardLayerVisibility', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const handleSelectedWardNumbersChange = (wards: number[]) => {
+    // Allow empty selection (will show all features when no wards selected)
+    setSelectedWardNumbers(wards);
+  };
+
+  // No API call when layer checkboxes or ward selection change – only when "Load wards" is clicked (see handleLoadWards).
+
+  // Helper function to extract ward number from a feature
+  const getFeatureWardNumber = (feature: Feature): number | null => {
+    const raw =
+      feature.properties?.wardNumber ||
+      feature.properties?.ward ||
+      feature.properties?.Ward;
+
+    if (!raw) return null;
+
+    if (typeof raw === 'number') {
+      return Number.isFinite(raw) ? raw : null;
+    }
+
+    if (typeof raw === 'string') {
+      // Accept formats like "Ward 06", "06", "6"
+      const match = raw.match(/\d+/);
+      if (match) {
+        const num = parseInt(match[0], 10);
+        return !isNaN(num) ? num : null;
+      }
+    }
+
+    return null;
+  };
+
+  // Filter loaded ward features by selected wards and visible layer types (no API call – client-side only)
+  const visibleTypes: Array<'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'> = [];
+  if (wardLayerVisibility.ward_boundary) visibleTypes.push('ward_boundary');
+  if (wardLayerVisibility.parcel) visibleTypes.push('parcel');
+  if (wardLayerVisibility.sector) visibleTypes.push('sector');
+  if (wardLayerVisibility.building) visibleTypes.push('building');
+  if (wardLayerVisibility.road) visibleTypes.push('road');
+
+  const visibleWardFeatures = wardBoundaryFeatures.filter(f => {
+    const wardNum = getFeatureWardNumber(f);
+    if (wardNum === null || !selectedWardNumbers.includes(wardNum)) return false;
+    const fType = (f.properties?.fileType || f.type || '').toString().toLowerCase();
+    if (!fType) return false;
+    return visibleTypes.some(t => fType.includes(t) || t.includes(fType));
+  });
+
+  const locallyDrawnFeatures = features.filter(f =>
+    !wardBoundaryFeatures.some(wf => wf.id === f.id)
+  );
+  const filteredFeatures = [
+    ...visibleWardFeatures,
+    ...locallyDrawnFeatures,
+    ...newParcelFeatures,
+    ...newBuildingFeatures,
+  ];
+
+  const handleLoadWards = async () => {
+    setIsLoadingWards(true);
+    try {
+      // 1. Get ward list (single API hit for ward numbers)
+      const { features: apiFeatures, wardNumbers } = await fetchGeoJSONDataWithRetry(
+        1,
+        undefined,
+        undefined
+      );
+      const enrichedFeatures = await mergePortionFeatures(apiFeatures);
+      const extractedWards = wardNumbers.length > 0 ? wardNumbers : extractWardNumbers(enrichedFeatures);
+
+      if (extractedWards.length === 0) {
+        setIsLoadingWards(false);
+        return;
+      }
+
+      setAvailableWardNumbers(extractedWards);
+      if (selectedWardNumbers.length === 0) {
+        setSelectedWardNumbers([extractedWards[0]]);
+      }
+
+      // 2. Fetch all layer types for all wards – only time layer API is hit; after this, layer/ward changes are client-side filter only
+      const allTypes: Array<'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'> = [
+        'ward_boundary', 'parcel', 'sector', 'building', 'road'
+      ];
+      setIsLoadingBoundaries(true);
+      const allFeatures = await fetchWardFeaturesByTypes(extractedWards, allTypes);
+      setWardBoundaryFeatures(allFeatures);
+      onFeaturesChangeRef.current(allFeatures);
+
+      // 3. Fetch parcels with status "new" after ward data loads
+      try {
+        const newParcels = await getParcelsWithStatusNew();
+        
+        // Convert parcel responses to Feature format and add to map
+        const parcelFeatures: Feature[] = newParcels
+          .filter(p => p.geometry?.coordinates && Array.isArray(p.geometry.coordinates))
+          .map(parcel => {
+            const coords = parcel.geometry!.coordinates[0];
+            const latLngGeometry: [number, number][] = coords.map(([lng, lat]) => [lat, lng]);
+            
+            return {
+              id: parcel.pclId,
+              type: 'parcel',
+              geometry: coords.map(([lng, lat]) => ({ x: lng, y: lat })),
+              latLngGeometry,
+              area: parcel.tpltAr || 0,
+              properties: {
+                parcel_id: parcel.pclId,
+                PCL_ID: parcel.pclId,
+                locality: parcel.locality,
+                tpltAr: parcel.tpltAr,
+                plot_area: parcel.tpltAr,
+                latitude: parcel.latitude,
+                longitude: parcel.longitude,
+                created_at: parcel.timeSt || new Date().toISOString(),
+                created_by: 'System',
+                updated_at: parcel.timeSt || new Date().toISOString(),
+                updated_by: 'System',
+                fileType: 'parcel',
+              },
+              status: 'approved' as const,
+              coordinateSystem: 'wgs84' as const,
+            };
+          });
+
+        setNewParcelFeatures(parcelFeatures);
+      } catch {
+        // Parcel fetch failed; optional, no popup
+      }
+
+      // 4. Fetch buildings with status "new" after parcels load
+      try {
+        const newBuildings: BuildingResponse[] = await getBuildingsWithStatusNew();
+
+        const buildingFeatures: Feature[] = newBuildings
+          .filter(b => b.geometry?.coordinates && Array.isArray(b.geometry.coordinates))
+          .map(building => {
+            const coords = building.geometry!.coordinates[0] || [];
+            const latLngGeometry: [number, number][] = coords.map(([lng, lat]) => [lat, lng]);
+
+            return {
+              id: building.bldId,
+              type: 'building',
+              geometry: coords.map(([lng, lat]) => ({ x: lng, y: lat })),
+              latLngGeometry,
+              area: building.totpAr || 0,
+              parentId: building.pclId,
+              properties: {
+                building_id: building.bldId,
+                BLD_ID: building.bldId,
+                parent_parcel_id: building.pclId,
+                parcel_id: building.pclId,
+                PCL_ID: building.pclId,
+                building_type: building.bldType,
+                latitude: building.latitude,
+                longitude: building.longitude,
+                created_at: building.timeSt || new Date().toISOString(),
+                created_by: 'System',
+                updated_at: building.timeSt || new Date().toISOString(),
+                updated_by: 'System',
+                fileType: 'building',
+              },
+              status: 'approved' as const,
+              coordinateSystem: 'wgs84' as const,
+            };
+          });
+
+        setNewBuildingFeatures(buildingFeatures);
+      } catch {
+        // Building fetch failed; optional, no popup
+      }
+
+      // Show all layers when load succeeds
+      setWardLayerVisibility({
+        ward_boundary: true,
+        parcel: true,
+        sector: true,
+        building: true,
+        road: true,
+      });
+      localStorage.setItem('wardLayerVisibility', JSON.stringify({
+        ward_boundary: true,
+        parcel: true,
+        sector: true,
+        building: true,
+        road: true,
+      }));
+    } catch {
+      // Load wards failed; no popup so UX is not interrupted when server is unreachable
+    } finally {
+      setIsLoadingWards(false);
+      setIsLoadingBoundaries(false);
+    }
+  };
+
+  // Load jobs to get tile layer URL and zoom range (so zoom-in doesn't go grey)
   useEffect(() => {
     const loadJobs = async () => {
       try {
         const jobs = await fetchJobs();
-        // Get the first completed job with tilesBaseUrlPattern
         const completedJob = jobs.find(job => job.status === 'COMPLETED' && job.tilesBaseUrlPattern);
         if (completedJob) {
           setTileLayerUrl(completedJob.tilesBaseUrlPattern);
+          setTileLayerMaxZoom(completedJob.maxZoom ?? null);
         }
       } catch (error) {
         // Don't set error state, just log - tile layer is optional
@@ -65,38 +723,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     loadJobs();
   }, []);
 
-  // Load GeoJSON data from API on component mount
-  // Only show data from backend API, no localStorage or mock data
+  // Auto-load ward list + layer data on first mount/refresh (same as Load wards button); user can click Load wards again to reload after backend adds data
+  const hasAutoLoadedWardsRef = useRef(false);
   useEffect(() => {
-    const loadGeoJSONData = async () => {
-      // Only load once
-      if (hasLoadedGeoJSON) {
-        return;
-      }
-
-      setIsLoadingGeoJSON(true);
-      setGeoJSONError(null);
-
-      try {
-        const apiFeatures = await fetchGeoJSONDataWithRetry(1, 30000); // Single attempt with 30s timeout
-        const enrichedFeatures = await mergePortionFeatures(apiFeatures);
-
-        // Replace all features with API data only (no merging with localStorage)
-        onFeaturesChange(enrichedFeatures);
-
-        setHasLoadedGeoJSON(true);
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Failed to load GeoJSON data';
-        setGeoJSONError(errorMessage);
-        // Clear features on error to ensure only API data is shown
-        onFeaturesChange([]);
-      } finally {
-        setIsLoadingGeoJSON(false);
-      }
-    };
-
-    loadGeoJSONData();
-  }, [hasLoadedGeoJSON, onFeaturesChange]); // Only run on mount
+    if (hasAutoLoadedWardsRef.current) return;
+    hasAutoLoadedWardsRef.current = true;
+    handleLoadWards();
+  }, []);
 
   // Handle programmatic feature selection from QA/QC view
   useEffect(() => {
@@ -108,6 +741,174 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
       }
     }
   }, [selectedFeatureId, features]);
+
+  const resolveSearchTargetFeature = (q: string, apiResponse: GlobalSearchApiResponse | null): Feature | null => {
+    const query = q.trim();
+    if (!query) return null;
+    const uq = query.toUpperCase();
+
+    const candidates: string[] = [query];
+    if (apiResponse) {
+      const first: GlobalSearchItem | undefined =
+        apiResponse.parcels?.[0] ??
+        apiResponse.buildings?.[0] ??
+        apiResponse.portions?.[0] ??
+        apiResponse.assignAreas?.[0];
+      if (first?.id) candidates.unshift(first.id);
+    }
+
+    const matches = (f: Feature, token: string) => {
+      const ut = token.trim().toUpperCase();
+      if (!ut) return false;
+      const pid = String(f.properties?.parcel_id ?? f.properties?.pclId ?? f.properties?.PCL_ID ?? '').toUpperCase();
+      const bid = String(f.properties?.building_id ?? f.properties?.bldId ?? f.properties?.BLD_ID ?? '').toUpperCase();
+      const porid = String(f.properties?.portion_id ?? (f.properties as any)?.portionId ?? '').toUpperCase();
+      const fid = String(f.id ?? '').toUpperCase();
+      return fid === ut || pid === ut || bid === ut || porid === ut;
+    };
+
+    // Prefer expected type by prefix
+    if (uq.startsWith('PL') || uq.startsWith('PC')) {
+      for (const token of candidates) {
+        const f = features.find((x) => x.type === 'parcel' && matches(x, token));
+        if (f) return f;
+      }
+    }
+    if (uq.startsWith('BL') || uq.startsWith('BD')) {
+      for (const token of candidates) {
+        const f = features.find((x) => x.type === 'building' && matches(x, token));
+        if (f) return f;
+      }
+    }
+    if (uq.startsWith('PN') || uq.startsWith('PT')) {
+      for (const token of candidates) {
+        const f = features.find((x) => x.type === 'portion' && matches(x, token));
+        if (f) return f;
+      }
+    }
+
+    // Fallback: any feature match
+    for (const token of candidates) {
+      const f = features.find((x) => matches(x, token));
+      if (f) return f;
+    }
+    return null;
+  };
+
+  const coordsToLatLng = (coords: number[][]): LatLngTuple[] => {
+    // coords: [[lng, lat], ...]
+    return coords
+      .map((pair) => {
+        const lng = pair?.[0];
+        const lat = pair?.[1];
+        if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+        return [lat, lng] as LatLngTuple;
+      })
+      .filter((x): x is LatLngTuple => x !== null);
+  };
+
+  const ensureParcelOnMap = async (parcelId: string): Promise<Feature | null> => {
+    const existing = features.find((f) => f.type === 'parcel' && String(f.id) === String(parcelId));
+    if (existing?.latLngGeometry?.length) return existing;
+    try {
+      const p = await getParcelById(parcelId);
+      const ring =
+        (p.geometry && (p.geometry as any).coordinates?.[0] ? (p.geometry as any).coordinates[0] : null) ??
+        ((p as any).coordinates ? (p as any).coordinates : null);
+      if (!Array.isArray(ring) || ring.length < 3) return null;
+      const latLngGeometry = coordsToLatLng(ring as number[][]);
+      if (latLngGeometry.length < 3) return null;
+      const feature: Feature = {
+        id: p.pclId ?? parcelId,
+        type: 'parcel',
+        latLngGeometry,
+        coordinateSystem: 'wgs84',
+        properties: { ...p, parcel_id: p.pclId ?? parcelId, pclId: p.pclId ?? parcelId },
+        status: 'draft',
+      };
+      onFeaturesChange((prev) => {
+        const without = prev.filter((f) => !(f.type === 'parcel' && String(f.id) === String(feature.id)));
+        return [...without, feature];
+      });
+      return feature;
+    } catch {
+      return null;
+    }
+  };
+
+  const ensureBuildingOnMap = async (bldId: string): Promise<Feature | null> => {
+    const existing = features.find((f) => f.type === 'building' && String(f.id) === String(bldId));
+    if (existing?.latLngGeometry?.length) return existing;
+    try {
+      const b = await getBuildingById(bldId);
+      const ring =
+        (b.geometry && (b.geometry as any).coordinates?.[0] ? (b.geometry as any).coordinates[0] : null) ??
+        ((b as any).coordinates ? (b as any).coordinates : null);
+      if (!Array.isArray(ring) || ring.length < 3) return null;
+      const latLngGeometry = coordsToLatLng(ring as number[][]);
+      if (latLngGeometry.length < 3) return null;
+      const feature: Feature = {
+        id: b.bldId ?? bldId,
+        type: 'building',
+        latLngGeometry,
+        coordinateSystem: 'wgs84',
+        properties: { ...b, building_id: b.bldId ?? bldId, bldId: b.bldId ?? bldId, pclId: (b as any).pclId },
+        parentId: (b as any).pclId ? String((b as any).pclId) : undefined,
+        status: 'draft',
+      };
+      onFeaturesChange((prev) => {
+        const without = prev.filter((f) => !(f.type === 'building' && String(f.id) === String(feature.id)));
+        return [...without, feature];
+      });
+      return feature;
+    } catch {
+      return null;
+    }
+  };
+
+  const handleGlobalSearch = async () => {
+    const q = globalSearchQuery.trim();
+    if (!q) return;
+
+    setGlobalSearchLoading(true);
+    setGlobalSearchError(null);
+
+    let apiResponse: GlobalSearchApiResponse | null = null;
+    try {
+      apiResponse = await globalSearch(q);
+    } catch (err) {
+      // If API fails, still try to locate locally in already-loaded features
+      setGlobalSearchError(err instanceof Error ? err.message : 'Search failed.');
+    } finally {
+      setGlobalSearchLoading(false);
+    }
+
+    // If API provides an ID but feature isn't drawn yet, fetch geometry by ID
+    const uq = q.toUpperCase();
+    const apiId =
+      apiResponse?.parcels?.[0]?.id ??
+      apiResponse?.buildings?.[0]?.id ??
+      apiResponse?.portions?.[0]?.id ??
+      null;
+
+    let target: Feature | null = resolveSearchTargetFeature(q, apiResponse);
+    if (!target && apiId) {
+      if (uq.startsWith('PL') || uq.startsWith('PC') || apiResponse?.parcels?.some((p) => p.id === apiId)) {
+        target = await ensureParcelOnMap(apiId);
+      } else if (uq.startsWith('BL') || uq.startsWith('BD') || apiResponse?.buildings?.some((b) => b.id === apiId)) {
+        target = await ensureBuildingOnMap(apiId);
+      }
+    }
+
+    if (!target) {
+      if (!globalSearchError) setGlobalSearchError('No matching parcel/building found.');
+      return;
+    }
+
+    setSelectedFeature(target);
+    setIsFeaturePanelOpen(false);
+    setSearchSelectedFeatureId(String(target.id));
+  };
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -159,15 +960,360 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   }, [selectedFeature, features]);
 
   const handleFeatureCreated = (feature: Feature) => {
-    onFeaturesChange([...features, feature]);
-    setSelectedFeature(feature);
+    // Assign the currently selected ward number to the new feature
+    const featureWithWard: Feature = {
+      ...feature,
+      properties: {
+        ...feature.properties,
+        wardNumber: selectedWardNumbers.length > 0 
+          ? `Ward ${String(selectedWardNumbers[0]).padStart(2, '0')}` 
+          : feature.properties.wardNumber || undefined,
+        ward: selectedWardNumbers.length > 0 
+          ? selectedWardNumbers[0] 
+          : feature.properties.ward || undefined
+      }
+    };
+    
+    onFeaturesChange([...features, featureWithWard]);
+    setSelectedFeature(featureWithWard);
     setIsFeaturePanelOpen(true);
     setDrawMode(null);
   };
 
-  const handleFeatureClick = (feature: Feature) => {
+  const handleFeatureClick = async (feature: Feature) => {
+    if (String(feature.type) === 'ward_boundary') return; // Don't open details panel for ward boundary
+
+    // Building: when Info mode is ON, show only left Building Info popup.
+    // When Info mode is OFF, just select the building (for highlight / label) without opening the right panel.
+    if (feature.type === 'building') {
+      if (infoMode) {
+        // Ensure the main details panel stays closed in Info mode
+        setSelectedFeature(null);
+        setIsFeaturePanelOpen(false);
+        setInfoPopupFeature(feature);
+        setBuildingInfoDetails(null);
+        setBuildingInfoError(null);
+        const bldId =
+          feature.properties?.BLD_ID ||
+          feature.properties?.building_id ||
+          feature.properties?.building_row_id ||
+          feature.id;
+        if (bldId) {
+          try {
+            setIsBuildingInfoLoading(true);
+            const details = await getBuildingById(String(bldId));
+            setBuildingInfoDetails(details);
+          } catch (error) {
+            const msg =
+              error instanceof Error ? error.message : 'Failed to load building details.';
+            setBuildingInfoError(msg);
+          } finally {
+            setIsBuildingInfoLoading(false);
+          }
+        }
+      } else {
+        // Info OFF: select building so it highlights and its ID shows on the map label
+        setSelectedFeature(feature);
+        setIsFeaturePanelOpen(false);
+      }
+      return;
+    }
+    // Parcel: show info popup only when Info button is ON; when OFF, do NOT open right panel
+    if (feature.type === 'parcel') {
+      if (infoMode) {
+        // Ensure the main details panel stays closed in Info mode
+        setSelectedFeature(null);
+        setIsFeaturePanelOpen(false);
+        setInfoPopupFeature(feature);
+        setInfoPopupFeature(feature);
+        setParcelInfoDetails(null);
+        setParcelInfoError(null);
+        const pclId =
+          feature.properties?.parcel_id ||
+          feature.properties?.PCL_ID ||
+          feature.id;
+        if (!pclId) {
+          setParcelInfoError('Parcel ID is missing.');
+          return;
+        }
+        try {
+          setIsParcelInfoLoading(true);
+          const details = await getParcelById(String(pclId));
+          setParcelInfoDetails(details);
+        } catch (error) {
+          const msg =
+            error instanceof Error ? error.message : 'Failed to load parcel details.';
+          setParcelInfoError(msg);
+        } finally {
+          setIsParcelInfoLoading(false);
+        }
+      } else {
+        // Info OFF: just select parcel (for highlight / future actions), but keep right panel closed
+        setSelectedFeature(feature);
+        setIsFeaturePanelOpen(false);
+      }
+      return;
+    }
+    // Other types (e.g. portion): open right panel as before
     setSelectedFeature(feature);
     setIsFeaturePanelOpen(true);
+  };
+
+  const handlePropertyDetailsUpdate = async () => {
+    setDetailsUpdateError(null);
+    setPortionDetailsUpdateError(null);
+
+    if (infoPopupFeature?.type === 'building' && editingBuildingDetails?.bldId) {
+      setIsDetailsUpdating(true);
+      try {
+        // 1) Update building
+        const { bldId, geometry, coordinates, ...payload } =
+          editingBuildingDetails as BuildingDetailsResponse & { geometry?: unknown; coordinates?: unknown };
+        await updateBuilding(editingBuildingDetails.bldId, payload);
+        const updatedBuilding = await getBuildingById(editingBuildingDetails.bldId);
+        setBuildingInfoDetails(updatedBuilding);
+        setEditingBuildingDetails(updatedBuilding);
+
+        // 2) If a portion is selected, update portion as well
+        if (selectedPortionId && editingPortionDetails) {
+          const payloadPortion: PortionPayload = {
+            pclId: (editingPortionDetails.pclId as string) || '',
+            bldId: (editingPortionDetails.bldId as string) || editingBuildingDetails.bldId,
+            assmNo: editingPortionDetails.assmNo as string | undefined,
+            ownName: editingPortionDetails.ownName as string | undefined,
+            waterUsg: editingPortionDetails.waterUsg as string | undefined,
+            wcnType: editingPortionDetails.wcnType as string | undefined,
+            photoId: editingPortionDetails.photoId as string | undefined,
+            wcnTapNo: editingPortionDetails.wcnTapNo as string | undefined,
+            elcNo: editingPortionDetails.elcNo as string | undefined,
+            photoId2: editingPortionDetails.photoId2 as string | undefined,
+            floorNo: editingPortionDetails.floorNo as string | undefined,
+            occSt: editingPortionDetails.occSt as string | undefined,
+            consType: editingPortionDetails.consType as string | undefined,
+            flUse: editingPortionDetails.flUse as string | undefined,
+            flDet: editingPortionDetails.flDet as string | undefined,
+            floorAr: editingPortionDetails.floorAr as number | undefined,
+            mobNo: editingPortionDetails.mobNo as string | undefined,
+            photoId3: editingPortionDetails.photoId3 as string | undefined,
+            photoId4: editingPortionDetails.photoId4 as string | undefined,
+            gisId: editingPortionDetails.gisId as string | undefined,
+            guardian: editingPortionDetails.guardian as string | undefined,
+            gender: editingPortionDetails.gender as string | undefined,
+            oaadharNo: editingPortionDetails.oaadharNo as string | undefined,
+            tenName: editingPortionDetails.tenName as string | undefined,
+            buildPNo: editingPortionDetails.buildPNo as string | undefined,
+            regDocNo: editingPortionDetails.regDocNo as string | undefined,
+            regPlAr: editingPortionDetails.regPlAr as string | undefined,
+            occDocNo: editingPortionDetails.occDocNo as string | undefined,
+            propCat: editingPortionDetails.propCat as string | undefined,
+            catDet: editingPortionDetails.catDet as string | undefined,
+            emailId: editingPortionDetails.emailId as string | undefined,
+          };
+
+          try {
+            await updatePortion(selectedPortionId, payloadPortion);
+            const fresh = await getPortionById(selectedPortionId);
+            setPortionDetails(fresh);
+            setEditingPortionDetails({ ...fresh });
+          } catch (err) {
+            setPortionDetailsUpdateError(
+              err instanceof Error ? err.message : 'Failed to update portion.'
+            );
+          }
+        }
+      } catch (err) {
+        setDetailsUpdateError(err instanceof Error ? err.message : 'Failed to update building.');
+      } finally {
+        setIsDetailsUpdating(false);
+      }
+    } else if (infoPopupFeature?.type === 'parcel' && editingParcelDetails?.pclId) {
+      setIsDetailsUpdating(true);
+      try {
+        const { pclId, geometry, coordinates, ...payload } = editingParcelDetails as ParcelResponse & { geometry?: unknown; coordinates?: unknown };
+        await updateParcel(editingParcelDetails.pclId, payload);
+        const updated = await getParcelById(editingParcelDetails.pclId);
+        setParcelInfoDetails(updated);
+        setEditingParcelDetails(updated);
+      } catch (err) {
+        setDetailsUpdateError(err instanceof Error ? err.message : 'Failed to update parcel.');
+      } finally {
+        setIsDetailsUpdating(false);
+      }
+    }
+  };
+
+  const handleAreaAssignComplete = (latLngGeometry: LatLngTuple[]) => {
+    setPendingAssignArea(latLngGeometry);
+    setAssignConfirmOpen(true);
+    setAssignAreaError(null);
+    setDrawMode(null);
+  };
+
+  const getCentroidLatLng = (latLngs: LatLngTuple[]): LatLngTuple | null => {
+    if (!latLngs?.length) return null;
+    const sumLat = latLngs.reduce((s, [lat]) => s + lat, 0);
+    const sumLng = latLngs.reduce((s, [, lng]) => s + lng, 0);
+    return [sumLat / latLngs.length, sumLng / latLngs.length];
+  };
+
+  const handleAssignAreaConfirmReset = () => {
+    setPendingAssignArea(null);
+    setAssignConfirmOpen(false);
+    setAssignAreaError(null);
+  };
+
+  const handleAssignAreaConfirmYes = async () => {
+    if (!pendingAssignArea || pendingAssignArea.length < 3) return;
+    setAssignAreaSaving(true);
+    setAssignAreaError(null);
+    try {
+      const polygon = pendingAssignArea;
+      const parcelsInArea = features.filter(f => {
+        if (f.type !== 'parcel' || !f.latLngGeometry?.length) return false;
+        const centroid = getCentroidLatLng(f.latLngGeometry);
+        return centroid ? isPointInPolygonLatLng(centroid, polygon) : false;
+      });
+      const buildingsInArea = features.filter(f => {
+        if (f.type !== 'building' || !f.latLngGeometry?.length) return false;
+        const centroid = getCentroidLatLng(f.latLngGeometry);
+        return centroid ? isPointInPolygonLatLng(centroid, polygon) : false;
+      });
+      const coordinatesGeoJSON = polygon.map(([lat, lng]) => [lng, lat] as [number, number]);
+      const parcelIds = parcelsInArea.map(f =>
+        f.properties?.parcel_id ||
+        f.properties?.parcel_row_id ||
+        f.id
+      );
+      const buildingIds = buildingsInArea.map(f =>
+        f.properties?.building_id ||
+        f.properties?.building_row_id ||
+        f.id
+      );
+
+      const assignAreaData = JSON.stringify({
+        coordinates: coordinatesGeoJSON,
+        coordinatesLatLng: polygon, // [lat, lng][] as drawn
+        parcelIds,
+        buildingIds,
+        parcels: parcelsInArea.map(f => ({
+          id: f.id,
+          parcel_id: f.properties?.parcel_id ?? null,
+          parcel_row_id: f.properties?.parcel_row_id ?? null,
+          properties: f.properties,
+          area: f.area,
+          latLngGeometry: f.latLngGeometry,
+        })),
+        buildings: buildingsInArea.map(f => ({
+          id: f.id,
+          building_id: f.properties?.building_id ?? null,
+          building_row_id: f.properties?.building_row_id ?? null,
+          properties: f.properties,
+          area: f.area,
+          parentId: f.parentId,
+          latLngGeometry: f.latLngGeometry,
+        })),
+      });
+      const result = await createAssignArea(assignAreaData);
+      const areaId = result?.areaId ?? `assign-${Date.now()}`;
+      setAssignAreas(prev => [...prev, { id: areaId, latLngGeometry: pendingAssignArea }]);
+      setPendingAssignArea(null);
+      setAssignConfirmOpen(false);
+      setAssignAreaResult({ areaId });
+    } catch (err) {
+      setAssignAreaError(err instanceof Error ? err.message : 'Failed to save assign area.');
+    } finally {
+      setAssignAreaSaving(false);
+    }
+  };
+
+  const handleAssignRoleClick = async (role: 'FIELD_OFFICER' | 'SUPERVISOR') => {
+    setAssignUserListOpen(true);
+    setUsersForAssign([]);
+    setUsersForAssignLoading(true);
+    setAssignUserSearch('');
+    setSelectedAssignUserIds([]);
+    setAssignToUsersError(null);
+    try {
+      const list = await getUsersByRole(role);
+      setUsersForAssign(list);
+    } catch {
+      setUsersForAssign([]);
+    } finally {
+      setUsersForAssignLoading(false);
+    }
+  };
+
+  const handleAssignUserListClose = () => {
+    setAssignUserListOpen(false);
+    setUsersForAssign([]);
+    setAssignUserSearch('');
+    setSelectedAssignUserIds([]);
+    setAssignAreaResult(null);
+    setAssignToUsersError(null);
+  };
+
+  const handleAssignAreaClick = (areaId: string) => {
+    if (assignDeleteModeOn) {
+      setAssignAreaToDelete(areaId);
+      setAssignDeleteError(null);
+    } else {
+      setAssignAreaResult({ areaId });
+    }
+  };
+
+  const handleAssignDeleteConfirmClose = () => {
+    if (!assignDeleteSaving) {
+      setAssignAreaToDelete(null);
+      setAssignDeleteError(null);
+    }
+  };
+
+  const handleAssignDeleteConfirmYes = async () => {
+    const areaId = assignAreaToDelete;
+    if (!areaId) return;
+    setAssignDeleteSaving(true);
+    setAssignDeleteError(null);
+    try {
+      await deleteAssignArea(areaId);
+      setAssignAreas((prev) => prev.filter((a) => a.id !== areaId));
+      setAssignAreaToDelete(null);
+      await fetchAndSetAssignAreas();
+    } catch (err) {
+      setAssignDeleteError(err instanceof Error ? err.message : 'Failed to delete assign area.');
+    } finally {
+      setAssignDeleteSaving(false);
+    }
+  };
+
+  const handleToggleAssignUser = (id: number | string) => {
+    setSelectedAssignUserIds((prev) => {
+      const s = String(id);
+      if (prev.some((x) => String(x) === s)) return prev.filter((x) => String(x) !== s);
+      return [...prev, id];
+    });
+  };
+
+  const handleSaveAndCloseAssignUsers = async () => {
+    const assignId = assignAreaResult?.areaId;
+    if (!assignId) {
+      setAssignToUsersError('No area selected.');
+      return;
+    }
+    const userIds = selectedAssignUserIds.map((id) => (typeof id === 'string' ? parseInt(id, 10) : id)).filter((n) => !Number.isNaN(n));
+    if (userIds.length === 0) {
+      setAssignToUsersError('Select at least one user.');
+      return;
+    }
+    setAssignToUsersSaving(true);
+    setAssignToUsersError(null);
+    try {
+      await assignAreaToUsers(assignId, userIds);
+      handleAssignUserListClose();
+    } catch (err) {
+      setAssignToUsersError(err instanceof Error ? err.message : 'Failed to assign area to users.');
+    } finally {
+      setAssignToUsersSaving(false);
+    }
   };
 
   const handleFeatureUpdate = (updatedFeature: Feature) => {
@@ -271,15 +1417,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
   };
 
   const handleSave = () => {
-    // Save functionality removed - data is managed by backend API only
-    // Features are loaded from API and should be saved through API endpoints
-    alert('ℹ Data is managed by the backend API. Use API endpoints to save features.');
+    // Save functionality - data is managed by backend API only
+    // No-op: no UI popup
   };
 
   const handleSubmit = () => {
     const itemsToSubmit = features.filter(f => f.status === 'draft');
     if (itemsToSubmit.length === 0) {
-      alert('ℹ No new items to submit. All items are already in QA/QC queue.');
       return;
     }
 
@@ -322,23 +1466,6 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     }
   };
 
-  const handleNewSession = () => {
-    // Reload data from API to get fresh data
-    if (confirm(`🆕 Start a new map session?\n\nThis will reload data from the backend API and reset the canvas.`)) {
-      // Clear selection and drawing state
-      setSelectedFeature(null);
-      setIsFeaturePanelOpen(false);
-      setDrawMode(null);
-
-      // Force canvas remount to clear any drawing state
-      setCanvasKey(prev => prev + 1);
-
-      // Reload data from API
-      setHasLoadedGeoJSON(false);
-      handleReloadGeoJSON();
-    }
-  };
-
   // Function to manually reload GeoJSON data from API
   const handleReloadGeoJSON = async () => {
     setIsLoadingGeoJSON(true);
@@ -346,8 +1473,35 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     setHasLoadedGeoJSON(false); // Reset flag to allow reload
 
     try {
-      const apiFeatures = await fetchGeoJSONDataWithRetry(1, 30000); // Single attempt with 30s timeout
+      // Get visible layer types - fetch the first visible type, or undefined to get all
+      const visibleTypes: Array<'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'> = [];
+      if (wardLayerVisibility.ward_boundary) visibleTypes.push('ward_boundary');
+      if (wardLayerVisibility.parcel) visibleTypes.push('parcel');
+      if (wardLayerVisibility.sector) visibleTypes.push('sector');
+      if (wardLayerVisibility.building) visibleTypes.push('building');
+      if (wardLayerVisibility.road) visibleTypes.push('road');
+      
+      const typeToFetch = visibleTypes.length > 0 ? visibleTypes[0] : undefined;
+      
+      const { features: apiFeatures, wardNumbers } = await fetchGeoJSONDataWithRetry(
+        1,
+        selectedWardNumbers.length > 0 ? selectedWardNumbers : undefined,
+        typeToFetch
+      );
       const enrichedFeatures = await mergePortionFeatures(apiFeatures);
+
+      // Update ward numbers from API response
+      if (wardNumbers.length > 0) {
+        setAvailableWardNumbers(wardNumbers);
+        if (selectedWardNumbers.length === 0 || !wardNumbers.includes(selectedWardNumbers[0])) {
+          setSelectedWardNumbers([wardNumbers[0]]);
+        }
+      } else {
+        const fallbackWardNumbers = extractWardNumbers(enrichedFeatures);
+        if (fallbackWardNumbers.length > 0) {
+          setAvailableWardNumbers(fallbackWardNumbers);
+        }
+      }
 
       // Replace all features with API data only (no merging)
       onFeaturesChange(enrichedFeatures);
@@ -370,62 +1524,15 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
     }
   };
 
-  const handleUploadPhoto = () => {
-    if (!selectedFeature) {
-      alert('ℹ Please select a feature first to upload a photo.');
-      return;
-    }
-    // In real app, would open file picker
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.onchange = (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (file) {
-        alert(`✓ Photo "${file.name}" would be uploaded for ${selectedFeature.type} ${selectedFeature.type === 'parcel' ? selectedFeature.properties.parcel_id : selectedFeature.properties.building_id}`);
-      }
-    };
-    input.click();
-  };
-
-  // Helper to check if feature is a zone/boundary (should not be counted as parcel)
-  const isZoneOrBoundaryFeature = (f: Feature): boolean => {
-    if (f.properties?.is_zone_boundary === true) return true;
-    const idOrName = f.id || f.properties?.name || f.properties?.parcel_id || '';
-    const str = String(idOrName).toUpperCase();
-    return (
-      str.includes('ZONE-BOUNDARY') ||
-      str.includes('ZONE_BOUNDARY') ||
-      str.includes('BOUNDARY') ||
-      str.startsWith('ZONE-') ||
-      str.startsWith('ZONE_') ||
-      str.includes('SECTOR-BOUNDARY') ||
-      str.includes('SECTOR_BOUNDARY')
-    );
-  };
-
-  const parcelCount = features.filter(f => f.type === 'parcel' && !isZoneOrBoundaryFeature(f)).length;
-  const buildingCount = features.filter(f => f.type === 'building').length;
-  const portionCount = features.filter(f => f.type === 'portion').length;
-
   const handleWelcomeClose = () => {
     localStorage.setItem('gis_welcome_seen', 'true');
     setShowWelcome(false);
   };
 
   return (
-    <div className="flex h-full relative flex-col">
+    <div className="flex h-full min-h-0 relative flex-col overflow-hidden">
       {/* Welcome Guide */}
       <WelcomeGuide isOpen={showWelcome} onClose={handleWelcomeClose} />
-
-      {/* Loading Indicator */}
-      {isLoadingGeoJSON && (
-        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-50 bg-white rounded-lg shadow-lg px-4 py-3 flex items-center gap-3 border border-blue-200">
-          <Loader2 className="w-5 h-5 text-blue-600 animate-spin" />
-          <span className="text-sm font-medium text-slate-700">Loading GeoJSON data from API...</span>
-        </div>
-      )}
-
 
       {/* Submission Success Dialog */}
       <AlertDialog open={showSubmissionDialog} onOpenChange={setShowSubmissionDialog}>
@@ -471,49 +1578,667 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
         </AlertDialogContent>
       </AlertDialog>
 
-      <div className="flex-1 flex relative overflow-hidden">
-        {/* Left Sidebar - Layer Panel */}
+      <div className="flex-1 flex relative overflow-hidden min-h-0">
+        {/* Layer panel (collapsible, toggled from left toolbar) - in flow so map shifts when open */}
         <LayerPanel
           layers={layers}
-          features={features}
+          features={filteredFeatures}
           isOpen={isPanelOpen}
           onToggle={() => setIsPanelOpen(!isPanelOpen)}
           onLayerToggle={toggleLayer}
           onFeatureSelect={handleFeatureClick}
         />
 
-        {/* Main Map Area */}
-        <div className="flex-1 relative">
-          {/* Top Toolbar */}
-          <MapToolbar
-            drawMode={drawMode}
-            onDrawModeChange={setDrawMode}
-            selectedFeature={selectedFeature}
-            baseMap={baseMap}
-            onBaseMapChange={setBaseMap}
-            onDelete={handleToolbarDelete}
-            onSave={handleSave}
-            onSubmit={handleSubmit}
-            onUploadPhoto={handleUploadPhoto}
-            onNewSession={handleNewSession}
-          />
+        {/* Main Map Area - full width; toolbar overlays on top */}
+        <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden relative">
+          {/* Embedded: only search bar + zoom in/out (screenshot style) */}
+          {embedded && (
+            <>
+              <div className="absolute left-0 top-0 bottom-0 z-20 flex flex-col gap-1 p-2 pointer-events-none">
+                <div className="pointer-events-auto flex flex-col gap-1 bg-blue-500 rounded-lg shadow-lg border border-slate-200 p-1">
+                  <button
+                    type="button"
+                    onClick={() => mapCanvasRef.current?.zoomIn()}
+                    className="flex items-center justify-center w-7 h-7 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition-colors"
+                    title="Zoom In"
+                  >
+                    <ZoomIn className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => mapCanvasRef.current?.zoomOut()}
+                    className="flex items-center justify-center w-7 h-7 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition-colors"
+                    title="Zoom Out"
+                  >
+                    <ZoomOut className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+              <div className="absolute top-4 left-14 z-20 w-80 max-w-[calc(100%-6rem)]">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Search anything..."
+                    value={globalSearchQuery}
+                    disabled={globalSearchLoading}
+                    onChange={(e) => {
+                      setGlobalSearchQuery(e.target.value);
+                      if (globalSearchError) setGlobalSearchError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleGlobalSearch();
+                    }}
+                    className="w-full h-10 pl-10 pr-4 bg-white/95 border border-slate-200 rounded-lg shadow-lg text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+                {globalSearchError && (
+                  <div className="mt-1 text-xs text-red-600 bg-white/90 rounded px-2 py-1 border border-red-200">
+                    {globalSearchError}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {!embedded && (
+          /* Full left toolbar */
+          <div className="absolute left-0 top-0 bottom-0 z-20 pointer-events-none">
+            <div className="pointer-events-auto h-full">
+              <MapLeftToolbar
+                onZoomIn={() => mapCanvasRef.current?.zoomIn()}
+                onZoomOut={() => mapCanvasRef.current?.zoomOut()}
+                onLayersToggle={() => setIsPanelOpen((o) => !o)}
+                drawMode={drawMode}
+                onDrawModeChange={setDrawMode}
+                selectedFeature={selectedFeature}
+                onDelete={handleToolbarDelete}
+                onSubmit={handleSubmit}
+                baseMap={baseMap}
+                onBaseMapChange={setBaseMap}
+                wardLayerVisibility={wardLayerVisibility}
+                onWardLayerVisibilityChange={handleWardLayerVisibilityChange}
+                selectedWardNumbers={selectedWardNumbers}
+                onSelectedWardNumbersChange={handleSelectedWardNumbersChange}
+                availableWardNumbers={availableWardNumbers}
+              onLoadWards={handleLoadWards}
+              isLoadingWards={isLoadingWards}
+              infoMode={infoMode}
+              onInfoModeChange={handleInfoModeChange}
+              onOpenAssignAreas={async () => {
+                const nextShow = !showAssignAreasOnMap;
+                if (nextShow) {
+                  await fetchAndSetAssignAreas();
+                }
+                setShowAssignAreasOnMap(nextShow);
+              }}
+                isAssignViewOn={showAssignAreasOnMap}
+                isAssignDrawOn={drawMode === 'area_assign'}
+                isAssignDeleteOn={assignDeleteModeOn}
+                onToggleAssignDelete={() => setAssignDeleteModeOn((on) => !on)}
+              />
+            </div>
+          </div>
+          )}
+
+          {!embedded && (
+          <>
+          {/* Search bar - top left of map (Portblair style) - offset so not under toolbar */}
+          <div className="absolute top-4 left-20 z-20 w-80 max-w-[calc(100%-8rem)]">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search anything..."
+                value={globalSearchQuery}
+                disabled={globalSearchLoading}
+                onChange={(e) => {
+                  setGlobalSearchQuery(e.target.value);
+                  if (globalSearchError) setGlobalSearchError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleGlobalSearch();
+                }}
+                className="w-full h-10 pl-10 pr-4 bg-white/95 border border-slate-200 rounded-lg shadow-lg text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+            </div>
+            {globalSearchError && (
+              <div className="mt-1 text-xs text-red-600 bg-white/90 rounded px-2 py-1 border border-red-200">
+                {globalSearchError}
+              </div>
+            )}
+          </div>
+
+          {/* Fullscreen - top right of map */}
+          <button
+            type="button"
+            className="absolute top-4 right-4 z-20 p-2.5 bg-white/95 border border-slate-200 rounded-lg shadow-lg text-slate-600 hover:bg-slate-50 hover:text-slate-800 transition-colors"
+            title="Fullscreen"
+          >
+            <Maximize2 className="w-5 h-5" />
+          </button>
+          </>
+          )}
 
           {/* Map Canvas */}
-          <MapCanvas
-            key={canvasKey}
-            features={features}
-            layers={layers}
-            drawMode={drawMode}
-            selectedFeature={selectedFeature}
-            baseMap={baseMap}
-            tileLayerUrl={tileLayerUrl}
-            onFeatureCreated={handleFeatureCreated}
-            onFeatureClick={handleFeatureClick}
-            onFeatureUpdate={handleFeatureUpdate}
-          />
+          <div className="flex-1 min-h-0 relative">
+            {/* Info popup card when user clicks parcel/building in info mode */}
+            {infoPopupFeature && (infoPopupFeature.type === 'parcel' || infoPopupFeature.type === 'building') && (
+              <div className="absolute top-4 left-12 z-30 w-80 max-h-[70vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
+                  <h3 className="font-semibold text-white text-sm">
+                    {infoPopupFeature.type === 'parcel' ? 'Parcels Info' : 'Building Info'}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                    setInfoPopupFeature(null);
+                    setShowDetailsCard(false);
+                  }}
+                    className="p-1 rounded hover:bg-white/20 text-white transition-colors"
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="overflow-y-auto p-3 text-sm flex-1 min-h-0">
+                  {infoPopupFeature.type === 'building' ? (
+                    <>
+                      {isBuildingInfoLoading && (
+                        <p className="text-xs text-slate-500">Loading building details...</p>
+                      )}
+                      {buildingInfoError && (
+                        <p className="text-xs text-red-600">{buildingInfoError}</p>
+                      )}
+                      {buildingInfoDetails && !isBuildingInfoLoading && !buildingInfoError && (
+                        <>
+                          {Object.entries(buildingInfoDetails)
+                            .filter(([key]) => {
+                              if (key.startsWith('_')) return false;
+                              if (key === 'geometry' || key === 'coordinates') return false;
+                              return true;
+                            })
+                            .map(([key, value]) => {
+                              const label = getPropertyDetailsLabel(key);
+                              // For building Photo Id, show Preview button and hide raw URL
+                              if (key === 'photoId') {
+                                const url = typeof value === 'string' ? value : '';
+                                return (
+                                  <div
+                                    key={key}
+                                    className="flex justify-between gap-2 py-1.5 border-b border-slate-100 last:border-0"
+                                  >
+                                    <span className="text-slate-600 shrink-0">{label}:</span>
+                                    <div className="flex items-center justify-end gap-2 text-right">
+                                      {url && (
+                                        <button
+                                          type="button"
+                                          className="px-2 py-0.5 text-xs rounded border border-blue-500 text-blue-600 hover:bg-blue-50"
+                                          onClick={() => {
+                                            setPhotoPreviewError(null);
+                                            setPhotoPreviewUrl(url);
+                                          }}
+                                        >
+                                          Preview
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              }
+                              const display =
+                                value === null || value === undefined
+                                  ? '—'
+                                  : typeof value === 'object'
+                                    ? JSON.stringify(value)
+                                    : String(value);
+                              return (
+                                <div
+                                  key={key}
+                                  className="flex justify-between gap-2 py-1.5 border-b border-slate-100 last:border-0"
+                                >
+                                  <span className="text-slate-600 shrink-0">{label}:</span>
+                                  <span className="text-slate-800 text-right break-all">
+                                    {display || '—'}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {isParcelInfoLoading && (
+                        <p className="text-xs text-slate-500">Loading parcel details...</p>
+                      )}
+                      {parcelInfoError && (
+                        <p className="text-xs text-red-600">{parcelInfoError}</p>
+                      )}
+                      {parcelInfoDetails && !isParcelInfoLoading && !parcelInfoError && (
+                        <>
+                          {Object.entries(parcelInfoDetails)
+                            .filter(([key]) => {
+                              if (key.startsWith('_')) return false;
+                              if (key === 'geometry' || key === 'coordinates') return false;
+                              return true;
+                            })
+                            .map(([key, value]) => {
+                              const label = getPropertyDetailsLabel(key);
+                              // Special handling for Photo Id: show Preview button instead of raw URL text
+                              if (key === 'photoId') {
+                                const url = typeof value === 'string' ? value : '';
+                                return (
+                                  <div
+                                    key={key}
+                                    className="flex justify-between gap-2 py-1.5 border-b border-slate-100 last:border-0"
+                                  >
+                                    <span className="text-slate-600 shrink-0">{label}:</span>
+                                    <div className="flex items-center justify-end gap-2 text-right">
+                                      {url && (
+                                        <button
+                                          type="button"
+                                          className="px-2 py-0.5 text-xs rounded border border-blue-500 text-blue-600 hover:bg-blue-50"
+                                          onClick={() => {
+                                            setPhotoPreviewError(null);
+                                            setPhotoPreviewUrl(url);
+                                          }}
+                                        >
+                                          Preview
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              }
+                              const display =
+                                value === null || value === undefined
+                                  ? '—'
+                                  : typeof value === 'object'
+                                    ? JSON.stringify(value)
+                                    : String(value);
+                              return (
+                                <div
+                                  key={key}
+                                  className="flex justify-between gap-2 py-1.5 border-b border-slate-100 last:border-0"
+                                >
+                                  <span className="text-slate-600 shrink-0">{label}:</span>
+                                  <span className="text-slate-800 text-right break-all">
+                                    {display || '—'}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
+                {/* View button - opens full details card */}
+                {((infoPopupFeature.type === 'building' && buildingInfoDetails) ||
+                  (infoPopupFeature.type === 'parcel' && parcelInfoDetails)) && (
+                  <div className="shrink-0 p-3 pt-0 border-t border-slate-100">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full gap-2"
+                      onClick={() => setShowDetailsCard(true)}
+                    >
+                      <Eye className="w-4 h-4" />
+                      View
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Property Details card (full details modal when View is clicked) */}
+            <Dialog open={showDetailsCard} onOpenChange={setShowDetailsCard}>
+              <DialogContent className="w-[98vw] sm:max-w-[90vw] max-w-[90vw] max-h-[85vh] flex flex-col p-0 gap-0">
+                <DialogHeader className="px-6 py-4 bg-[#1e3a5f] text-white shrink-0 rounded-t-lg">
+                  <DialogTitle className="text-white text-lg">Property Details</DialogTitle>
+                </DialogHeader>
+                <div className="overflow-y-auto p-6 flex-1 min-h-0">
+                  {detailsUpdateError && (
+                    <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-700 text-sm">
+                      {detailsUpdateError}
+                    </div>
+                  )}
+                  {infoPopupFeature?.type === 'building' && editingBuildingDetails && (
+                    <>
+                      <h4 className="text-sm font-medium text-slate-700 mb-4">Building info</h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 text-sm">
+                        {Object.entries(editingBuildingDetails)
+                          .filter(([key]) => {
+                            if (key.startsWith('_')) return false;
+                            if (key === 'geometry' || key === 'coordinates') return false;
+                            return true;
+                          })
+                          .map(([key, value]) => {
+                            const label = getPropertyDetailsLabel(key);
+                            const isReadOnly = READONLY_DETAIL_KEYS.has(key);
+                            const displayValue =
+                              value === null || value === undefined
+                                ? ''
+                                : typeof value === 'object'
+                                  ? JSON.stringify(value)
+                                  : String(value);
+
+                            // Special case: Building Photo Id – show URL and an Upload button
+                            if (key === 'photoId') {
+                              return (
+                                <div key={key} className="flex flex-col gap-0.5">
+                                  <Label className="text-slate-500 text-xs">{label}</Label>
+                                  <div className="flex gap-2">
+                                    <Input
+                                      value={displayValue}
+                                      disabled
+                                      placeholder={getPropertyDetailsPlaceholder(key)}
+                                      className="h-9 text-xs bg-white flex-1"
+                                    />
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      ref={buildingPhotoFileInputRef}
+                                      className="hidden"
+                                      onChange={async (e) => {
+                                        const file = e.target.files?.[0];
+                                        if (!file || !editingBuildingDetails?.bldId) return;
+                                        try {
+                                          setIsBuildingPhotoUploading(true);
+                                          await uploadBuildingAttachments(editingBuildingDetails.bldId, file);
+                                          const updated = await getBuildingById(editingBuildingDetails.bldId);
+                                          setEditingBuildingDetails(updated);
+                                          setBuildingInfoDetails(updated);
+                                        } finally {
+                                          setIsBuildingPhotoUploading(false);
+                                          if (buildingPhotoFileInputRef.current) {
+                                            buildingPhotoFileInputRef.current.value = '';
+                                          }
+                                        }
+                                      }}
+                                    />
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      className="text-xs"
+                                      disabled={isBuildingPhotoUploading || !editingBuildingDetails?.bldId}
+                                      onClick={() => buildingPhotoFileInputRef.current?.click()}
+                                    >
+                                      {isBuildingPhotoUploading ? 'Uploading...' : 'Upload'}
+                                    </Button>
+                                  </div>
+                                </div>
+                              );
+                            }
+
+                            return (
+                              <div key={key} className="flex flex-col gap-0.5">
+                                <Label className="text-slate-500 text-xs">{label}</Label>
+                                <Input
+                                  value={displayValue}
+                                  disabled={isReadOnly}
+                                  placeholder={getPropertyDetailsPlaceholder(key)}
+                                  className="h-9 text-xs bg-white"
+                                  onChange={(e) =>
+                                    setEditingBuildingDetails((prev) =>
+                                      prev ? { ...prev, [key]: e.target.value } : null
+                                    )
+                                  }
+                                />
+                              </div>
+                            );
+                          })}
+                      </div>
+
+                      {/* Portion List (from GET /api/portions/building/{buildingId}) */}
+                      <div className="mt-6">
+                        <h4 className="text-sm font-medium text-slate-700 mb-3">Portion List</h4>
+                        {buildingPortionsError && (
+                          <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                            {buildingPortionsError}
+                          </div>
+                        )}
+                        {isBuildingPortionsLoading ? (
+                          <div className="text-sm text-slate-500">Loading portions...</div>
+                        ) : buildingPortions.length === 0 ? (
+                          <div className="text-sm text-slate-500">No portions found for this building.</div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            {buildingPortions.map((p, idx) => {
+                              const pid = (p.portionId ?? p.portion_id ?? p.id ?? `portion-${idx}`) as string;
+                              const isSelected = selectedPortionId === String(pid);
+                              return (
+                                <button
+                                  key={String(pid)}
+                                  type="button"
+                                  onClick={() => handleOpenPortionDetails(String(pid))}
+                                  className={`rounded-lg border p-3 text-sm text-left transition-colors ${
+                                    isSelected
+                                      ? 'border-blue-500 bg-blue-50'
+                                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <div className="font-medium text-slate-800">{pid}</div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Portion Details (same page) */}
+                        {selectedPortionId && (
+                          <div className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
+                            <div className="flex items-center justify-between gap-2 mb-3">
+                              <h5 className="text-sm font-medium text-slate-800">
+                                Portion Details: {selectedPortionId}
+                              </h5>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-8 text-xs"
+                                onClick={() => {
+                                  setSelectedPortionId(null);
+                                  setPortionDetails(null);
+                                  setEditingPortionDetails(null);
+                                  setPortionDetailsError(null);
+                                  setPortionDetailsLoading(false);
+                                  setPortionDetailsUpdateError(null);
+                                  setPortionDetailsUpdating(false);
+                                }}
+                              >
+                                Close
+                              </Button>
+                            </div>
+
+                            {portionDetailsError && (
+                              <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                                {portionDetailsError}
+                              </div>
+                            )}
+                            {portionDetailsUpdateError && (
+                              <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                                {portionDetailsUpdateError}
+                              </div>
+                            )}
+                            {portionDetailsLoading ? (
+                              <div className="text-sm text-slate-500">Loading portion details...</div>
+                            ) : editingPortionDetails ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 text-sm">
+                                {Object.entries(editingPortionDetails)
+                                  .filter(([key]) => {
+                                    if (key.startsWith('_')) return false;
+                                    // hide non-form keys
+                                    if (key === 'geometry' || key === 'coordinates') return false;
+                                    return true;
+                                  })
+                                  .map(([key, value]) => {
+                                    const label = getPropertyDetailsLabel(key);
+                                    const isReadOnly = PORTION_READONLY_KEYS.has(key) || key === 'pclId' || key === 'bldId';
+                                    const displayValue =
+                                      value === null || value === undefined
+                                        ? ''
+                                        : typeof value === 'object'
+                                          ? JSON.stringify(value)
+                                          : String(value);
+                                    return (
+                                      <div key={key} className="flex flex-col gap-0.5">
+                                        <Label className="text-slate-500 text-xs">{label}</Label>
+                                        <Input
+                                          value={displayValue}
+                                          disabled={isReadOnly}
+                                          placeholder={getPropertyDetailsPlaceholder(key)}
+                                          className="h-9 text-xs bg-white"
+                                          onChange={(e) =>
+                                            setEditingPortionDetails((prev) =>
+                                              prev ? { ...prev, [key]: e.target.value } : null
+                                            )
+                                          }
+                                        />
+                                      </div>
+                                    );
+                                  })}
+                              </div>
+                            ) : (
+                              <div className="text-sm text-slate-500">No data.</div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                {infoPopupFeature?.type === 'parcel' && editingParcelDetails && (
+                    <>
+                      <h4 className="text-sm font-medium text-slate-700 mb-4">Parcel info</h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 text-sm">
+                        {Object.entries(editingParcelDetails)
+                          .filter(([key]) => {
+                            if (key.startsWith('_')) return false;
+                            if (key === 'geometry' || key === 'coordinates') return false;
+                            return true;
+                          })
+                          .map(([key, value]) => {
+                            const label = getPropertyDetailsLabel(key);
+                            const isReadOnly = READONLY_DETAIL_KEYS.has(key);
+                            const displayValue =
+                              value === null || value === undefined
+                                ? ''
+                                : typeof value === 'object'
+                                  ? JSON.stringify(value)
+                                  : String(value);
+
+                            // Special case: Parcel Photo Id – show URL and an Upload button
+                            if (key === 'photoId') {
+                              const hasUrl = !!displayValue;
+                              return (
+                                <div key={key} className="flex flex-col gap-0.5">
+                                  <Label className="text-slate-500 text-xs">{label}</Label>
+                                  <div className="flex gap-2">
+                                    <Input
+                                      value={displayValue}
+                                      disabled
+                                      placeholder={getPropertyDetailsPlaceholder(key)}
+                                      className="h-9 text-xs bg-white flex-1"
+                                    />
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      ref={parcelPhotoFileInputRef}
+                                      className="hidden"
+                                      onChange={async (e) => {
+                                        const file = e.target.files?.[0];
+                                        if (!file || !editingParcelDetails?.pclId) return;
+                                        try {
+                                          setIsParcelPhotoUploading(true);
+                                          await uploadParcelAttachments(editingParcelDetails.pclId, file);
+                                          const updated = await getParcelById(editingParcelDetails.pclId);
+                                          setEditingParcelDetails(updated);
+                                          setParcelInfoDetails(updated);
+                                        } finally {
+                                          setIsParcelPhotoUploading(false);
+                                          if (parcelPhotoFileInputRef.current) {
+                                            parcelPhotoFileInputRef.current.value = '';
+                                          }
+                                        }
+                                      }}
+                                    />
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      className="text-xs"
+                                      disabled={isParcelPhotoUploading || !editingParcelDetails?.pclId}
+                                      onClick={() => parcelPhotoFileInputRef.current?.click()}
+                                    >
+                                      {isParcelPhotoUploading ? 'Uploading...' : 'Upload'}
+                                    </Button>
+                                  </div>
+                                </div>
+                              );
+                            }
+
+                            return (
+                              <div key={key} className="flex flex-col gap-0.5">
+                                <Label className="text-slate-500 text-xs">{label}</Label>
+                                <Input
+                                  value={displayValue}
+                                  disabled={isReadOnly}
+                                  placeholder={getPropertyDetailsPlaceholder(key)}
+                                  className="h-9 text-xs bg-white"
+                                  onChange={(e) =>
+                                    setEditingParcelDetails((prev) =>
+                                      prev ? { ...prev, [key]: e.target.value } : null
+                                    )
+                                  }
+                                />
+                              </div>
+                            );
+                          })}
+                      </div>
+                    </>
+                  )}
+                </div>
+                <DialogFooter className="shrink-0 px-6 py-4 border-t border-slate-200 bg-slate-50 rounded-b-lg">
+                  <Button
+                    type="button"
+                    disabled={isDetailsUpdating}
+                    onClick={handlePropertyDetailsUpdate}
+                  >
+                    {isDetailsUpdating ? 'Updating...' : 'Update'}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+
+            <MapCanvas
+              ref={mapCanvasRef}
+              key={canvasKey}
+              features={filteredFeatures}
+              layers={layers}
+              drawMode={drawMode}
+              selectedFeature={selectedFeature}
+              selectedFeatureId={selectedFeatureId ?? searchSelectedFeatureId}
+              baseMap={baseMap}
+              tileLayerUrl={baseMap === 'satellite' ? tileLayerUrl : null}
+              tileLayerMaxZoom={tileLayerMaxZoom}
+              onFeatureCreated={handleFeatureCreated}
+              onFeatureClick={handleFeatureClick}
+              onFeatureUpdate={handleFeatureUpdate}
+              assignAreas={showAssignAreasOnMap ? assignAreas : []}
+              onAreaAssignComplete={handleAreaAssignComplete}
+              onAssignAreaClick={handleAssignAreaClick}
+            />
+
+          </div>
+
+          {/* Attribution - bottom right of map (Portblair style) */}
+          <div className="absolute bottom-2 right-2 z-10 flex items-center gap-2 text-[10px] text-slate-500 bg-white/80 px-2 py-1 rounded shadow">
+            <span>© OpenStreetMap contributors</span>
+          </div>
         </div>
 
-        {/* Right Panel - Feature Details */}
+        {/* Right Panel - Feature Details (only this panel scrolls) */}
         <FeaturePanel
           feature={selectedFeature}
           isOpen={isFeaturePanelOpen}
@@ -527,60 +2252,288 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId 
           features={features}
           isEditModeActive={drawMode === 'edit'}
         />
-      </div>
 
-      {/* Status Bar */}
-      <div className="bg-slate-800 border-t border-slate-700 px-4 py-2 flex items-center justify-between text-xs text-slate-300">
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-            <span>Parcels: {parcelCount}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-orange-500 rounded-full"></div>
-            <span>Buildings: {buildingCount}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-purple-500 rounded-full"></div>
-            <span>Portions: {portionCount}</span>
-          </div>
-          <div className="h-4 w-px bg-slate-600 mx-2"></div>
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-slate-500 rounded-full"></div>
-            <span>Draft: {features.filter(f => f.status === 'draft').length}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-yellow-500 rounded-full animate-pulse"></div>
-            <span>Pending: {features.filter(f => f.status === 'pending_qaqc').length}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-            <span>Approved: {features.filter(f => f.status === 'approved').length}</span>
-          </div>
-        </div>
-        <div className="flex items-center gap-6">
-          {selectedFeature && (
-            <span className="text-blue-400">
-              Selected:{' '}
-              {selectedFeature.type === 'parcel'
-                ? selectedFeature.properties.parcel_id ||
-                selectedFeature.properties.parcel_row_id ||
-                selectedFeature.id
-                : selectedFeature.type === 'building'
-                  ? selectedFeature.properties.building_id
-                  : 'Portion'}
-            </span>
-          )}
-          {drawMode && (
-            <span className="text-green-400 flex items-center gap-2">
-              <span className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
-              Drawing {drawMode}
-            </span>
-          )}
-          <span className="text-slate-400">
-            Base Map: {baseMap === 'osm' ? 'OpenStreetMap' : baseMap === 'satellite' ? 'Satellite' : 'Streets'}
-          </span>
-        </div>
+        {/* View Assign Areas list (simple) */}
+        <Dialog
+          open={assignAreaListOpen}
+          onOpenChange={(open) => {
+            setAssignAreaListOpen(open);
+            if (!open) {
+              setShowAssignAreasOnMap(false);
+            }
+          }}
+        >
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
+                Assign Areas
+              </DialogTitle>
+            </DialogHeader>
+            {assignAreas.length === 0 ? (
+              <p className="text-sm text-slate-600 py-2">
+                No assign areas found. Click &quot;Draw assign area&quot; to create one.
+              </p>
+            ) : (
+              <div className="max-h-64 overflow-y-auto space-y-1 py-1">
+                {assignAreas.map((area) => (
+                  <button
+                    key={area.id}
+                    type="button"
+                    onClick={() => {
+                      setAssignAreaResult({ areaId: area.id });
+                      setAssignAreaListOpen(false);
+                    }}
+                    className="w-full text-left text-xs px-3 py-1.5 rounded border border-slate-200 flex items-center justify-between hover:bg-slate-50"
+                  >
+                    <span className="font-medium text-slate-800">{area.id}</span>
+                    <span className="text-slate-500">
+                      {area.latLngGeometry.length} points
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <DialogFooter>
+              <Button
+                type="button"
+                onClick={() => {
+                  setAssignAreaListOpen(false);
+                  setShowAssignAreasOnMap(false);
+                }}
+              >
+                Close
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Area Draw Confirm popup – after drawing assign border */}
+        <Dialog open={assignConfirmOpen} onOpenChange={(open) => !open && handleAssignAreaConfirmReset()}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
+                Area Draw Confirm
+              </DialogTitle>
+            </DialogHeader>
+            <p className="text-sm text-slate-700 py-2">
+              Are you sure you want to save this area for assign to users?
+            </p>
+            {assignAreaError && (
+              <div className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {assignAreaError}
+              </div>
+            )}
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleAssignAreaConfirmReset}
+                disabled={assignAreaSaving}
+              >
+                Reset
+              </Button>
+              <Button
+                type="button"
+                onClick={handleAssignAreaConfirmYes}
+                disabled={assignAreaSaving}
+              >
+                {assignAreaSaving ? 'Saving...' : 'Yes'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Delete assign area – confirm when delete mode is on and user clicks a drawn area */}
+        <Dialog open={!!assignAreaToDelete} onOpenChange={(open) => !open && handleAssignDeleteConfirmClose()}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
+                Delete assign area
+              </DialogTitle>
+            </DialogHeader>
+            <p className="text-sm text-slate-700 py-2">
+              Are you sure you want to delete assign area <strong>{assignAreaToDelete}</strong>?
+            </p>
+            {assignDeleteError && (
+              <div className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {assignDeleteError}
+              </div>
+            )}
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleAssignDeleteConfirmClose}
+                disabled={assignDeleteSaving}
+              >
+                No
+              </Button>
+              <Button
+                type="button"
+                onClick={handleAssignDeleteConfirmYes}
+                disabled={assignDeleteSaving}
+              >
+                {assignDeleteSaving ? 'Deleting...' : 'Yes'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Area Assignment popup – after API success; Field Officer / Supervisor open user list */}
+        <Dialog open={!!assignAreaResult} onOpenChange={(open) => !open && setAssignAreaResult(null)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
+                {assignAreaResult ? `Area (${assignAreaResult.areaId}) Assignment For?` : 'Area Assignment'}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="flex gap-3 py-4">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1"
+                onClick={() => handleAssignRoleClick('FIELD_OFFICER')}
+              >
+                Field Officer
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1"
+                onClick={() => handleAssignRoleClick('SUPERVISOR')}
+              >
+                Supervisor
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Work assignment – user list by role (after clicking Field Officer or Supervisor) */}
+        <Dialog open={assignUserListOpen} onOpenChange={(open) => !open && handleAssignUserListClose()}>
+          <DialogContent className="sm:max-w-lg max-h-[85vh] flex flex-col">
+            <DialogHeader className="shrink-0">
+              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg flex items-center justify-between gap-2">
+                <span>
+                  Work assignment of {assignAreaResult?.areaId ?? 'area'}
+                </span>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="text-white hover:bg-white/20 h-8 w-8"
+                    onClick={handleAssignUserListClose}
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </Button>
+                </div>
+              </DialogTitle>
+            </DialogHeader>
+            <div className="px-1 pb-2">
+              <Input
+                type="text"
+                placeholder="Smart search"
+                value={assignUserSearch}
+                onChange={(e) => setAssignUserSearch(e.target.value)}
+                className="w-full h-9 text-sm border-slate-200"
+              />
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto border border-slate-200 rounded-lg">
+              {usersForAssignLoading ? (
+                <div className="p-6 text-center text-sm text-slate-500">Loading users...</div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2">
+                  {usersForAssign
+                    .filter((u) => {
+                      const name = (u.fullName ?? u.name ?? '').toString().toLowerCase();
+                      const phone = (u.contactNo ?? u.phone ?? '').toString();
+                      const alias = (u.alias ?? u.userName ?? u.email ?? u.id ?? '').toString().toLowerCase();
+                      const q = assignUserSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return name.includes(q) || phone.includes(q) || alias.includes(q);
+                    })
+                    .map((u) => {
+                      const id = u.id ?? u.userId ?? '';
+                      const name = u.fullName ?? u.name ?? '—';
+                      const phone = u.contactNo ?? u.phone ?? '—';
+                      const alias = u.alias ?? u.userName ?? u.email ?? String(id);
+                      const isSelected = selectedAssignUserIds.some((x) => String(x) === String(id));
+                      return (
+                        <button
+                          key={String(id)}
+                          type="button"
+                          onClick={() => handleToggleAssignUser(id)}
+                          className={`text-left p-3 rounded-lg border transition-colors ${
+                            isSelected ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="font-medium text-slate-800 text-sm">{name}</div>
+                          <div className="text-xs text-slate-600 mt-0.5">{phone}</div>
+                          <div className="text-xs text-slate-500 mt-0.5">{alias}</div>
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
+              {!usersForAssignLoading && usersForAssign.length === 0 && (
+                <div className="p-6 text-center text-sm text-slate-500">No users found.</div>
+              )}
+            </div>
+            {assignToUsersError && (
+              <div className="rounded-md border border-red-200 bg-red-50 p-2 text-sm text-red-700">
+                {assignToUsersError}
+              </div>
+            )}
+            <DialogFooter className="shrink-0 pt-4 border-t border-slate-200">
+              <Button type="button" variant="outline" onClick={handleAssignUserListClose} disabled={assignToUsersSaving}>
+                Close
+              </Button>
+              <Button type="button" onClick={handleSaveAndCloseAssignUsers} disabled={assignToUsersSaving}>
+                {assignToUsersSaving ? 'Saving...' : 'Save & close'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Photo preview dialog for parcel Photo Id */}
+        <Dialog
+          open={!!photoPreviewUrl}
+          onOpenChange={(open) => {
+            if (!open) {
+              setPhotoPreviewUrl(null);
+              setPhotoPreviewError(null);
+            }
+          }}
+        >
+          <DialogContent className="sm:max-w-lg w-full p-0">
+            <DialogHeader>
+              <DialogTitle className="bg-[#1e3a5f] text-white px-4 py-3 rounded-t-lg">
+                Image Preview
+              </DialogTitle>
+            </DialogHeader>
+            {photoPreviewUrl && (
+              <div className="flex flex-col items-center justify-center max-h-[70vh] gap-3 px-4 pb-4">
+                {!photoPreviewError ? (
+                  <img
+                    src={photoPreviewUrl}
+                    alt="Parcel photo"
+                    className="max-h-[60vh] max-w-full object-contain rounded-lg border border-slate-200"
+                    onError={() =>
+                      setPhotoPreviewError(
+                        'Unable to load image. You can still open it in a new tab.'
+                      )
+                    }
+                  />
+                ) : (
+                  <div className="text-sm text-red-600 text-center px-4">
+                    {photoPreviewError}
+                  </div>
+                )}
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

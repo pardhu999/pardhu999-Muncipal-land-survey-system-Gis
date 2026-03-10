@@ -4,20 +4,17 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Input } from '../../ui/input';
 import { Label } from '../../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
-import { Switch } from '../../ui/switch';
-import { Textarea } from '../../ui/textarea';
 import { Button } from '../../ui/button';
 import { ScrollArea } from '../../ui/scroll-area';
-import { Separator } from '../../ui/separator';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs';
-import { Camera, FileText } from 'lucide-react';
-import { createPortion, CreatePortionRequest, updatePortion } from '../../../api/portionApi';
+import { Camera } from 'lucide-react';
+import { createPortion, uploadPortionAttachments, type PortionPayload, type PortionResponse } from '../../../api/config/Portionapi';
 
 export interface PortionDialogProps {
   isOpen: boolean;
   onClose: () => void;
   buildingId: string;
   buildingIdDisplay: string;
+  parcelId?: string;
   onPortionCreated: (portion: Feature) => void;
   existingPortions: Feature[];
   parentFeatureId?: string;
@@ -25,117 +22,39 @@ export interface PortionDialogProps {
 }
 
 const createEmptyFormState = () => ({
-  floor_number: '',
-  ptin: '',
+  parcel_id: '',
+  building_id: '',
+  portion_id: '',
+  assessment_no: '',
   owner_name: '',
-  door_no: '',
-  locality_name: '',
-  water_connection: false,
-  no_of_water_connections: 0,
-  can_number: '',
-  electricity_connection: false,
-  electricity_connection_category: '',
-  no_of_electricity_connections: 0,
-  usn: '',
-  sc_number: '',
-  category: '',
-  residential_floor_number: '',
-  residential_type: '',
-  residential_area_sq_ft: 0,
-  non_residential_area_sq_ft: 0,
-  total_buildup_area_sq_ft: 0,
-  total_residential_plinth_area_sq_ft: 0,
-  total_non_residential_plinth_area_sq_ft: 0,
-  residential_owner_mobile_number: '',
-  residential_owner_email_id: '',
-  non_residential_owner_mobile_number: '',
-  non_residential_owner_email_id: '',
-  non_residential_floor_number: '',
-  non_residential_usage_of_building: '',
-  non_residential_firm_shop_industry_name: '',
-  non_residential_trade_owner_address: '',
-  non_residential_trade_license_number: '',
-  non_residential_rcc_rbc_area_sq_ft: 0,
-  non_residential_asbestos_area_sq_ft: 0,
-  non_residential_stone_slab_area_sq_ft: 0,
-  surveyor_name: 'John Surveyor',
-  responded_name: '',
-  responded_status: '',
-  responded_remark: '',
-  survey_start_date: new Date().toISOString().split('T')[0],
-  survey_end_date: '',
-  survey_status: 'pending',
-  send_to_qaqc: false
+  water_usage: '',
+  water_connection_type: '',
+  water_connection_number: '',
+  electric_connection_number: '',
+  floor_no: '',
+  occupancy_status: '',
+  construction_type: '',
+  floor_usage: '',
+  floor_details: '',
+  floor_area: 0,
+  mobile_number: '',
+  mail_id: '',
+  guardian: '',
+  gender: '',
+  aadhar_no: '',
+  tenant_name: '',
+  building_permission: '',
+  registration_document_number: '',
+  registration_plinth_area: '',
+  occupancy_certificate_number: ''
 });
-
-const mapPortionToFormState = (portion: Feature) => {
-  const base = createEmptyFormState();
-  const props = portion.properties || {};
-  return {
-    ...base,
-    floor_number: props.floor_number ?? '',
-    ptin: props.ptin ?? '',
-    owner_name: props.owner_name ?? '',
-    door_no: props.door_no ?? '',
-    locality_name: props.locality_name ?? '',
-    water_connection: Boolean(props.water_connection),
-    no_of_water_connections: props.no_of_water_connections ?? 0,
-    can_number: props.can_number ?? '',
-    electricity_connection: Boolean(props.electricity_connection),
-    electricity_connection_category: props.electricity_connection_category ?? '',
-    no_of_electricity_connections: props.no_of_electricity_connections ?? 0,
-    usn: props.usn ?? '',
-    sc_number: props.sc_number ?? '',
-    category: props.category ?? '',
-    residential_floor_number: props.residential_floor_number ?? '',
-    residential_type: props.residential_type ?? '',
-    residential_area_sq_ft: props.residential_area_sq_ft ?? 0,
-    non_residential_area_sq_ft: props.non_residential_area_sq_ft ?? 0,
-    total_buildup_area_sq_ft: props.total_buildup_area_sq_ft ?? 0,
-    total_residential_plinth_area_sq_ft: props.total_residential_plinth_area_sq_ft ?? 0,
-    total_non_residential_plinth_area_sq_ft: props.total_non_residential_plinth_area_sq_ft ?? 0,
-    residential_owner_mobile_number: props.residential_owner_mobile_number ?? '',
-    residential_owner_email_id: props.residential_owner_email_id ?? '',
-    non_residential_owner_mobile_number: props.non_residential_owner_mobile_number ?? '',
-    non_residential_owner_email_id: props.non_residential_owner_email_id ?? '',
-    non_residential_floor_number: props.non_residential_floor_number ?? '',
-    non_residential_usage_of_building: props.non_residential_usage_of_building ?? '',
-    non_residential_firm_shop_industry_name: props.non_residential_firm_shop_industry_name ?? '',
-    non_residential_trade_owner_address: props.non_residential_trade_owner_address ?? '',
-    non_residential_trade_license_number: props.non_residential_trade_license_number ?? '',
-    non_residential_rcc_rbc_area_sq_ft: props.non_residential_rcc_rbc_area_sq_ft ?? 0,
-    non_residential_asbestos_area_sq_ft: props.non_residential_asbestos_area_sq_ft ?? 0,
-    non_residential_stone_slab_area_sq_ft: props.non_residential_stone_slab_area_sq_ft ?? 0,
-    surveyor_name: props.surveyor_name ?? 'John Surveyor',
-    responded_name: props.responded_name ?? '',
-    responded_status: props.responded_status ?? '',
-    responded_remark: props.responded_remark ?? '',
-    survey_start_date: props.survey_start_date ?? base.survey_start_date,
-    survey_end_date: props.survey_end_date ?? '',
-    survey_status: props.survey_status ?? 'pending',
-    send_to_qaqc: Boolean(props.send_to_qaqc)
-  };
-};
-
-const resolvePortionIdentifier = (portion?: Feature | null): string | null => {
-  if (!portion) {
-    return null;
-  }
-
-  const props = portion.properties || {};
-  return (
-    props.portion_id ||
-    props.assessment_form_row_id ||
-    props.portionId ||
-    (typeof portion.id === 'string' ? portion.id : null)
-  );
-};
 
 export default function PortionDialog({
   isOpen,
   onClose,
   buildingId,
   buildingIdDisplay,
+  parcelId,
   onPortionCreated,
   existingPortions,
   parentFeatureId,
@@ -145,264 +64,141 @@ export default function PortionDialog({
     const nextPortionNumber = existingPortions.length + 1;
     return `${buildingIdDisplay}-PT${String(nextPortionNumber).padStart(2, '0')}`;
   }, [buildingIdDisplay, existingPortions.length]);
+
   const [formData, setFormData] = useState(createEmptyFormState);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [displayPortionId, setDisplayPortionId] = useState(portionIdPreview);
-  const [lastSavedPortionId, setLastSavedPortionId] = useState<string | null>(null);
-  const [billUploads, setBillUploads] = useState({
-    waterConnectionBill: { fileName: '', data: '' },
-    electricBill: { fileName: '', data: '' }
-  });
-  const [surveyImages, setSurveyImages] = useState({
-    propertyImage1: { fileName: '', data: '' },
-    propertyImage2: { fileName: '', data: '' },
-    surveyImage: { fileName: '', data: '' },
-    solarPanelPhoto: { fileName: '', data: '' },
-    fireSafetyPhoto: { fileName: '', data: '' },
-    rainWaterHarvestingPhoto: { fileName: '', data: '' },
-    parkingPhoto: { fileName: '', data: '' }
-  });
-  const isEditing = Boolean(portionToEdit);
+  const [portionImage1, setPortionImage1] = useState<File | null>(null);
+  const [portionImage2, setPortionImage2] = useState<File | null>(null);
+  /** Set after first Save Portion (API response); then Portion Image 1/2 are shown and second save uploads images. */
+  const [receivedPortionId, setReceivedPortionId] = useState<string | null>(null);
 
-  const waterBillInputRef = useRef<HTMLInputElement>(null);
-  const electricBillInputRef = useRef<HTMLInputElement>(null);
-  const propertyImage1InputRef = useRef<HTMLInputElement>(null);
-  const propertyImage2InputRef = useRef<HTMLInputElement>(null);
-  const surveyImageInputRef = useRef<HTMLInputElement>(null);
-  const solarPanelPhotoInputRef = useRef<HTMLInputElement>(null);
-  const fireSafetyPhotoInputRef = useRef<HTMLInputElement>(null);
-  const rainWaterHarvestingPhotoInputRef = useRef<HTMLInputElement>(null);
-  const parkingPhotoInputRef = useRef<HTMLInputElement>(null);
+  const portionImage1Ref = useRef<HTMLInputElement>(null);
+  const portionImage2Ref = useRef<HTMLInputElement>(null);
+  /** After first save we get portionId from API; don't reset form when parent re-renders (e.g. portionIdPreview changes). */
+  const hasReceivedPortionIdRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen) {
+      hasReceivedPortionIdRef.current = false;
       return;
     }
 
     if (portionToEdit) {
-      setFormData(mapPortionToFormState(portionToEdit));
-      const backendId = resolvePortionIdentifier(portionToEdit) || portionIdPreview;
-      setDisplayPortionId(backendId);
-      setLastSavedPortionId(backendId);
-    } else {
-      setFormData(createEmptyFormState());
-      setDisplayPortionId(portionIdPreview);
-      setLastSavedPortionId(null);
+      hasReceivedPortionIdRef.current = true;
+      const props = portionToEdit.properties || {};
+      setFormData({
+        parcel_id: props.parcel_id || '',
+        building_id: props.building_id || buildingId,
+        portion_id: (props.portion_id ?? (props as Record<string, unknown>).portionId) as string || portionIdPreview,
+        assessment_no: props.assessment_no || '',
+        owner_name: props.owner_name || '',
+        water_usage: props.water_usage || '',
+        water_connection_type: props.water_connection_type || '',
+        water_connection_number: props.water_connection_number || '',
+        electric_connection_number: props.electric_connection_number || '',
+        floor_no: props.floor_no || '',
+        occupancy_status: props.occupancy_status || '',
+        construction_type: props.construction_type || '',
+        floor_usage: props.floor_usage || '',
+        floor_details: props.floor_details || '',
+        floor_area: props.floor_area || 0,
+        mobile_number: props.mobile_number || '',
+        mail_id: props.mail_id || '',
+        guardian: props.guardian || '',
+        gender: props.gender || '',
+        aadhar_no: props.aadhar_no || '',
+        tenant_name: props.tenant_name || '',
+        building_permission: props.building_permission || '',
+        registration_document_number: props.registration_document_number || '',
+        registration_plinth_area: props.registration_plinth_area || '',
+        occupancy_certificate_number: props.occupancy_certificate_number || ''
+      });
+      setReceivedPortionId(((props.portion_id ?? (props as Record<string, unknown>).portionId) as string) || null);
+      setPortionImage1(null);
+      setPortionImage2(null);
+    } else if (!hasReceivedPortionIdRef.current) {
+      setFormData({
+        ...createEmptyFormState(),
+        parcel_id: parcelId || '',
+        building_id: buildingId,
+        portion_id: portionIdPreview
+      });
+      setReceivedPortionId(null);
+      setPortionImage1(null);
+      setPortionImage2(null);
     }
-
-    setBillUploads({
-      waterConnectionBill: { fileName: '', data: '' },
-      electricBill: { fileName: '', data: '' }
-    });
-    setSurveyImages({
-      propertyImage1: { fileName: '', data: '' },
-      propertyImage2: { fileName: '', data: '' },
-      surveyImage: { fileName: '', data: '' },
-      solarPanelPhoto: { fileName: '', data: '' },
-      fireSafetyPhoto: { fileName: '', data: '' },
-      rainWaterHarvestingPhoto: { fileName: '', data: '' },
-      parkingPhoto: { fileName: '', data: '' }
-    });
-    setSuccessMessage(null);
     setError(null);
-  }, [portionToEdit, isOpen, portionIdPreview]);
+  }, [portionToEdit, isOpen, portionIdPreview, buildingId, parcelId]);
 
   const handleChange = (field: string, value: any) => {
     setFormData({ ...formData, [field]: value });
   };
 
-  const toNumber = (value: string | number): number => {
-    if (typeof value === 'number') {
-      return Number.isFinite(value) ? value : 0;
-    }
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : 0;
-  };
-
-  const fileToBase64 = (file: File): Promise<string> =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-      reader.onerror = (event) => reject(event);
-      reader.readAsDataURL(file);
-    });
-
-  const handleBillUpload = async (
-    event: React.ChangeEvent<HTMLInputElement>,
-    type: 'waterConnectionBill' | 'electricBill'
-  ) => {
-    const file = event.target.files?.[0];
-    if (!file) {
-      return;
-    }
-
-    try {
-      const base64 = await fileToBase64(file);
-      setBillUploads((prev) => ({
-        ...prev,
-        [type]: {
-          fileName: file.name,
-          data: base64
-        }
-      }));
-    } catch {
-      setError('Unable to read the selected file. Please try again.');
-    } finally {
-      event.target.value = '';
-    }
-  };
-
-  const clearBillUpload = (type: 'waterConnectionBill' | 'electricBill') => {
-    setBillUploads((prev) => ({
-      ...prev,
-      [type]: { fileName: '', data: '' }
-    }));
-  };
-
-  const handleSurveyImageUpload = async (
-    event: React.ChangeEvent<HTMLInputElement>,
-    type: 'propertyImage1' | 'propertyImage2' | 'surveyImage' | 'solarPanelPhoto' | 'fireSafetyPhoto' | 'rainWaterHarvestingPhoto' | 'parkingPhoto'
-  ) => {
-    const file = event.target.files?.[0];
-    if (!file) {
-      return;
-    }
-
-    try {
-      const base64 = await fileToBase64(file);
-      setSurveyImages((prev) => ({
-        ...prev,
-        [type]: {
-          fileName: file.name,
-          data: base64
-        }
-      }));
-    } catch {
-      setError('Unable to read the selected file. Please try again.');
-    } finally {
-      event.target.value = '';
-    }
-  };
-
-  const clearSurveyImage = (type: 'propertyImage1' | 'propertyImage2' | 'surveyImage' | 'solarPanelPhoto' | 'fireSafetyPhoto' | 'rainWaterHarvestingPhoto' | 'parkingPhoto') => {
-    setSurveyImages((prev) => ({
-      ...prev,
-      [type]: { fileName: '', data: '' }
-    }));
-  };
-
   const handleSave = async () => {
     setIsSaving(true);
     setError(null);
-    setSuccessMessage(null);
 
     try {
       const timestamp = new Date().toISOString();
-      const existingPortionId = resolvePortionIdentifier(portionToEdit);
-      const fallbackPortionId = existingPortionId ?? portionIdPreview;
 
-      const payload: CreatePortionRequest = {
-        ...(isEditing && existingPortionId ? { portionId: existingPortionId } : {}),
-        buildingId,
-        floorNumber: formData.floor_number,
-        ptin: formData.ptin,
-        ownerName: formData.owner_name,
-        doorNo: formData.door_no,
-        localityName: formData.locality_name,
-        waterConnection: formData.water_connection,
-        noOfWaterConnections: formData.no_of_water_connections,
-        canNumber: formData.can_number,
-        electricityConnection: formData.electricity_connection,
-        electricityConnectionCategory: formData.electricity_connection_category,
-        noOfElectricityConnections: formData.no_of_electricity_connections,
-        usn: formData.usn,
-        scNumber: formData.sc_number,
-        category: formData.category,
-        residentialFloorNumber: toNumber(formData.residential_floor_number),
-        residentialType: formData.residential_type,
-        residentialAreaSqft: formData.residential_area_sq_ft,
-        nonResidentialAreaSqft: formData.non_residential_area_sq_ft,
-        totalBuildupAreaSqft: formData.total_buildup_area_sq_ft,
-        totalResidentialPlinthAreaSqft: formData.total_residential_plinth_area_sq_ft,
-        totalNonResidentialPlinthAreaSqft: formData.total_non_residential_plinth_area_sq_ft,
-        residentialOwnerMobileNumber: formData.residential_owner_mobile_number,
-        residentialOwnerEmailId: formData.residential_owner_email_id,
-        nonResidentialOwnerMobileNumber: formData.non_residential_owner_mobile_number,
-        nonResidentialOwnerEmailId: formData.non_residential_owner_email_id,
-        nonResidentialFloorNumber: toNumber(formData.non_residential_floor_number),
-        nonResidentialUsageOfBuilding: formData.non_residential_usage_of_building,
-        nonResidentialFirmShopIndustryName: formData.non_residential_firm_shop_industry_name,
-        nonResidentialTradeOwnerAddress: formData.non_residential_trade_owner_address,
-        nonResidentialTradeLicenseNumber: formData.non_residential_trade_license_number,
-        nonResidentialRccRbAreaSqft: formData.non_residential_rcc_rbc_area_sq_ft,
-        nonResidentialAsbestosAreaSqft: formData.non_residential_asbestos_area_sq_ft,
-        nonResidentialStoneSlabAreaSqft: formData.non_residential_stone_slab_area_sq_ft,
-        surveyorName: formData.surveyor_name,
-        respondedName: formData.responded_name,
-        respondedStatus: formData.responded_status,
-        respondedRemark: formData.responded_remark,
-        surveyStartDate: formData.survey_start_date,
-        surveyEndDate: formData.survey_end_date,
-        surveyStatus: formData.survey_status,
-        sendToQaqc: formData.send_to_qaqc,
-        waterConnectionBill: billUploads.waterConnectionBill.data || undefined,
-        electricBill: billUploads.electricBill.data || undefined,
-        propertyImage1: surveyImages.propertyImage1.data || undefined,
-        propertyImage2: surveyImages.propertyImage2.data || undefined,
-        surveyImage: surveyImages.surveyImage.data || undefined,
-        solarPanelPhoto: surveyImages.solarPanelPhoto.data || undefined,
-        fireSafetyPhoto: surveyImages.fireSafetyPhoto.data || undefined,
-        rainWaterHarvestingPhoto: surveyImages.rainWaterHarvestingPhoto.data || undefined,
-        parkingPhoto: surveyImages.parkingPhoto.data || undefined
-      };
+      if (!receivedPortionId) {
+        // First save: POST portion data, get portion_id from response, show in card and reveal image fields
+        const payload: PortionPayload = {
+          pclId: formData.parcel_id || '',
+          bldId: buildingId,
+          assmNo: formData.assessment_no || undefined,
+          ownName: formData.owner_name || undefined,
+          waterUsg: formData.water_usage || undefined,
+          wcnType: formData.water_connection_type || undefined,
+          wcnTapNo: formData.water_connection_number || undefined,
+          elcNo: formData.electric_connection_number || undefined,
+          floorNo: formData.floor_no || undefined,
+          occSt: formData.occupancy_status || undefined,
+          consType: formData.construction_type || undefined,
+          flUse: formData.floor_usage || undefined,
+          flDet: formData.floor_details || undefined,
+          floorAr: formData.floor_area || undefined,
+          mobNo: formData.mobile_number || undefined,
+          gisId: undefined,
+          guardian: formData.guardian || undefined,
+          gender: formData.gender || undefined,
+          oaadharNo: formData.aadhar_no || undefined,
+          tenName: formData.tenant_name || undefined,
+          buildPNo: formData.building_permission || undefined,
+          regDocNo: formData.registration_document_number || undefined,
+          regPlAr: formData.registration_plinth_area || undefined,
+          occDocNo: formData.occupancy_certificate_number || undefined,
+          emailId: formData.mail_id || undefined,
+        };
 
-      let resolvedPortionId = fallbackPortionId;
+        const response: PortionResponse = await createPortion(payload);
+        hasReceivedPortionIdRef.current = true;
+        setReceivedPortionId(response.portionId);
+        setFormData(prev => ({ ...prev, portion_id: response.portionId }));
 
-      if (isEditing) {
-        if (!existingPortionId) {
-          throw new Error('Portion ID is missing for update.');
-        }
-        await updatePortion(existingPortionId, payload);
-        resolvedPortionId = existingPortionId;
-        setSuccessMessage(`Portion updated successfully (ID: ${existingPortionId}).`);
+        const newPortion: Feature = {
+          id: portionToEdit?.id || response.portionId,
+          type: 'portion',
+          parentId: parentFeatureId || buildingId,
+          status: 'draft',
+          properties: {
+            ...formData,
+            portion_id: response.portionId,
+            parcel_id: response.pclId,
+            building_id: response.bldId,
+            created_at: portionToEdit?.properties?.created_at || timestamp,
+            updated_at: timestamp
+          }
+        };
+        onPortionCreated(newPortion);
       } else {
-        const response = await createPortion(payload);
-        resolvedPortionId = response?.portionId || fallbackPortionId;
-        setSuccessMessage(`Portion saved successfully (ID: ${resolvedPortionId}).`);
+        // Second save: upload portion images with portion_id, then close
+        await uploadPortionAttachments(receivedPortionId, portionImage1, portionImage2);
+        onClose();
       }
-
-      if (resolvedPortionId) {
-        setLastSavedPortionId(resolvedPortionId);
-        setDisplayPortionId(resolvedPortionId);
-      }
-
-      const portionIdentifier = resolvedPortionId || `portion-${Date.now()}`;
-
-      const newPortion: Feature = {
-        id: portionToEdit?.id || portionIdentifier,
-        type: 'portion',
-        parentId: parentFeatureId || buildingId,
-        status: formData.send_to_qaqc ? 'pending_qaqc' : portionToEdit?.status ?? 'draft',
-        properties: {
-          ...(portionToEdit?.properties ?? {}),
-          ...formData,
-          portion_id: portionIdentifier,
-          portionId: portionIdentifier,
-          created_at: portionToEdit?.properties?.created_at || timestamp,
-          created_by: portionToEdit?.properties?.created_by || 'John Surveyor',
-          updated_at: timestamp,
-          updated_by: 'John Surveyor',
-          assessment_form_row_id: portionIdentifier
-        }
-      };
-
-      onPortionCreated(newPortion);
-    } catch (apiError) {
-      const message =
-        apiError instanceof Error ? apiError.message : 'Failed to save portion.';
-      setError(message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save portion.');
     } finally {
       setIsSaving(false);
     }
@@ -410,765 +206,233 @@ export default function PortionDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:!max-w-5xl max-h-[90vh]">
         <DialogHeader>
-          <DialogTitle>{isEditing ? 'Edit Portion' : 'Add Portion'}</DialogTitle>
+          <DialogTitle>{portionToEdit ? 'Edit Portion' : 'Add Portion'}</DialogTitle>
           <p className="text-sm text-slate-500">Building: {buildingIdDisplay}</p>
-          <div className="mt-2 space-y-1">
-            <Label className="text-xs text-slate-500">Portion ID</Label>
-            <Input value={displayPortionId} readOnly className="bg-slate-50 cursor-not-allowed" />
-            <p className="text-xs text-slate-400">
-              {isEditing || lastSavedPortionId
-                ? 'This ID was issued by the backend.'
-                : 'Auto-generated when you save the portion.'}
-            </p>
-          </div>
-          {successMessage && (
-            <div className="rounded-md border border-green-200 bg-green-50 p-2 text-xs text-green-800">
-              {successMessage}
-            </div>
-          )}
         </DialogHeader>
 
-        <Tabs defaultValue="basic" className="flex-1">
-          <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="basic">Basic Info</TabsTrigger>
-            <TabsTrigger value="utilities">Utilities</TabsTrigger>
-            <TabsTrigger value="areas">Areas</TabsTrigger>
-            <TabsTrigger value="survey">Survey</TabsTrigger>
-          </TabsList>
-
-          <ScrollArea className="mt-4 pr-4">
-            {/* Basic Information */}
-            <TabsContent value="basic" className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Floor Number</Label>
-                  <Input
-                    value={formData.floor_number}
-                    onChange={(e) => handleChange('floor_number', e.target.value)}
-                    placeholder="e.g., G, 1, 2"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label>PTIN</Label>
-                  <Input
-                    value={formData.ptin}
-                    onChange={(e) => handleChange('ptin', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Owner Name</Label>
-                  <Input
-                    value={formData.owner_name}
-                    onChange={(e) => handleChange('owner_name', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Door No.</Label>
-                  <Input
-                    value={formData.door_no}
-                    onChange={(e) => handleChange('door_no', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2 col-span-2">
-                  <Label>Locality Name</Label>
-                  <Input
-                    value={formData.locality_name}
-                    onChange={(e) => handleChange('locality_name', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2 col-span-2">
-                  <Label>Category</Label>
-                  <Select
-                    value={formData.category}
-                    onValueChange={(value) => handleChange('category', value)}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="residential">Residential</SelectItem>
-                      <SelectItem value="commercial">Commercial</SelectItem>
-                      <SelectItem value="mixed">Mixed Use</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Residential Type</Label>
-                  <Select
-                    value={formData.residential_type}
-                    onValueChange={(value) => handleChange('residential_type', value)}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="apartment">Apartment</SelectItem>
-                      <SelectItem value="villa">Villa</SelectItem>
-                      <SelectItem value="studio">Studio</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Residential Floor Number</Label>
-                  <Input
-                    value={formData.residential_floor_number}
-                    onChange={(e) => handleChange('residential_floor_number', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Mobile Number</Label>
-                  <Input
-                    type="tel"
-                    value={formData.residential_owner_mobile_number}
-                    onChange={(e) => handleChange('residential_owner_mobile_number', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Email ID</Label>
-                  <Input
-                    type="email"
-                    value={formData.residential_owner_email_id}
-                    onChange={(e) => handleChange('residential_owner_email_id', e.target.value)}
-                  />
-                </div>
-              </div>
-            </TabsContent>
-
-            {/* Utilities */}
-            <TabsContent value="utilities" className="space-y-4">
-              <div className="space-y-4">
-                {/* Water Connection */}
-                <div className="border rounded-lg p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Label>Water Connection</Label>
-                    <Switch
-                      checked={formData.water_connection}
-                      onCheckedChange={(checked) => handleChange('water_connection', checked)}
-                    />
-                  </div>
-
-                  {formData.water_connection && (
-                    <>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="space-y-2">
-                          <Label className="text-xs">Number of Connections</Label>
-                          <Input
-                            type="number"
-                            value={formData.no_of_water_connections}
-                            onChange={(e) => handleChange('no_of_water_connections', parseInt(e.target.value) || 0)}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label className="text-xs">CAN Number</Label>
-                          <Input
-                            value={formData.can_number}
-                            onChange={(e) => handleChange('can_number', e.target.value)}
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-xs">Water Connection Bill</Label>
-                        <input
-                          ref={waterBillInputRef}
-                          type="file"
-                          accept="image/*,application/pdf"
-                          className="hidden"
-                          onChange={(event) => handleBillUpload(event, 'waterConnectionBill')}
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="w-full h-16 flex flex-col gap-1"
-                          onClick={() => waterBillInputRef.current?.click()}
-                        >
-                          <FileText className="w-4 h-4 text-slate-400" />
-                          <span className="text-xs text-slate-500">
-                            {billUploads.waterConnectionBill.fileName || 'Upload Bill'}
-                          </span>
-                        </Button>
-                        {billUploads.waterConnectionBill.fileName && (
-                          <div className="flex items-center justify-between text-xs text-slate-500">
-                            <span className="truncate pr-2">{billUploads.waterConnectionBill.fileName}</span>
-                            <button
-                              type="button"
-                              className="text-red-500 hover:underline"
-                              onClick={() => clearBillUpload('waterConnectionBill')}
-                            >
-                              Remove
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </div>
-
-                {/* Electricity Connection */}
-                <div className="border rounded-lg p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Label>Electricity Connection</Label>
-                    <Switch
-                      checked={formData.electricity_connection}
-                      onCheckedChange={(checked) => handleChange('electricity_connection', checked)}
-                    />
-                  </div>
-
-                  {formData.electricity_connection && (
-                    <>
-                      <div className="space-y-2">
-                        <Label className="text-xs">Category</Label>
-                        <Select
-                          value={formData.electricity_connection_category}
-                          onValueChange={(value) => handleChange('electricity_connection_category', value)}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select category" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="domestic">Domestic</SelectItem>
-                            <SelectItem value="commercial">Commercial</SelectItem>
-                            <SelectItem value="industrial">Industrial</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="space-y-2">
-                          <Label className="text-xs">Number of Connections</Label>
-                          <Input
-                            type="number"
-                            value={formData.no_of_electricity_connections}
-                            onChange={(e) => handleChange('no_of_electricity_connections', parseInt(e.target.value) || 0)}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label className="text-xs">USN</Label>
-                          <Input
-                            value={formData.usn}
-                            onChange={(e) => handleChange('usn', e.target.value)}
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-xs">SC Number</Label>
-                        <Input
-                          value={formData.sc_number}
-                          onChange={(e) => handleChange('sc_number', e.target.value)}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-xs">Electric Bill</Label>
-                        <input
-                          ref={electricBillInputRef}
-                          type="file"
-                          accept="image/*,application/pdf"
-                          className="hidden"
-                          onChange={(event) => handleBillUpload(event, 'electricBill')}
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="w-full h-16 flex flex-col gap-1"
-                          onClick={() => electricBillInputRef.current?.click()}
-                        >
-                          <FileText className="w-4 h-4 text-slate-400" />
-                          <span className="text-xs text-slate-500">
-                            {billUploads.electricBill.fileName || 'Upload Bill'}
-                          </span>
-                        </Button>
-                        {billUploads.electricBill.fileName && (
-                          <div className="flex items-center justify-between text-xs text-slate-500">
-                            <span className="truncate pr-2">{billUploads.electricBill.fileName}</span>
-                            <button
-                              type="button"
-                              className="text-red-500 hover:underline"
-                              onClick={() => clearBillUpload('electricBill')}
-                            >
-                              Remove
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-            </TabsContent>
-
-            {/* Areas */}
-            <TabsContent value="areas" className="space-y-4">
-              <div>
-                <h4 className="text-sm mb-3">Residential Areas</h4>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label className="text-xs">Residential Area (sq.ft)</Label>
-                    <Input
-                      type="number"
-                      value={formData.residential_area_sq_ft}
-                      onChange={(e) => handleChange('residential_area_sq_ft', parseFloat(e.target.value) || 0)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Total Residential Plinth Area (sq.ft)</Label>
-                    <Input
-                      type="number"
-                      value={formData.total_residential_plinth_area_sq_ft}
-                      onChange={(e) => handleChange('total_residential_plinth_area_sq_ft', parseFloat(e.target.value) || 0)}
-                    />
-                  </div>
-                </div>
+        <ScrollArea className="max-h-[60vh] pr-4">
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Parcel ID</Label>
+                <Input value={formData.parcel_id} disabled className="bg-slate-50" />
               </div>
 
-              <Separator />
-
-              <div>
-                <h4 className="text-sm mb-3">Non-Residential Areas</h4>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label className="text-xs">Non-Residential Area (sq.ft)</Label>
-                    <Input
-                      type="number"
-                      value={formData.non_residential_area_sq_ft}
-                      onChange={(e) => handleChange('non_residential_area_sq_ft', parseFloat(e.target.value) || 0)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Total Non-Residential Plinth Area (sq.ft)</Label>
-                    <Input
-                      type="number"
-                      value={formData.total_non_residential_plinth_area_sq_ft}
-                      onChange={(e) => handleChange('total_non_residential_plinth_area_sq_ft', parseFloat(e.target.value) || 0)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">RCC/RBC Area (sq.ft)</Label>
-                    <Input
-                      type="number"
-                      value={formData.non_residential_rcc_rbc_area_sq_ft}
-                      onChange={(e) => handleChange('non_residential_rcc_rbc_area_sq_ft', parseFloat(e.target.value) || 0)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Asbestos Area (sq.ft)</Label>
-                    <Input
-                      type="number"
-                      value={formData.non_residential_asbestos_area_sq_ft}
-                      onChange={(e) => handleChange('non_residential_asbestos_area_sq_ft', parseFloat(e.target.value) || 0)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Stone Slab Area (sq.ft)</Label>
-                    <Input
-                      type="number"
-                      value={formData.non_residential_stone_slab_area_sq_ft}
-                      onChange={(e) => handleChange('non_residential_stone_slab_area_sq_ft', parseFloat(e.target.value) || 0)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Total Buildup Area (sq.ft)</Label>
-                    <Input
-                      type="number"
-                      value={formData.total_buildup_area_sq_ft}
-                      onChange={(e) => handleChange('total_buildup_area_sq_ft', parseFloat(e.target.value) || 0)}
-                    />
-                  </div>
-                </div>
+              <div className="space-y-2">
+                <Label>Building ID</Label>
+                <Input value={formData.building_id} disabled className="bg-slate-50" />
               </div>
 
-              <Separator />
-
-              <div>
-                <h4 className="text-sm mb-3">Non-Residential Details</h4>
-                <div className="space-y-3">
-                  <div className="space-y-2">
-                    <Label className="text-xs">Floor Number</Label>
-                    <Input
-                      value={formData.non_residential_floor_number}
-                      onChange={(e) => handleChange('non_residential_floor_number', e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Usage of Building</Label>
-                    <Input
-                      value={formData.non_residential_usage_of_building}
-                      onChange={(e) => handleChange('non_residential_usage_of_building', e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Firm/Shop/Industry Name</Label>
-                    <Input
-                      value={formData.non_residential_firm_shop_industry_name}
-                      onChange={(e) => handleChange('non_residential_firm_shop_industry_name', e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Trade Owner Address</Label>
-                    <Textarea
-                      value={formData.non_residential_trade_owner_address}
-                      onChange={(e) => handleChange('non_residential_trade_owner_address', e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Trade License Number</Label>
-                    <Input
-                      value={formData.non_residential_trade_license_number}
-                      onChange={(e) => handleChange('non_residential_trade_license_number', e.target.value)}
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-2">
-                      <Label className="text-xs">Mobile Number</Label>
-                      <Input
-                        type="tel"
-                        value={formData.non_residential_owner_mobile_number}
-                        onChange={(e) => handleChange('non_residential_owner_mobile_number', e.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-xs">Email ID</Label>
-                      <Input
-                        type="email"
-                        value={formData.non_residential_owner_email_id}
-                        onChange={(e) => handleChange('non_residential_owner_email_id', e.target.value)}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </TabsContent>
-
-            {/* Survey */}
-            <TabsContent value="survey" className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Surveyor Name</Label>
-                  <Input
-                    value={formData.surveyor_name}
-                    onChange={(e) => handleChange('surveyor_name', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Survey Status</Label>
-                  <Select
-                    value={formData.survey_status}
-                    onValueChange={(value) => handleChange('survey_status', value)}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="pending">Pending</SelectItem>
-                      <SelectItem value="in_progress">In Progress</SelectItem>
-                      <SelectItem value="completed">Completed</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Survey Start Date</Label>
-                  <Input
-                    type="date"
-                    value={formData.survey_start_date}
-                    onChange={(e) => handleChange('survey_start_date', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Survey End Date</Label>
-                  <Input
-                    type="date"
-                    value={formData.survey_end_date}
-                    onChange={(e) => handleChange('survey_end_date', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Responded Name</Label>
-                  <Input
-                    value={formData.responded_name}
-                    onChange={(e) => handleChange('responded_name', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Responded Status</Label>
-                  <Input
-                    value={formData.responded_status}
-                    onChange={(e) => handleChange('responded_status', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2 col-span-2">
-                  <Label>Responded Remark</Label>
-                  <Textarea
-                    value={formData.responded_remark}
-                    onChange={(e) => handleChange('responded_remark', e.target.value)}
-                  />
-                </div>
+              <div className="space-y-2">
+                <Label>Portion ID</Label>
+                <Input value={formData.portion_id} disabled className="bg-slate-50" />
               </div>
 
-              <Separator />
+              <div className="space-y-2">
+                <Label>Assessment No</Label>
+                <Input value={formData.assessment_no} onChange={(e) => handleChange('assessment_no', e.target.value)} placeholder="Existing or NEW" />
+              </div>
 
-              <div>
-                <h4 className="text-sm mb-3">Survey Images</h4>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-2">
-                    <Label className="text-xs">Property Image 1</Label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      ref={propertyImage1InputRef}
-                      onChange={(e) => handleSurveyImageUpload(e, 'propertyImage1')}
-                    />
-                    <Button 
-                      type="button"
-                      variant="outline" 
-                      className="w-full h-20 flex flex-col gap-1"
-                      onClick={() => propertyImage1InputRef.current?.click()}
-                    >
-                      <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">
-                        {surveyImages.propertyImage1.fileName || 'Upload'}
-                      </span>
-                    </Button>
-                    {surveyImages.propertyImage1.fileName && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="w-full text-xs"
-                        onClick={() => clearSurveyImage('propertyImage1')}
-                      >
-                        Clear
-                      </Button>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Property Image 2</Label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      ref={propertyImage2InputRef}
-                      onChange={(e) => handleSurveyImageUpload(e, 'propertyImage2')}
-                    />
-                    <Button 
-                      type="button"
-                      variant="outline" 
-                      className="w-full h-20 flex flex-col gap-1"
-                      onClick={() => propertyImage2InputRef.current?.click()}
-                    >
-                      <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">
-                        {surveyImages.propertyImage2.fileName || 'Upload'}
-                      </span>
-                    </Button>
-                    {surveyImages.propertyImage2.fileName && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="w-full text-xs"
-                        onClick={() => clearSurveyImage('propertyImage2')}
-                      >
-                        Clear
-                      </Button>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Survey Image</Label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      ref={surveyImageInputRef}
-                      onChange={(e) => handleSurveyImageUpload(e, 'surveyImage')}
-                    />
-                    <Button 
-                      type="button"
-                      variant="outline" 
-                      className="w-full h-20 flex flex-col gap-1"
-                      onClick={() => surveyImageInputRef.current?.click()}
-                    >
-                      <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">
-                        {surveyImages.surveyImage.fileName || 'Upload'}
-                      </span>
-                    </Button>
-                    {surveyImages.surveyImage.fileName && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="w-full text-xs"
-                        onClick={() => clearSurveyImage('surveyImage')}
-                      >
-                        Clear
-                      </Button>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Solar Panel Photo</Label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      ref={solarPanelPhotoInputRef}
-                      onChange={(e) => handleSurveyImageUpload(e, 'solarPanelPhoto')}
-                    />
-                    <Button 
-                      type="button"
-                      variant="outline" 
-                      className="w-full h-20 flex flex-col gap-1"
-                      onClick={() => solarPanelPhotoInputRef.current?.click()}
-                    >
-                      <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">
-                        {surveyImages.solarPanelPhoto.fileName || 'Upload'}
-                      </span>
-                    </Button>
-                    {surveyImages.solarPanelPhoto.fileName && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="w-full text-xs"
-                        onClick={() => clearSurveyImage('solarPanelPhoto')}
-                      >
-                        Clear
-                      </Button>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Fire Safety Photo</Label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      ref={fireSafetyPhotoInputRef}
-                      onChange={(e) => handleSurveyImageUpload(e, 'fireSafetyPhoto')}
-                    />
-                    <Button 
-                      type="button"
-                      variant="outline" 
-                      className="w-full h-20 flex flex-col gap-1"
-                      onClick={() => fireSafetyPhotoInputRef.current?.click()}
-                    >
-                      <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">
-                        {surveyImages.fireSafetyPhoto.fileName || 'Upload'}
-                      </span>
-                    </Button>
-                    {surveyImages.fireSafetyPhoto.fileName && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="w-full text-xs"
-                        onClick={() => clearSurveyImage('fireSafetyPhoto')}
-                      >
-                        Clear
-                      </Button>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Rain Water Harvesting Photo</Label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      ref={rainWaterHarvestingPhotoInputRef}
-                      onChange={(e) => handleSurveyImageUpload(e, 'rainWaterHarvestingPhoto')}
-                    />
-                    <Button 
-                      type="button"
-                      variant="outline" 
-                      className="w-full h-20 flex flex-col gap-1"
-                      onClick={() => rainWaterHarvestingPhotoInputRef.current?.click()}
-                    >
-                      <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">
-                        {surveyImages.rainWaterHarvestingPhoto.fileName || 'Upload'}
-                      </span>
-                    </Button>
-                    {surveyImages.rainWaterHarvestingPhoto.fileName && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="w-full text-xs"
-                        onClick={() => clearSurveyImage('rainWaterHarvestingPhoto')}
-                      >
-                        Clear
-                      </Button>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Parking Photo</Label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      ref={parkingPhotoInputRef}
-                      onChange={(e) => handleSurveyImageUpload(e, 'parkingPhoto')}
-                    />
-                    <Button 
-                      type="button"
-                      variant="outline" 
-                      className="w-full h-20 flex flex-col gap-1"
-                      onClick={() => parkingPhotoInputRef.current?.click()}
-                    >
-                      <Camera className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-500">
-                        {surveyImages.parkingPhoto.fileName || 'Upload'}
-                      </span>
-                    </Button>
-                    {surveyImages.parkingPhoto.fileName && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="w-full text-xs"
-                        onClick={() => clearSurveyImage('parkingPhoto')}
-                      >
-                        Clear
-                      </Button>
-                    )}
-                  </div>
+              <div className="space-y-2 col-span-2">
+                <Label>Owner Name</Label>
+                <Input value={formData.owner_name} onChange={(e) => handleChange('owner_name', e.target.value)} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Water Usage</Label>
+                <Select value={formData.water_usage} onValueChange={(value) => handleChange('water_usage', value)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select usage" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Residential">Residential</SelectItem>
+                    <SelectItem value="Commercial">Commercial</SelectItem>
+                    <SelectItem value="Industries">Industries</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Water Connection Type</Label>
+                <Select value={formData.water_connection_type} onValueChange={(value) => handleChange('water_connection_type', value)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Metered">Metered</SelectItem>
+                    <SelectItem value="Non-Metered">Non-Metered</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Water Connection Number</Label>
+                <Input value={formData.water_connection_number} onChange={(e) => handleChange('water_connection_number', e.target.value)} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Electric Connection Number</Label>
+                <Input value={formData.electric_connection_number} onChange={(e) => handleChange('electric_connection_number', e.target.value)} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Floor No</Label>
+                <Input value={formData.floor_no} onChange={(e) => handleChange('floor_no', e.target.value)} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Occupancy Status</Label>
+                <Select value={formData.occupancy_status} onValueChange={(value) => handleChange('occupancy_status', value)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Self">Self</SelectItem>
+                    <SelectItem value="Rented">Rented</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2 col-span-2">
+                <Label>Construction Type</Label>
+                <Select value={formData.construction_type} onValueChange={(value) => handleChange('construction_type', value)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="RCC Posh Building">RCC Posh Building</SelectItem>
+                    <SelectItem value="RCC Ordinary Building">RCC Ordinary Building</SelectItem>
+                    <SelectItem value="Madras Terraced">Madras Terraced</SelectItem>
+                    <SelectItem value="Jack Arch Roofed">Jack Arch Roofed</SelectItem>
+                    <SelectItem value="Stone Slabs">Stone Slabs</SelectItem>
+                    <SelectItem value="Slates Roofed Buildings">Slates Roofed Buildings</SelectItem>
+                    <SelectItem value="Mangalore Tiled Roofed">Mangalore Tiled Roofed</SelectItem>
+                    <SelectItem value="Asbestos Roofed">Asbestos Roofed</SelectItem>
+                    <SelectItem value="Zinc/ G.I Sheets">Zinc/ G.I Sheets</SelectItem>
+                    <SelectItem value="Country Tiled Building">Country Tiled Building</SelectItem>
+                    <SelectItem value="Huts">Huts</SelectItem>
+                    <SelectItem value="Others">Others</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Floor Usage</Label>
+                <Select value={formData.floor_usage} onValueChange={(value) => handleChange('floor_usage', value)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select usage" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="RESD">RESD (Residential)</SelectItem>
+                    <SelectItem value="NRESD">NRESD (Non-Residential)</SelectItem>
+                    <SelectItem value="MIX">MIX (Mixed)</SelectItem>
+                    <SelectItem value="OTHERS">OTHERS</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Floor Details</Label>
+                <Input value={formData.floor_details} onChange={(e) => handleChange('floor_details', e.target.value)} placeholder="Required if NRESD or OTHERS" />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Floor Area (m²)</Label>
+                <Input type="number" value={formData.floor_area} onChange={(e) => handleChange('floor_area', parseFloat(e.target.value) || 0)} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Mobile Number</Label>
+                <Input type="tel" value={formData.mobile_number} onChange={(e) => handleChange('mobile_number', e.target.value)} maxLength={10} />
+              </div>
+
+              <div className="space-y-2 col-span-2">
+                <Label>Email ID</Label>
+                <Input type="email" value={formData.mail_id} onChange={(e) => handleChange('mail_id', e.target.value)} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Guardian</Label>
+                <Input value={formData.guardian} onChange={(e) => handleChange('guardian', e.target.value)} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Gender</Label>
+                <Select value={formData.gender} onValueChange={(value) => handleChange('gender', value)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select gender" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Male">Male</SelectItem>
+                    <SelectItem value="Female">Female</SelectItem>
+                    <SelectItem value="Other">Other</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Aadhaar No</Label>
+                <Input value={formData.aadhar_no} onChange={(e) => handleChange('aadhar_no', e.target.value)} maxLength={12} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Tenant Name</Label>
+                <Input value={formData.tenant_name} onChange={(e) => handleChange('tenant_name', e.target.value)} placeholder="If rented" />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Building Permission</Label>
+                <Input value={formData.building_permission} onChange={(e) => handleChange('building_permission', e.target.value)} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Registration Document Number</Label>
+                <Input value={formData.registration_document_number} onChange={(e) => handleChange('registration_document_number', e.target.value)} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Registration Plinth Area</Label>
+                <Input value={formData.registration_plinth_area} onChange={(e) => handleChange('registration_plinth_area', e.target.value)} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Occupancy Certificate Number</Label>
+                <Input value={formData.occupancy_certificate_number} onChange={(e) => handleChange('occupancy_certificate_number', e.target.value)} />
+              </div>
+            </div>
+
+            {receivedPortionId && (
+              <div className="grid grid-cols-2 gap-4 mt-4">
+                <div className="space-y-2">
+                  <Label>Portion Image 1</Label>
+                  <input type="file" accept="image/*" className="hidden" ref={portionImage1Ref} onChange={(e) => setPortionImage1(e.target.files?.[0] || null)} />
+                  <Button type="button" variant="outline" className="w-full h-20 flex flex-col gap-2" onClick={() => portionImage1Ref.current?.click()}>
+                    <Camera className="w-5 h-5 text-slate-400" />
+                    <span className="text-xs text-slate-500">{portionImage1?.name || 'Upload'}</span>
+                  </Button>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Portion Image 2</Label>
+                  <input type="file" accept="image/*" className="hidden" ref={portionImage2Ref} onChange={(e) => setPortionImage2(e.target.files?.[0] || null)} />
+                  <Button type="button" variant="outline" className="w-full h-20 flex flex-col gap-2" onClick={() => portionImage2Ref.current?.click()}>
+                    <Camera className="w-5 h-5 text-slate-400" />
+                    <span className="text-xs text-slate-500">{portionImage2?.name || 'Upload'}</span>
+                  </Button>
                 </div>
               </div>
-
-              <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-                <Label className="text-xs">Send to QA/QC</Label>
-                <Switch
-                  checked={formData.send_to_qaqc}
-                  onCheckedChange={(checked) => handleChange('send_to_qaqc', checked)}
-                />
-              </div>
-            </TabsContent>
-          </ScrollArea>
-        </Tabs>
+            )}
+          </div>
+        </ScrollArea>
 
         {error && <p className="text-sm text-red-500">{error}</p>}
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={handleSave} disabled={isSaving}>
-            {isSaving ? 'Saving...' : isEditing ? 'Update Portion' : 'Save Portion'}
+            {isSaving ? 'Saving...' : receivedPortionId ? 'Upload Images & Close' : portionToEdit ? 'Update Portion' : 'Save Portion'}
           </Button>
         </DialogFooter>
       </DialogContent>
