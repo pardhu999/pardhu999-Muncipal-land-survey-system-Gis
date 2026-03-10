@@ -1,4 +1,4 @@
-import { API_BASE_URL, getAuthHeaders } from '../../constants/api';
+import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 
 /** GeoJSON Polygon: coordinates are [longitude, latitude] per ring; first ring = exterior, must be closed */
 export interface ParcelGeometry {
@@ -56,7 +56,13 @@ export const createParcel = async (payload: ParcelPayload): Promise<ParcelRespon
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to create parcel: ${response.status} ${response.statusText}`);
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      getFriendlyApiError(
+        new Error(text || `Failed to create parcel: ${response.status} ${response.statusText}`),
+        'Unable to create parcel. Please try again.'
+      )
+    );
   }
 
   return await response.json();
@@ -74,7 +80,13 @@ export const getParcelsWithStatusNew = async (): Promise<ParcelResponse[]> => {
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to fetch parcels: ${response.status} ${response.statusText}`);
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      getFriendlyApiError(
+        new Error(text || `Failed to fetch parcels: ${response.status} ${response.statusText}`),
+        'Unable to load parcels. Please try again.'
+      )
+    );
   }
 
   return await response.json();
@@ -93,7 +105,13 @@ export const getParcelById = async (parcelId: string): Promise<ParcelResponse> =
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to fetch parcel: ${response.status} ${response.statusText}`);
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      getFriendlyApiError(
+        new Error(text || `Failed to fetch parcel: ${response.status} ${response.statusText}`),
+        'Unable to load parcel details. Please try again.'
+      )
+    );
   }
 
   return await response.json();
@@ -117,7 +135,13 @@ export const updateParcel = async (
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to update parcel: ${response.status} ${response.statusText}`);
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      getFriendlyApiError(
+        new Error(text || `Failed to update parcel: ${response.status} ${response.statusText}`),
+        'Unable to update parcel details. Please try again.'
+      )
+    );
   }
 
   return await response.json();
@@ -150,7 +174,13 @@ export const uploadParcelAttachments = async (
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to upload parcel attachments: ${response.status} ${response.statusText}`);
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      getFriendlyApiError(
+        new Error(text || `Failed to upload parcel attachments: ${response.status} ${response.statusText}`),
+        'Unable to upload parcel attachments. Please try again.'
+      )
+    );
   }
 
   return response;

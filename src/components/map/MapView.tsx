@@ -46,6 +46,7 @@ import {
 import { createAssignArea, getAssignAreas, getUsersByRole, assignAreaToUsers, deleteAssignArea, type AssignAreaRecord, type UserByRoleItem } from '../../api/config/Assignarea';
 import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } from '../../api/config/Gobalsearch';
 import { getPortionById, updatePortion, type PortionDetailsResponse } from '../../api/config/Portionapi';
+import { getFriendlyApiError } from '../../constants/api';
 import { isPointInPolygonLatLng } from '../../utils/geometry';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -1004,8 +1005,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             const details = await getBuildingById(String(bldId));
             setBuildingInfoDetails(details);
           } catch (error) {
-            const msg =
-              error instanceof Error ? error.message : 'Failed to load building details.';
+            const msg = getFriendlyApiError(error, 'Unable to load building details. Please try again.');
             setBuildingInfoError(msg);
           } finally {
             setIsBuildingInfoLoading(false);
@@ -1041,8 +1041,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           const details = await getParcelById(String(pclId));
           setParcelInfoDetails(details);
         } catch (error) {
-          const msg =
-            error instanceof Error ? error.message : 'Failed to load parcel details.';
+          const msg = getFriendlyApiError(error, 'Unable to load parcel details. Please try again.');
           setParcelInfoError(msg);
         } finally {
           setIsParcelInfoLoading(false);

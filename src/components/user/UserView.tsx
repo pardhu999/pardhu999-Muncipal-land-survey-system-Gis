@@ -39,7 +39,7 @@ import {
   TableRow,
 } from '../ui/table';
 import { createUser, getUsers, updateUserStatus, resetUserPassword, deleteUser } from '../../api/config/Userapi';
-import { hasPrivilege } from '../../constants/api';
+import { hasPrivilege, getFriendlyApiError } from '../../constants/api';
 
 export interface UserRow {
   id: string;
@@ -101,7 +101,7 @@ export default function UserView() {
         }));
         setUsers(rows);
       } catch (err) {
-        setUsersError(err instanceof Error ? err.message : 'Failed to load users.');
+        setUsersError(getFriendlyApiError(err, 'Failed to load users.'));
         setUsers([]);
       } finally {
         setUsersLoading(false);
@@ -152,7 +152,7 @@ export default function UserView() {
       resetUserEntryForm();
       setUserEntryOpen(false);
     } catch (err) {
-      setUserCreateError(err instanceof Error ? err.message : 'Failed to create user.');
+      setUserCreateError(getFriendlyApiError(err, 'Failed to create user.'));
     } finally {
       setUserCreateLoading(false);
     }
@@ -251,7 +251,7 @@ export default function UserView() {
       setPasswordUser(null);
       resetPasswordForm();
     } catch (err) {
-      setPasswordSubmitError(err instanceof Error ? err.message : 'Failed to change password.');
+      setPasswordSubmitError(getFriendlyApiError(err, 'Failed to change password.'));
     } finally {
       setPasswordSubmitLoading(false);
     }
@@ -279,7 +279,7 @@ export default function UserView() {
       setUsers((prev) => prev.filter((u) => u.id !== deleteConfirmUser.id));
       setDeleteConfirmUser(null);
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : 'Failed to delete user.');
+      setDeleteError(getFriendlyApiError(err, 'Failed to delete user.'));
     } finally {
       setDeleteLoading(false);
     }

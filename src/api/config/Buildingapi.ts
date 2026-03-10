@@ -1,4 +1,4 @@
-import { API_BASE_URL, getAuthHeaders } from '../../constants/api';
+import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 
 export interface BuildingGeometry {
   type: 'Polygon';
@@ -64,7 +64,8 @@ export const createBuilding = async (
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to create building: ${response.status} ${response.statusText}`);
+    // Always throw a generic, user-friendly message
+    throw new Error('Unable to create building. Please try again.');
   }
 
   return await response.json();
@@ -82,7 +83,7 @@ export const getBuildingsWithStatusNew = async (): Promise<BuildingResponse[]> =
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to fetch buildings: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to load buildings. Please try again.');
   }
 
   return await response.json();
@@ -100,7 +101,7 @@ export const getBuildingById = async (bldId: string): Promise<BuildingDetailsRes
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to fetch building: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to load building details. Please try again.');
   }
 
   return await response.json();
@@ -124,7 +125,7 @@ export const updateBuilding = async (
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to update building: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to update building details. Please try again.');
   }
 
   return await response.json();
@@ -158,7 +159,7 @@ export const uploadBuildingAttachments = async (
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to upload building attachments: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to upload building attachments. Please try again.');
   }
 
   return response;
@@ -188,8 +189,7 @@ export const getPortionsByBuildingId = async (buildingId: string): Promise<Porti
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Failed to fetch portions: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to load portions for this building. Please try again.');
   }
 
   const data = await response.json().catch(() => []);

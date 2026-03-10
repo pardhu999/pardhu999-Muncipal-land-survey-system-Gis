@@ -1,4 +1,4 @@
-import { API_BASE_URL, getAuthHeaders } from '../../constants/api';
+import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 
 export interface PortionPayload {
   pclId: string;
@@ -53,8 +53,13 @@ export const getPortionById = async (portionId: string): Promise<PortionDetailsR
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Failed to fetch portion: ${response.status} ${response.statusText}`);
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      getFriendlyApiError(
+        new Error(text || `Failed to fetch portion: ${response.status} ${response.statusText}`),
+        'Unable to load portion details. Please try again.'
+      )
+    );
   }
 
   const json = await response.json().catch(() => ({}));
@@ -76,8 +81,13 @@ export const updatePortion = async (portionId: string, payload: PortionPayload):
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Failed to update portion: ${response.status} ${response.statusText}`);
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      getFriendlyApiError(
+        new Error(text || `Failed to update portion: ${response.status} ${response.statusText}`),
+        'Unable to update portion details. Please try again.'
+      )
+    );
   }
 
   const json = await response.json().catch(() => ({}));
@@ -98,7 +108,13 @@ export const createPortion = async (payload: PortionPayload): Promise<PortionRes
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to create portion: ${response.status} ${response.statusText}`);
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      getFriendlyApiError(
+        new Error(text || `Failed to create portion: ${response.status} ${response.statusText}`),
+        'Unable to create portion. Please try again.'
+      )
+    );
   }
 
   return await response.json();
@@ -132,7 +148,13 @@ export const uploadPortionAttachments = async (
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to upload portion attachments: ${response.status} ${response.statusText}`);
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      getFriendlyApiError(
+        new Error(text || `Failed to upload portion attachments: ${response.status} ${response.statusText}`),
+        'Unable to upload portion attachments. Please try again.'
+      )
+    );
   }
 
   return response;
