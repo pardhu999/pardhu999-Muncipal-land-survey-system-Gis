@@ -7,6 +7,7 @@ import { FeatureCollection } from 'geojson';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { apiService, Job } from '../../api/mapViewapi';
+import { hasPrivilege } from '../../constants/api';
 
 
 interface GISMapProps {
@@ -14,6 +15,9 @@ interface GISMapProps {
 }
 
 export function GISMap({ onNavigate }: GISMapProps) {
+  const canReadTile = hasPrivilege('TILE_READ');
+  const canReadGeoJson = hasPrivilege('GEOJSON_READ');
+
   useMemo(() => {
     L.Icon.Default.mergeOptions({
       iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
@@ -187,6 +191,8 @@ export function GISMap({ onNavigate }: GISMapProps) {
   }, [mapRef.current]);
 
   useEffect(() => {
+    if (!canReadGeoJson) return;
+
     const fetchWards = async () => {
       try {
         setWardOptionsLoading(true);
@@ -228,9 +234,11 @@ export function GISMap({ onNavigate }: GISMapProps) {
     };
 
     fetchWards();
-  }, []);
+  }, [canReadGeoJson]);
 
   useEffect(() => {
+    if (!canReadTile) return;
+
     const fetchJobs = async () => {
       try {
         setJobsLoading(true);
@@ -265,7 +273,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
     };
 
     fetchJobs();
-  }, []);
+  }, [canReadTile]);
 
 
 
@@ -315,6 +323,14 @@ export function GISMap({ onNavigate }: GISMapProps) {
       });
     }
   }, [selectedJob]);
+
+  if (!canReadTile && !canReadGeoJson) {
+    return (
+      <div className="flex-1 flex items-center justify-center bg-slate-50">
+        <p className="text-sm text-slate-600">You do not have permission to view the GIS map.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 top-0 bg-[#F5F7FA]">

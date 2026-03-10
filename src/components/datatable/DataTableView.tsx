@@ -6,6 +6,7 @@ import { Button } from '../ui/button';
 import { Search, Download, Filter } from 'lucide-react';
 import { Badge } from '../ui/badge';
 import { Feature } from '../types';
+import { hasPrivilege } from '../../constants/api';
 
 interface DataTableViewProps {
   features: Feature[];
@@ -13,6 +14,10 @@ interface DataTableViewProps {
 
 export default function DataTableView({ features }: DataTableViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
+
+  const canReadParcel = hasPrivilege('PARCEL_READ');
+  const canReadBuilding = hasPrivilege('BUILDING_READ');
+  const canReadPortion = hasPrivilege('PORTION_READ');
 
   const normalizeParcelStatus = (status?: string): string => {
     if (!status) {
@@ -110,38 +115,44 @@ const normalizePortionStatus = (status?: string): string => {
     );
   };
 
-  const parcels = features.filter((f: Feature) => f.type === 'parcel').map((f: Feature) => ({
-    id: f.properties.parcel_id || f.properties.parcel_row_id || f.id,
-    type: f.properties.parcel_type || 'N/A',
-    area: f.properties.plot_area || 0,
-    colony: f.properties.colony || 'N/A',
-    zone: f.properties.zone || 'N/A',
-    ward: f.properties.ward || 'N/A',
-    status: f.status === 'approved' ? 'Approved' : f.status === 'pending_qaqc' ? 'In QA/QC' : f.status === 'rejected' ? 'Rejected' : 'Draft'
-  }));
+  const parcels = canReadParcel
+    ? features.filter((f: Feature) => f.type === 'parcel').map((f: Feature) => ({
+        id: f.properties.parcel_id || f.properties.parcel_row_id || f.id,
+        type: f.properties.parcel_type || 'N/A',
+        area: f.properties.plot_area || 0,
+        colony: f.properties.colony || 'N/A',
+        zone: f.properties.zone || 'N/A',
+        ward: f.properties.ward || 'N/A',
+        status: f.status === 'approved' ? 'Approved' : f.status === 'pending_qaqc' ? 'In QA/QC' : f.status === 'rejected' ? 'Rejected' : 'Draft'
+      }))
+    : [];
 
   const filteredParcels = filterRows(parcels);
 
-  const buildings = features.filter((f: Feature) => f.type === 'building').map((f: Feature) => ({
-    id: f.properties.building_id || f.id,
-    name: f.properties.building_name || 'Unnamed',
-    type: f.properties.building_type || 'N/A',
-    floors: f.properties.no_of_floors_excluding_ground_cellar || 0,
-    properties: f.properties.number_of_properties || 0,
-    status: normalizeBuildingStatus(f.properties.property_status || 'Unknown')
-  }));
+  const buildings = canReadBuilding
+    ? features.filter((f: Feature) => f.type === 'building').map((f: Feature) => ({
+        id: f.properties.building_id || f.id,
+        name: f.properties.building_name || 'Unnamed',
+        type: f.properties.building_type || 'N/A',
+        floors: f.properties.no_of_floors_excluding_ground_cellar || 0,
+        properties: f.properties.number_of_properties || 0,
+        status: normalizeBuildingStatus(f.properties.property_status || 'Unknown')
+      }))
+    : [];
 
   const filteredBuildings = filterRows(buildings);
 
-  const portions = features.filter((f: Feature) => f.type === 'portion').map((f: Feature) => ({
-    id: f.properties.assessment_form_row_id || f.id,
-    owner: f.properties.owner_name || 'N/A',
-    door: f.properties.door_no || 'N/A',
-    floor: f.properties.floor_number || 'N/A',
-    category: f.properties.category || 'N/A',
-    area: f.properties.total_buildup_area_sq_ft || 0,
-    status: normalizePortionStatus(f.properties.survey_status || 'Pending')
-  }));
+  const portions = canReadPortion
+    ? features.filter((f: Feature) => f.type === 'portion').map((f: Feature) => ({
+        id: f.properties.assessment_form_row_id || f.id,
+        owner: f.properties.owner_name || 'N/A',
+        door: f.properties.door_no || 'N/A',
+        floor: f.properties.floor_number || 'N/A',
+        category: f.properties.category || 'N/A',
+        area: f.properties.total_buildup_area_sq_ft || 0,
+        status: normalizePortionStatus(f.properties.survey_status || 'Pending')
+      }))
+    : [];
   const filteredPortions = filterRows(portions);
 
   return (
@@ -175,19 +186,26 @@ const normalizePortionStatus = (status?: string): string => {
       <Tabs defaultValue="parcels" className="flex-1 min-h-0 flex flex-col">
         <div className="bg-white border-b border-slate-200 px-4">
           <TabsList className="bg-transparent">
-            <TabsTrigger value="parcels">
-              Parcels <Badge variant="secondary" className="ml-2">{parcels.length}</Badge>
-            </TabsTrigger>
-            <TabsTrigger value="buildings">
-              Buildings <Badge variant="secondary" className="ml-2">{buildings.length}</Badge>
-            </TabsTrigger>
-            <TabsTrigger value="portions">
-              Portions <Badge variant="secondary" className="ml-2">{portions.length}</Badge>
-            </TabsTrigger>
+            {canReadParcel && (
+              <TabsTrigger value="parcels">
+                Parcels <Badge variant="secondary" className="ml-2">{parcels.length}</Badge>
+              </TabsTrigger>
+            )}
+            {canReadBuilding && (
+              <TabsTrigger value="buildings">
+                Buildings <Badge variant="secondary" className="ml-2">{buildings.length}</Badge>
+              </TabsTrigger>
+            )}
+            {canReadPortion && (
+              <TabsTrigger value="portions">
+                Portions <Badge variant="secondary" className="ml-2">{portions.length}</Badge>
+              </TabsTrigger>
+            )}
           </TabsList>
         </div>
 
         <div className="flex-1 overflow-auto p-4">
+          {canReadParcel && (
           <TabsContent value="parcels" className="m-0">
             <div className="bg-white rounded-lg border border-slate-200">
               <Table>
@@ -226,7 +244,9 @@ const normalizePortionStatus = (status?: string): string => {
               </Table>
             </div>
           </TabsContent>
+          )}
 
+          {canReadBuilding && (
           <TabsContent value="buildings" className="m-0">
             <div className="bg-white rounded-lg border border-slate-200">
               <Table>
@@ -265,7 +285,9 @@ const normalizePortionStatus = (status?: string): string => {
               </Table>
             </div>
           </TabsContent>
+          )}
 
+          {canReadPortion && (
           <TabsContent value="portions" className="m-0">
             <div className="bg-white rounded-lg border border-slate-200">
               <Table>
@@ -304,6 +326,7 @@ const normalizePortionStatus = (status?: string): string => {
               </Table>
             </div>
           </TabsContent>
+          )}
         </div>
       </Tabs>
     </div>

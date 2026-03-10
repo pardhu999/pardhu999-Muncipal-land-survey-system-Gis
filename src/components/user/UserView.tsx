@@ -39,6 +39,7 @@ import {
   TableRow,
 } from '../ui/table';
 import { createUser, getUsers, updateUserStatus, resetUserPassword, deleteUser } from '../../api/config/Userapi';
+import { hasPrivilege } from '../../constants/api';
 
 export interface UserRow {
   id: string;
@@ -71,7 +72,14 @@ export default function UserView() {
   const [usersLoading, setUsersLoading] = useState(true);
   const [usersError, setUsersError] = useState<string | null>(null);
 
+  const canReadUser = hasPrivilege('USER_READ');
+  const canCreateUser = hasPrivilege('USER_CREATE');
+  const canUpdateUser = hasPrivilege('USER_UPDATE');
+  const canDeleteUser = hasPrivilege('USER_DELETE');
+
   useEffect(() => {
+    if (!canReadUser) return;
+
     const loadUsers = async () => {
       setUsersLoading(true);
       setUsersError(null);
@@ -100,7 +108,7 @@ export default function UserView() {
       }
     };
     loadUsers();
-  }, []);
+  }, [canReadUser]);
 
   const resetUserEntryForm = () => {
     setFullName('');
@@ -277,6 +285,14 @@ export default function UserView() {
     }
   };
 
+  if (!canReadUser) {
+    return (
+      <div className="flex-1 flex items-center justify-center bg-slate-50">
+        <p className="text-sm text-slate-600">You do not have permission to view users.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-slate-50">
       {/* Controls row: Active Status, Smart Search, User info + Add button */}
@@ -313,24 +329,26 @@ export default function UserView() {
             <span className="font-medium">User</span>
             <span className="ml-2 text-slate-600">Online Count : {onlineCount}</span>
           </div>
-          <Button
-            size="icon"
-            className="rounded-full w-12 h-12 bg-blue-600 hover:bg-blue-700 text-white shrink-0"
-            title="Add User"
-            onClick={() => {
-              resetUserEntryForm();
-              setUserCreateError(null);
-              setUserEntryOpen(true);
-            }}
-          >
-            <Plus className="w-6 h-6" />
-          </Button>
+          {canCreateUser && (
+            <Button
+              size="icon"
+              className="rounded-full w-12 h-12 bg-blue-600 hover:bg-blue-700 text-white shrink-0"
+              title="Add User"
+              onClick={() => {
+                resetUserEntryForm();
+                setUserCreateError(null);
+                setUserEntryOpen(true);
+              }}
+            >
+              <Plus className="w-6 h-6" />
+            </Button>
+          )}
         </div>
       </div>
 
       {/* User Entry popup card – two-column layout, Reset (red) + Save & Close */}
       <Dialog
-        open={userEntryOpen}
+        open={userEntryOpen && canCreateUser}
         onOpenChange={(open) => {
           setUserEntryOpen(open);
           setUserCreateError(null);
@@ -623,49 +641,58 @@ export default function UserView() {
                   <TableCell>
                     <Checkbox
                       checked={row.status}
-                      onCheckedChange={() => setStatusConfirmUser(row)}
+                      onCheckedChange={canUpdateUser ? () => setStatusConfirmUser(row) : undefined}
+                      disabled={!canUpdateUser}
                       className="data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
                     />
                   </TableCell>
                   <TableCell className="text-slate-600 text-sm">{row.onlineStatus || '—'}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-blue-600 hover:bg-blue-50"
-                        title="Edit"
-                        onClick={() => openEditPopup(row)}
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-red-600 hover:bg-red-50"
-                        title="Change Password"
-                        onClick={() => openChangePasswordPopup(row)}
-                      >
-                        <Key className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-green-600 hover:bg-green-50"
-                        title="Refresh / Log out from device"
-                        onClick={() => setLogoutConfirmUser(row)}
-                      >
-                        <RotateCw className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-slate-600 hover:bg-slate-100"
-                        title="Delete"
-                        onClick={() => { setDeleteError(null); setDeleteConfirmUser(row); }}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
+                      {canUpdateUser && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-blue-600 hover:bg-blue-50"
+                          title="Edit"
+                          onClick={() => openEditPopup(row)}
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </Button>
+                      )}
+                      {canUpdateUser && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-red-600 hover:bg-red-50"
+                          title="Change Password"
+                          onClick={() => openChangePasswordPopup(row)}
+                        >
+                          <Key className="w-4 h-4" />
+                        </Button>
+                      )}
+                      {canUpdateUser && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-green-600 hover:bg-green-50"
+                          title="Refresh / Log out from device"
+                          onClick={() => setLogoutConfirmUser(row)}
+                        >
+                          <RotateCw className="w-4 h-4" />
+                        </Button>
+                      )}
+                      {canDeleteUser && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-slate-600 hover:bg-slate-100"
+                          title="Delete"
+                          onClick={() => { setDeleteError(null); setDeleteConfirmUser(row); }}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
