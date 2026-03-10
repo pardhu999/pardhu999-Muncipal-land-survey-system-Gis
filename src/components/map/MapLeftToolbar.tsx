@@ -26,6 +26,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/
 import { cn } from '../ui/utils';
 import type { WardLayerVisibility, WardLayerKey } from './MapToolbar';
 import BasemapSwitcher from './BasemapSwitcher';
+import { hasPrivilege } from '../../constants/api';
 
 const defaultWardLayerVisibility: WardLayerVisibility = {
   ward_boundary: true,
@@ -99,6 +100,13 @@ export default function MapLeftToolbar({
   isAssignDeleteOn = false,
   onToggleAssignDelete,
 }: MapLeftToolbarProps) {
+  const canCreateParcel = hasPrivilege('PARCEL_CREATE');
+  const canUpdateParcel = hasPrivilege('PARCEL_UPDATE');
+  const canDeleteParcel = hasPrivilege('PARCEL_DELETE');
+  const canCreateBuilding = hasPrivilege('BUILDING_CREATE');
+  const canUpdateBuilding = hasPrivilege('BUILDING_UPDATE');
+  const canDeleteBuilding = hasPrivilege('BUILDING_DELETE');
+  const canAssignArea = hasPrivilege('ASSIGN_AREA_ASSIGN') || hasPrivilege('ASSIGN_AREA_CREATE') || hasPrivilege('ASSIGN_AREA_UPDATE') || hasPrivilege('ASSIGN_AREA_DELETE');
   const [wardNumbersOpen, setWardNumbersOpen] = useState(false);
   const selectedCount = selectedWardNumbers.length;
   const toggleWard = (wardNum: number) => {
@@ -157,110 +165,122 @@ export default function MapLeftToolbar({
           </Tooltip>
 
           {/* Draw / Edit – one icon with dropdown (Draw Parcel, Draw Building, Edit) */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className={cn(
-                  ICON_BTN,
-                  (drawMode === 'parcel' || drawMode === 'building' || drawMode === 'edit') && 'bg-pink-500! hover:bg-pink-600!'
-                )}
-                title="Draw & Edit"
-              >
-                <Pentagon className={ICON_SZ} />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="right" align="start" className="w-44 p-0">
-              <div className="py-2">
+          {(canCreateParcel || canCreateBuilding || canUpdateParcel || canUpdateBuilding) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
-                  onClick={() => onDrawModeChange(drawMode === 'parcel' ? null : 'parcel')}
+                  className={cn(
+                    ICON_BTN,
+                    (drawMode === 'parcel' || drawMode === 'building' || drawMode === 'edit') && 'bg-pink-500! hover:bg-pink-600!'
+                  )}
+                  title="Draw & Edit"
                 >
-                  <Pentagon className="w-3.5 h-3.5 shrink-0" />
-                  Draw Parcel {drawMode === 'parcel' ? '(On)' : '(Off)'}
+                  <Pentagon className={ICON_SZ} />
                 </button>
-                <button
-                  type="button"
-                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
-                  onClick={() => onDrawModeChange(drawMode === 'building' ? null : 'building')}
-                >
-                  <Square className="w-3.5 h-3.5 shrink-0" />
-                  Draw Building {drawMode === 'building' ? '(On)' : '(Off)'}
-                </button>
-                <button
-                  type="button"
-                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2 disabled:opacity-50 disabled:pointer-events-none"
-                  disabled={!selectedFeature || selectedFeature.type === 'portion' || selectedFeature.status === 'pending_qaqc'}
-                  onClick={() => onDrawModeChange(drawMode === 'edit' ? null : 'edit')}
-                >
-                  <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                  Edit {drawMode === 'edit' ? '(On)' : '(Off)'}
-                </button>
-              </div>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="right" align="start" className="w-44 p-0">
+                <div className="py-2">
+                  {canCreateParcel && (
+                    <button
+                      type="button"
+                      className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
+                      onClick={() => onDrawModeChange(drawMode === 'parcel' ? null : 'parcel')}
+                    >
+                      <Pentagon className="w-3.5 h-3.5 shrink-0" />
+                      Draw Parcel {drawMode === 'parcel' ? '(On)' : '(Off)'}
+                    </button>
+                  )}
+                  {canCreateBuilding && (
+                    <button
+                      type="button"
+                      className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
+                      onClick={() => onDrawModeChange(drawMode === 'building' ? null : 'building')}
+                    >
+                      <Square className="w-3.5 h-3.5 shrink-0" />
+                      Draw Building {drawMode === 'building' ? '(On)' : '(Off)'}
+                    </button>
+                  )}
+                  {(canUpdateParcel || canUpdateBuilding) && (
+                    <button
+                      type="button"
+                      className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2 disabled:opacity-50 disabled:pointer-events-none"
+                      disabled={!selectedFeature || selectedFeature.type === 'portion' || selectedFeature.status === 'pending_qaqc'}
+                      onClick={() => onDrawModeChange(drawMode === 'edit' ? null : 'edit')}
+                    >
+                      <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                      Edit {drawMode === 'edit' ? '(On)' : '(Off)'}
+                    </button>
+                  )}
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
 
           {/* Delete */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                disabled={!selectedFeature}
-                onClick={onDelete}
-                className={cn(ICON_BTN, 'disabled:opacity-50 disabled:pointer-events-none')}
-                title="Delete"
-              >
-                <Trash2 className={ICON_SZ} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right"><p>Delete</p></TooltipContent>
-          </Tooltip>
+          { (canDeleteParcel || canDeleteBuilding) && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  disabled={!selectedFeature}
+                  onClick={onDelete}
+                  className={cn(ICON_BTN, 'disabled:opacity-50 disabled:pointer-events-none')}
+                  title="Delete"
+                >
+                  <Trash2 className={ICON_SZ} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right"><p>Delete</p></TooltipContent>
+            </Tooltip>
+          )}
 
           {/* Area Assign - menu with View & Draw */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className={cn(
-                  ICON_BTN,
-                  (isAssignViewOn || isAssignDrawOn || isAssignDeleteOn) && 'bg-pink-500! hover:bg-pink-600!'
-                )}
-                title="Area Assign"
-              >
-                <UserMinus className={ICON_SZ} />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="right" align="start" className="w-40 p-0">
-              <div className="py-2">
+          {canAssignArea && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="w-full text-left px-2 py-1 text-xs hover:bg-slate-100"
-                  onClick={() => onOpenAssignAreas?.()}
+                  className={cn(
+                    ICON_BTN,
+                    (isAssignViewOn || isAssignDrawOn || isAssignDeleteOn) && 'bg-pink-500! hover:bg-pink-600!'
+                  )}
+                  title="Area Assign"
                 >
-                  View assign areas {isAssignViewOn ? '(On)' : '(Off)'}
+                  <UserMinus className={ICON_SZ} />
                 </button>
-                <button
-                  type="button"
-                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100"
-                  onClick={() => {
-                    const nextMode: DrawMode =
-                      drawMode === 'area_assign' ? null : 'area_assign';
-                    onDrawModeChange(nextMode);
-                  }}
-                >
-                  {isAssignDrawOn ? 'Draw assign area (On)' : 'Draw assign area (Off)'}
-                </button>
-                <button
-                  type="button"
-                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100"
-                  onClick={() => onToggleAssignDelete?.()}
-                >
-                  Delete assign area {isAssignDeleteOn ? '(On)' : '(Off)'}
-                </button>
-              </div>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="right" align="start" className="w-40 p-0">
+                <div className="py-2">
+                  <button
+                    type="button"
+                    className="w-full text-left px-2 py-1 text-xs hover:bg-slate-100"
+                    onClick={() => onOpenAssignAreas?.()}
+                  >
+                    View assign areas {isAssignViewOn ? '(On)' : '(Off)'}
+                  </button>
+                  <button
+                    type="button"
+                    className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100"
+                    onClick={() => {
+                      const nextMode: DrawMode =
+                        drawMode === 'area_assign' ? null : 'area_assign';
+                      onDrawModeChange(nextMode);
+                    }}
+                  >
+                    {isAssignDrawOn ? 'Draw assign area (On)' : 'Draw assign area (Off)'}
+                  </button>
+                  <button
+                    type="button"
+                    className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100"
+                    onClick={() => onToggleAssignDelete?.()}
+                  >
+                    Delete assign area {isAssignDeleteOn ? '(On)' : '(Off)'}
+                  </button>
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
 
           <div className="w-6 h-px bg-slate-400/40 mx-auto" />
