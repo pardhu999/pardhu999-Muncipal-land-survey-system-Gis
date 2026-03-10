@@ -1,4 +1,6 @@
 import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
+import type { Feature, FeatureStatus } from '../../components/types';
+import type { QaqcParcelStatus } from './Qaqcapi';
 
 export interface BuildingGeometry {
   type: 'Polygon';
@@ -47,6 +49,93 @@ export interface BuildingDetailsResponse extends BuildingResponse {
   /** Optional top-level coordinates from GET /api/buildings/{id} */
   coordinates?: number[][] | null;
 }
+
+/**
+ * GET /api/buildings/by-status?status={STATUS}
+ * Used in QA/QC view to fetch buildings by workflow status.
+ */
+export const getQaqcBuildingsByStatus = async (
+  status: QaqcParcelStatus
+): Promise<Feature[]> => {
+  const url = `${API_BASE_URL}/api/buildings/by-status?status=${encodeURIComponent(status)}`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        accept: '*/*',
+        ...getAuthHeaders(),
+      },
+    });
+  } catch (err) {
+    const message = getFriendlyApiError(err, 'Unable to load QA/QC buildings. Please try again.');
+    throw new Error(message);
+  }
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    const message = text || 'Unable to load QA/QC buildings. Please try again.';
+    throw new Error(message);
+  }
+
+  const data = await response.json().catch(() => []);
+  if (!Array.isArray(data)) {
+    return [];
+  }
+
+  const featureStatusMap: Record<QaqcParcelStatus, FeatureStatus> = {
+    PENDING: 'pending_qaqc',
+    COMPLETED: 'approved',
+    REJECTED: 'rejected',
+    ACTIVE: 'approved',
+    INACTIVE: 'draft',
+  };
+
+  return data.map((item: any, index: number): Feature => {
+    const bldId =
+      item.bldId ||
+      item.building_id ||
+      item.building_row_id ||
+      item.BLD_ID ||
+      `building-${index}`;
+
+    const areaCandidate =
+      typeof (item as any)?.totpAr === 'number'
+        ? (item as any).totpAr
+        : typeof (item as any)?.building_area === 'number'
+          ? (item as any).building_area
+          : undefined;
+
+    return {
+      id: String(bldId),
+      type: 'building',
+      geometry: undefined,
+      latLngGeometry: undefined,
+      properties: item,
+      parentId: undefined,
+      area: typeof areaCandidate === 'number' ? areaCandidate : undefined,
+      status: featureStatusMap[status],
+    };
+  });
+};
+
+/** DELETE /api/buildings/{bldId} - delete building by ID */
+export const deleteBuilding = async (bldId: string): Promise<void> => {
+  const url = `${API_BASE_URL}/api/buildings/${encodeURIComponent(bldId)}`;
+
+  const response = await fetch(url, {
+    method: 'DELETE',
+    headers: {
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error('Unable to delete building. Please try again.');
+  }
+};
 
 export const createBuilding = async (
   payload: BuildingCreatePayload

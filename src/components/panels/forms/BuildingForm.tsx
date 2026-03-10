@@ -786,32 +786,34 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
         </div>
 
         {/* Photos */}
-        <div>
-          <h3 className="text-sm text-slate-700 mb-3">Photos</h3>
-          <div className="space-y-2">
-            <Label className="text-xs">Building Photo</Label>
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              ref={buildingPhotoInputRef}
-              onChange={(e) => setBuildingPhotoFile(e.target.files?.[0] ?? null)}
-              disabled={readOnly || feature.properties.is_new_local}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full h-20 flex flex-col gap-2"
-              onClick={() => buildingPhotoInputRef.current?.click()}
-              disabled={readOnly || feature.properties.is_new_local}
-            >
-              <Camera className="w-5 h-5 text-slate-400" />
-              <span className="text-xs text-slate-500">
-                {buildingPhotoFile?.name || 'Upload'}
-              </span>
-            </Button>
+        {buildingIdentifier && (
+          <div>
+            <h3 className="text-sm text-slate-700 mb-3">Photos</h3>
+            <div className="space-y-2">
+              <Label className="text-xs">Building Photo</Label>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                ref={buildingPhotoInputRef}
+                onChange={(e) => setBuildingPhotoFile(e.target.files?.[0] ?? null)}
+                disabled={readOnly}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full h-20 flex flex-col gap-2"
+                onClick={() => buildingPhotoInputRef.current?.click()}
+                disabled={readOnly}
+              >
+                <Camera className="w-5 h-5 text-slate-400" />
+                <span className="text-xs text-slate-500">
+                  {buildingPhotoFile?.name || 'Upload'}
+                </span>
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="space-y-3">
           {apiError && (
