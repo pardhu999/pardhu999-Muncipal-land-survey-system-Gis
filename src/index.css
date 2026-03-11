@@ -3079,6 +3079,11 @@ html {
   font-size: var(--font-size);
 }
 
+/* Ensure Leaflet map background is always white (no green fill when tiles missing) */
+.leaflet-container {
+  background-color: #ffffff !important;
+}
+
 @property --tw-translate-x {
   syntax: "*";
   inherits: false;

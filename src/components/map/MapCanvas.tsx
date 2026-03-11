@@ -270,11 +270,13 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
 
     if (latLngs.length === 1) {
       const [lat, lng] = latLngs[0];
-      const targetZoom = Math.min(Math.max(mapInstance.getZoom(), 16), 18);
+      // Zoom in closer when focusing a single feature (e.g. clicked parcel ID)
+      const targetZoom = Math.min(Math.max(mapInstance.getZoom(), 18), 20);
       mapInstance.setView([lat, lng], targetZoom);
     } else {
       const bounds = L.latLngBounds(latLngs.map(([lat, lng]) => [lat, lng] as [number, number]));
-      mapInstance.fitBounds(bounds, { padding: [160, 160], maxZoom: 18 });
+      // Use smaller padding and allow higher max zoom so the selected parcel fills more of the view.
+      mapInstance.fitBounds(bounds, { padding: [80, 80], maxZoom: 20 });
     }
 
     // Clear any in-progress drawing when focusing a feature from QA/QC
@@ -733,9 +735,34 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     ctx.translate(viewOffset.x, viewOffset.y);
 
     // Draw features - group by type
-    const parcels = features.filter(f => f.type === 'parcel' && projectedGeometries.has(f.id));
-    const buildings = features.filter(f => f.type === 'building' && projectedGeometries.has(f.id));
-    const others = features.filter(f => f.type !== 'parcel' && f.type !== 'building' && projectedGeometries.has(f.id));
+    // When a parcel or building is selected (e.g. from Layers panel),
+    // hide ALL other parcels/buildings so only the clicked one is visible.
+    const isSingleFeatureFocus =
+      selectedFeature && (selectedFeature.type === 'parcel' || selectedFeature.type === 'building');
+    const focusedId = isSingleFeatureFocus ? selectedFeature!.id : null;
+
+    const parcels = features.filter(f => {
+      if (f.type !== 'parcel' || !projectedGeometries.has(f.id)) return false;
+      if (isSingleFeatureFocus) {
+        // In focus mode, only draw the selected feature; if the selected feature
+        // is a building, we still hide all parcels.
+        return f.id === focusedId && selectedFeature?.type === 'parcel';
+      }
+      return true;
+    });
+
+    const buildings = features.filter(f => {
+      if (f.type !== 'building' || !projectedGeometries.has(f.id)) return false;
+      if (isSingleFeatureFocus) {
+        return f.id === focusedId && selectedFeature?.type === 'building';
+      }
+      return true;
+    });
+    const others = features.filter(f =>
+      f.type !== 'parcel' &&
+      f.type !== 'building' &&
+      projectedGeometries.has(f.id)
+    );
 
     // Draw other types first (ward_boundary, road, sector)
     others.forEach(feature => {
@@ -948,14 +975,18 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
 
       let label = '';
       if (feature.type === 'parcel') {
-        // Show ID only after submit (real parcel_id from API); no dummy before submit
-        const submittedId = feature.properties?.parcel_id || feature.properties?.PCL_ID;
-        label = submittedId && String(submittedId).trim() ? submittedId : '';
-      }
-      else if (feature.type === 'building') {
-        label = 
-          feature.properties.BLD_ID ||
-          feature.properties.building_id;
+        // Always show a clear parcel identifier for users, similar to buildings.
+        // Prefer backend parcel_id/PCL_ID, but fall back to normalized code (parcel_row_id, name, id, etc.).
+        const submittedId =
+          (feature.properties?.parcel_id && String(feature.properties.parcel_id).trim()) ||
+          (feature.properties?.PCL_ID && String(feature.properties.PCL_ID).trim()) ||
+          '';
+        label = submittedId || getNormalizedParcelCode(feature);
+      } else if (feature.type === 'building') {
+        label =
+          (feature.properties?.BLD_ID && String(feature.properties.BLD_ID).trim()) ||
+          (feature.properties?.building_id && String(feature.properties.building_id).trim()) ||
+          '';
       }
 
       if (label) {
