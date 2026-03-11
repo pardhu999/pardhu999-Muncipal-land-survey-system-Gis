@@ -28,6 +28,9 @@ import {
 } from './components/ui/dropdown-menu';
 
 export default function App() {
+  // When the app first loads, keep the user logged in if a valid auth token exists.
+  // This shows the login page on first visit (no token), but on refresh during
+  // an active session it goes straight to the dashboard.
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return !!localStorage.getItem('auth_token');
@@ -220,12 +223,11 @@ export default function App() {
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                variant="destructive"
-                className="text-red-500 cursor-pointer"
+                className="cursor-pointer text-white bg-transparent hover:bg-transparent focus:bg-transparent active:bg-transparent"
                 onSelect={(e) => { e.preventDefault(); setLogoutDialogOpen(true); }}
               >
-                <LogOut className="w-4 h-4" />
-                Logout
+                <LogOut className="w-4 h-4 text-white" />
+                <span className="text-white">Logout</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -287,15 +289,6 @@ export default function App() {
         </div>
         {activeTab === 'upload' && canViewUpload && <UploadView />}
       </main>
-
-      {/* Footer: Portblair-style dark bar */}
-      <footer className="shrink-0 bg-slate-800 border-t border-slate-700 px-4 py-2 flex items-center justify-between text-xs text-slate-300">
-        <span>© THIS IS THE OFFICIAL WEBSITE OF MUNICIPAL LAND SURVEY SYSTEM. ALL RIGHTS RESERVED.</span>
-        <span className="flex items-center gap-2">
-          DESIGN & DEVELOPMENT BY
-          <span className="font-semibold text-slate-200">GIS Team</span>
-        </span>
-      </footer>
     </div>
   );
 }

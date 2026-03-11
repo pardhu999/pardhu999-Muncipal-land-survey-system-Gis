@@ -1093,6 +1093,19 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     setIsFeaturePanelOpen(true);
   };
 
+  /**
+   * When a user clicks a feature from the Layers panel (parcel/building/portion list),
+   * we want to both select it (existing behavior) and also zoom/focus it on the map.
+   * Reuse the same "selectedFeatureId" path that global search uses so MapCanvas
+   * handles the centering logic consistently.
+   */
+  const handleLayerFeatureSelect = (feature: Feature) => {
+    if (feature?.id != null) {
+      setSearchSelectedFeatureId(String(feature.id));
+    }
+    void handleFeatureClick(feature);
+  };
+
   const handlePropertyDetailsUpdate = async () => {
     setDetailsUpdateError(null);
     setPortionDetailsUpdateError(null);
@@ -1620,7 +1633,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           isOpen={isPanelOpen}
           onToggle={() => setIsPanelOpen(!isPanelOpen)}
           onLayerToggle={toggleLayer}
-          onFeatureSelect={handleFeatureClick}
+          onFeatureSelect={handleLayerFeatureSelect}
         />
 
         {/* Main Map Area - full width; toolbar overlays on top */}
