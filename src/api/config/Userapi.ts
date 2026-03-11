@@ -145,13 +145,7 @@ export const resetUserPassword = async (
   });
 
   if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(
-      getFriendlyApiError(
-        new Error(text || `Failed to reset password: ${response.status} ${response.statusText}`),
-        'Unable to reset password. Please try again.'
-      )
-    );
+    throw new Error('Unable to reset password. Please try again.');
   }
 };
 
@@ -170,12 +164,6 @@ export const deleteUser = async (userId: string | number): Promise<void> => {
   });
 
   if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(
-      getFriendlyApiError(
-        new Error(text || `Failed to delete user: ${response.status} ${response.statusText}`),
-        'Unable to delete user. Please try again.'
-      )
-    );
+    throw new Error('Unable to delete user. Please try again.');
   }
 };

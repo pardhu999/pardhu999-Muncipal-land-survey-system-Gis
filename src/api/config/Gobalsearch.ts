@@ -35,8 +35,7 @@ export const globalSearch = async (query: string): Promise<GlobalSearchApiRespon
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Global search failed: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to load global search results. Please try again.');
   }
 
   const json: GlobalSearchResponse = await response.json().catch(() => ({}));

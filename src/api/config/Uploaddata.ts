@@ -21,8 +21,7 @@ export const uploadParcelGeoJSON = async (file: File): Promise<unknown> => {
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Failed to upload parcel GeoJSON: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to upload parcel GeoJSON. Please try again.');
   }
 
   // API usually returns JSON { success, message, ... }; fall back to empty object
@@ -49,8 +48,7 @@ export const uploadBuildingGeoJSON = async (file: File): Promise<unknown> => {
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Failed to upload building GeoJSON: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to upload building GeoJSON. Please try again.');
   }
 
   return response.json().catch(() => ({}));
@@ -76,8 +74,7 @@ export const uploadPortionGeoJSON = async (file: File): Promise<unknown> => {
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Failed to upload portion GeoJSON: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to upload portion GeoJSON. Please try again.');
   }
 
   return response.json().catch(() => ({}));

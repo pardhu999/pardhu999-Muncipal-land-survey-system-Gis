@@ -50,8 +50,8 @@ export const getQaqcParcelsByStatus = async (
     const props = item as ParcelProperties;
 
     const idCandidate =
-      (props && (props.parcel_row_id || props.parcel_id)) ||
-      (item && (item.parcel_row_id || item.parcel_id || item.PCL_ID)) ||
+      (props && ((props as any).pclId || props.parcel_row_id || props.parcel_id)) ||
+      (item && ((item as any).pclId || item.parcel_row_id || item.parcel_id || item.PCL_ID)) ||
       `parcel-${index}`;
 
     const areaCandidate =
@@ -72,5 +72,80 @@ export const getQaqcParcelsByStatus = async (
       status: featureStatusMap[status],
     };
   });
+};
+
+/** Status values that can be set via QA/QC update (COMPLETED, REJECTED). */
+export type QaqcUpdateStatus = 'COMPLETED' | 'REJECTED';
+
+/**
+ * PUT /api/qaqc/parcel/{parcelId}?status={COMPLETED|REJECTED}
+ * Update parcel QA/QC status.
+ */
+export const updateQaqcParcelStatus = async (
+  parcelId: string,
+  status: QaqcUpdateStatus
+): Promise<void> => {
+  const url = `${API_BASE_URL}/api/qaqc/parcel/${encodeURIComponent(parcelId)}?status=${encodeURIComponent(status)}`;
+
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(text || 'Failed to update parcel status.');
+  }
+};
+
+/**
+ * PUT /api/qaqc/building/{buildingId}?status={COMPLETED|REJECTED}
+ * Update building QA/QC status.
+ */
+export const updateQaqcBuildingStatus = async (
+  buildingId: string,
+  status: QaqcUpdateStatus
+): Promise<void> => {
+  const url = `${API_BASE_URL}/api/qaqc/building/${encodeURIComponent(buildingId)}?status=${encodeURIComponent(status)}`;
+
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(text || 'Failed to update building status.');
+  }
+};
+
+/**
+ * PUT /api/qaqc/portion/{portionId}?status={COMPLETED|REJECTED}
+ * Update portion QA/QC status.
+ */
+export const updateQaqcPortionStatus = async (
+  portionId: string,
+  status: QaqcUpdateStatus
+): Promise<void> => {
+  const url = `${API_BASE_URL}/api/qaqc/portion/${encodeURIComponent(portionId)}?status=${encodeURIComponent(status)}`;
+
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(text || 'Failed to update portion status.');
+  }
 };
 

@@ -168,7 +168,6 @@ export default function UserView() {
         u.contactNo.includes(search))
   );
 
-  const onlineCount = users.filter((u) => u.onlineStatus && !u.onlineStatus.startsWith('Offline')).length;
 
   // Status change: popup with No (false) and Yes (true), then PUT /api/users/{id}/status?isActive=
   const [statusConfirmUser, setStatusConfirmUser] = useState<UserRow | null>(null);
@@ -327,7 +326,6 @@ export default function UserView() {
         <div className="flex items-center gap-4">
           <div className="text-sm text-slate-700">
             <span className="font-medium">User</span>
-            <span className="ml-2 text-slate-600">Online Count : {onlineCount}</span>
           </div>
           {canCreateUser && (
             <Button

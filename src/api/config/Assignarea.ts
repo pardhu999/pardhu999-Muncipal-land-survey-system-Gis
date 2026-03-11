@@ -40,8 +40,7 @@ export const createAssignArea = async (
     body: JSON.stringify({ assignAreaData }),
   });
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Assign area failed: ${response.status}`);
+    throw new Error('Unable to create assign area. Please try again.');
   }
   const data = await response.json().catch(() => ({}));
   return data as AssignAreaResponse;
@@ -62,8 +61,7 @@ export const getAssignAreas = async (): Promise<AssignAreaRecord[]> => {
     headers,
   });
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Get assign areas failed: ${response.status}`);
+    throw new Error('Unable to load assign areas. Please try again.');
   }
   const data = await response.json().catch(() => []);
   return Array.isArray(data) ? (data as AssignAreaRecord[]) : [];
@@ -99,8 +97,7 @@ export const getUsersByRole = async (role: string): Promise<UserByRoleItem[]> =>
     headers,
   });
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Get users by role failed: ${response.status}`);
+    throw new Error('Unable to load users by role. Please try again.');
   }
   const data = await response.json().catch(() => null);
   if (Array.isArray(data)) return data as UserByRoleItem[];
@@ -135,8 +132,7 @@ export const assignAreaToUsers = async (
     body: JSON.stringify({ assignId, userIds }),
   });
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Assign area to users failed: ${response.status}`);
+    throw new Error('Unable to assign area to users. Please try again.');
   }
   const data = await response.json().catch(() => ({}));
   return data as { [key: string]: unknown };
@@ -157,7 +153,6 @@ export const deleteAssignArea = async (assignId: string): Promise<void> => {
     headers,
   });
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Delete assign area failed: ${response.status}`);
+    throw new Error('Unable to delete assign area. Please try again.');
   }
 };

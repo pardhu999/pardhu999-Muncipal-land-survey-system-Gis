@@ -194,7 +194,7 @@ export default function PortionDialog({
         onPortionCreated(newPortion);
       } else {
         // Second save: upload portion images with portion_id, then close
-        await uploadPortionAttachments(receivedPortionId, portionImage1, portionImage2);
+        await uploadPortionAttachments(receivedPortionId, { propertyImage1: portionImage1, propertyImage2: portionImage2 });
         onClose();
       }
     } catch (err) {
