@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import MapView from './components/map/MapView';
-import DataTableView from './components/datatable/DataTableView';
 import Qaqcforms from './components/panels/forms/Qaqcforms';
-import { MapIcon, LayoutGrid, ClipboardCheck, Upload, LogOut, User, Users } from 'lucide-react';
+import { MapIcon, ClipboardCheck, Upload, LogOut, User, Users } from 'lucide-react';
 import { Feature } from './components/types';
 import { mergePortionFeatures } from './utils/portionFeatures';
 import LoginPage from './components/auth/LoginPage';
@@ -37,7 +36,7 @@ export default function App() {
     if (typeof window === 'undefined') return null;
     return localStorage.getItem('auth_email');
   });
-  const VALID_TABS = ['map', 'data', 'qaqc', 'user', 'upload'] as const;
+  const VALID_TABS = ['map', 'qaqc', 'user', 'upload'] as const;
   const [activeTab, setActiveTab] = useState(() => {
     if (typeof window === 'undefined') return 'map';
     const saved = localStorage.getItem('gis_active_tab');
@@ -48,6 +47,14 @@ export default function App() {
   // Persist active tab so refresh keeps user on same page
   useEffect(() => {
     localStorage.setItem('gis_active_tab', activeTab);
+  }, [activeTab]);
+
+  // If user had "data" saved previously, fall back to map.
+  useEffect(() => {
+    if (activeTab === 'data') {
+      setActiveTab('map');
+      localStorage.setItem('gis_active_tab', 'map');
+    }
   }, [activeTab]);
   const [features, setFeatures] = useState<Feature[]>([]);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
@@ -136,6 +143,9 @@ export default function App() {
             localStorage.setItem('auth_email', email);
             setUserEmail(email);
           }
+          // Always open dashboard (map) after login
+          setActiveTab('map');
+          localStorage.setItem('gis_active_tab', 'map');
           setIsAuthenticated(true);
         }}
       />
@@ -161,13 +171,6 @@ export default function App() {
             title="Map View"
           >
             <MapIcon className="w-5 h-5" />
-          </button>
-          <button
-            onClick={() => setActiveTab('data')}
-            className={`p-2.5 rounded-lg transition-colors ${activeTab === 'data' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
-            title="Data Tables"
-          >
-            <LayoutGrid className="w-5 h-5" />
           </button>
           {canViewQAQC && (
             <button
@@ -249,7 +252,9 @@ export default function App() {
                 localStorage.removeItem('auth_role');
                 localStorage.removeItem('auth_privileges');
                 localStorage.removeItem('auth_assigned_areas');
+                localStorage.removeItem('gis_active_tab');
                 setUserEmail(null);
+                setActiveTab('map');
                 setIsAuthenticated(false);
               }}
               className="bg-red-600 hover:bg-red-700"
@@ -260,7 +265,7 @@ export default function App() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Main content: map / data / qaqc */}
+      {/* Main content: map / qaqc */}
       <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {activeTab === 'map' && (
           <MapView
@@ -269,7 +274,6 @@ export default function App() {
             selectedFeatureId={selectedFeatureIdForEdit}
           />
         )}
-        {activeTab === 'data' && <DataTableView features={features} />}
         {activeTab === 'qaqc' && canViewQAQC && (
           <Qaqcforms
             features={features}

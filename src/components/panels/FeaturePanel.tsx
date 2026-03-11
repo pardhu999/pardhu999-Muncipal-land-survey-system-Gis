@@ -9,6 +9,8 @@ import { Badge } from '../ui/badge';
 import ParcelForm, { ParcelFormHandle } from './forms/ParcelForm';
 import BuildingForm, { BuildingFormHandle } from './forms/BuildingForm';
 import PortionDialog from './forms/PortionDialog';
+import { deleteParcel } from '../../api/config/parcelapi';
+import { deleteBuilding } from '../../api/config/Buildingapi';
 
 // Portion Details View Component
 function PortionDetailsView({ feature }: { feature: Feature }) {
@@ -178,7 +180,6 @@ export default function FeaturePanel({
   const [isPortionDialogOpen, setIsPortionDialogOpen] = useState(false);
   const [portionToEdit, setPortionToEdit] = useState<Feature | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [isSubmittingToQaqc, setIsSubmittingToQaqc] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
   const parcelFormRef = useRef<ParcelFormHandle | null>(null);
   const buildingFormRef = useRef<BuildingFormHandle | null>(null);
@@ -253,53 +254,40 @@ export default function FeaturePanel({
     }
   };
 
-  const handleDelete = () => {
-    if (confirm(`Are you sure you want to delete this ${feature.type}?`)) {
-      onDelete(feature.id);
+  const handleDelete = async () => {
+    if (!confirm(`Are you sure you want to delete this ${feature.type}?`)) {
+      return;
     }
-  };
 
-  const handleSubmitToQAQC = async () => {
-    if (feature.type === 'parcel') {
-      if (!parcelFormRef.current) return;
-      setIsSubmittingToQaqc(true);
-      const success = await parcelFormRef.current.submit({ sendToQaqc: true });
-      if (!success) {
-        setIsSubmittingToQaqc(false);
-        return;
-      }
-    } else if (feature.type === 'building') {
-      if (!buildingFormRef.current) return;
-      // Set send_to_qaqc to true before submitting
-      const featureWithQaqc = {
-        ...feature,
-        properties: {
-          ...feature.properties,
-          send_to_qaqc: true
+    try {
+      if (feature.type === 'parcel') {
+        const parcelId =
+          feature.properties.parcel_id ||
+          feature.properties.parcel_row_id ||
+          feature.properties.PCL_ID;
+
+        if (parcelId) {
+          await deleteParcel(parcelId);
         }
-      };
-      onUpdate(featureWithQaqc);
-      setIsSubmittingToQaqc(true);
-      const success = await buildingFormRef.current.submit({ sendToQaqc: true });
-      if (!success) {
-        setIsSubmittingToQaqc(false);
-        return;
-      }
-    }
+      } else if (feature.type === 'building') {
+        const buildingId =
+          feature.properties.building_id ||
+          feature.properties.building_row_id ||
+          feature.properties.BLD_ID;
 
-    const updatedFeature = {
-      ...feature,
-      status: 'pending_qaqc' as const,
-      properties: {
-        ...feature.properties,
-        send_to_qaqc: true,
-        updated_at: new Date().toISOString(),
-        updated_by: feature.properties.created_by || 'John Surveyor'
+        if (buildingId) {
+          await deleteBuilding(buildingId);
+        }
       }
-    };
-    onUpdate(updatedFeature);
-    setIsSubmittingToQaqc(false);
-    onClose();
+
+      onDelete(feature.id);
+    } catch (error) {
+      const baseMessage =
+        feature.type === 'building'
+          ? 'Failed to delete building.'
+          : 'Failed to delete parcel.';
+      alert(error instanceof Error ? error.message || baseMessage : baseMessage);
+    }
   };
 
   const getPortionsForBuilding = (buildingId: string) => {
@@ -496,13 +484,12 @@ export default function FeaturePanel({
           
           {feature.status === 'draft' || feature.status === 'rejected' ? (
             <>
-              <div className="flex gap-2">
-                <Button
-                  onClick={handlePrimaryAction}
-                  className="flex-1 gap-2"
-                  disabled={!canEdit || isSaving}
-                >
-                  <Save className="w-4 h-4" />
+              <Button
+                onClick={handlePrimaryAction}
+                className="w-full gap-2"
+                disabled={!canEdit || isSaving}
+              >
+                <Save className="w-4 h-4" />
                 {isSaving
                   ? hasSaved
                     ? 'Submitting...'
@@ -510,18 +497,7 @@ export default function FeaturePanel({
                   : hasSaved
                     ? 'Submit'
                     : 'Save'}
-                </Button>
-                
-                <Button
-                  onClick={handleSubmitToQAQC}
-                  variant="outline"
-                  className="flex-1 gap-2 border-blue-300 text-blue-700 hover:bg-blue-50"
-                  disabled={isSubmittingToQaqc}
-                >
-                  <Send className="w-4 h-4" />
-                  {isSubmittingToQaqc ? 'Submitting...' : 'Submit to QA/QC'}
-                </Button>
-              </div>
+              </Button>
 
               <Button
                 onClick={handleDelete}

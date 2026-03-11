@@ -477,33 +477,35 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
         </div>
 
         {/* Plot Picture */}
-        <div>
-          <h3 className="text-sm text-slate-700 mb-3">Attachments</h3>
-          <div className="space-y-2">
-            <Label className="text-xs">Plot Picture</Label>
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              ref={plotPictureInputRef}
-              onChange={handlePlotPictureSelect}
-              disabled={readOnly || !(feature.properties.parcel_id || createdParcelId)}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full h-24 flex flex-col gap-2"
-              onClick={() => plotPictureInputRef.current?.click()}
-              disabled={readOnly || !(feature.properties.parcel_id || createdParcelId)}
-            >
-              <Camera className="w-6 h-6 text-slate-400" />
-              <span className="text-xs text-slate-500">
-                {plotPictureFile ? plotPictureFile.name : 'Upload Photo'}
-              </span>
-            </Button>
+        {(feature.properties.parcel_id || createdParcelId) && (
+          <div>
+            <h3 className="text-sm text-slate-700 mb-3">Attachments</h3>
+            <div className="space-y-2">
+              <Label className="text-xs">Plot Picture</Label>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                ref={plotPictureInputRef}
+                onChange={handlePlotPictureSelect}
+                disabled={readOnly}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full h-24 flex flex-col gap-2"
+                onClick={() => plotPictureInputRef.current?.click()}
+                disabled={readOnly}
+              >
+                <Camera className="w-6 h-6 text-slate-400" />
+                <span className="text-xs text-slate-500">
+                  {plotPictureFile ? plotPictureFile.name : 'Upload Photo'}
+                </span>
+              </Button>
+            </div>
           </div>
-
-        </div>
+        )
+        }
 
         {/* QA/QC */}
         

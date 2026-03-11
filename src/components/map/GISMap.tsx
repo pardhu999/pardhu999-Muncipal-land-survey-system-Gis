@@ -7,7 +7,7 @@ import { FeatureCollection } from 'geojson';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { apiService, Job } from '../../api/mapViewapi';
-import { hasPrivilege } from '../../constants/api';
+import { hasPrivilege, getFriendlyApiError } from '../../constants/api';
 
 
 interface GISMapProps {
@@ -227,7 +227,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
           });
         }
       } catch (error) {
-        setWardOptionsError('Unable to load wards.');
+        setWardOptionsError(getFriendlyApiError(error, 'Unable to load wards.'));
       } finally {
         setWardOptionsLoading(false);
       }
@@ -266,7 +266,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
           setSelectedJob(completedJobs[0]);
         }
       } catch (error) {
-        setJobsError('Unable to load jobs.');
+        setJobsError(getFriendlyApiError(error, 'Unable to load jobs.'));
       } finally {
         setJobsLoading(false);
       }

@@ -1,5 +1,4 @@
 // Barrel export for all components
-export { default as DataTableView } from './datatable/DataTableView';
 export { default as FeaturePanel } from './panels/FeaturePanel';
 export { default as LayerPanel } from './panels/LayerPanel';
 export { default as MapCanvas } from './map/MapCanvas';

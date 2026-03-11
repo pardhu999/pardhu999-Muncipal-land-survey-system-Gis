@@ -36,4 +36,27 @@ export const hasPrivilege = (privilege: AuthPrivilege): boolean => {
   return getAuthPrivileges().includes(privilege);
 };
 
+// --- Friendly API error helper ---
+
+/**
+ * Convert any low-level error (network failure, server down, generic Error)
+ * into a user-friendly message while preserving useful backend messages when present.
+ */
+export const getFriendlyApiError = (err: unknown, fallback: string): string => {
+  if (err instanceof Error) {
+    const msg = err.message || '';
+
+    // Network / CORS / server down cases
+    if (/NetworkError|Failed to fetch|TypeError: Failed to fetch|ERR_CONNECTION_REFUSED/i.test(msg)) {
+      return 'Unable to connect to the server. Please check your network or contact the administrator.';
+    }
+
+    // If backend returned a specific message, surface it
+    if (msg.trim().length > 0) {
+      return msg;
+    }
+  }
+
+  return fallback;
+};
 

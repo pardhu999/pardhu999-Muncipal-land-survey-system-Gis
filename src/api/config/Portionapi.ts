@@ -1,4 +1,4 @@
-import { API_BASE_URL, getAuthHeaders } from '../../constants/api';
+import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 
 export interface PortionPayload {
   pclId: string;
@@ -41,6 +41,38 @@ export interface PortionResponse extends PortionPayload {
 /** GET /api/portions/{portionId} - fetch portion details by ID */
 export type PortionDetailsResponse = PortionPayload & { portionId: string } & Record<string, unknown>;
 
+/** Status values supported by GET /api/portions/by-status (align with QA/QC dropdown). */
+export type PortionQaqcStatus = 'ACTIVE' | 'INACTIVE' | 'PENDING' | 'COMPLETED' | 'REJECTED';
+
+/**
+ * GET /api/portions/by-status?status={STATUS}
+ * Returns a list of portions for QA/QC by workflow status.
+ */
+export const getPortionsByStatus = async (
+  status: PortionQaqcStatus
+): Promise<PortionDetailsResponse[]> => {
+  const url = `${API_BASE_URL}/api/portions/by-status?status=${encodeURIComponent(status)}`;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(text || 'Unable to load portions by status. Please try again.');
+  }
+
+  const data = await response.json().catch(() => []);
+  if (!Array.isArray(data)) {
+    return [];
+  }
+  return data as PortionDetailsResponse[];
+};
+
 export const getPortionById = async (portionId: string): Promise<PortionDetailsResponse> => {
   const url = `${API_BASE_URL}/api/portions/${encodeURIComponent(portionId)}`;
 
@@ -53,8 +85,7 @@ export const getPortionById = async (portionId: string): Promise<PortionDetailsR
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Failed to fetch portion: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to load portion details. Please try again.');
   }
 
   const json = await response.json().catch(() => ({}));
@@ -76,8 +107,7 @@ export const updatePortion = async (portionId: string, payload: PortionPayload):
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Failed to update portion: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to load portion details. Please try again.');
   }
 
   const json = await response.json().catch(() => ({}));
@@ -98,7 +128,7 @@ export const createPortion = async (payload: PortionPayload): Promise<PortionRes
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to create portion: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to create portion. Please try again.');
   }
 
   return await response.json();
@@ -106,21 +136,34 @@ export const createPortion = async (payload: PortionPayload): Promise<PortionRes
 
 /**
  * POST /api/portions/{portionId}/upload-attachments
- * Upload portion images after portion is created (portionId from first save).
- * API expects: propertyImage1, propertyImage2, surveyImage (multipart/form-data).
+ * Upload portion images (multipart/form-data).
+ * API expects: propertyImage1, propertyImage2, surveyImage, solarPanelPhoto, fireSafetyPhoto, rainWaterHarvestingPhoto, parkingPhoto.
  */
+export interface PortionUploadAttachmentsParams {
+  propertyImage1?: File | null;
+  propertyImage2?: File | null;
+  surveyImage?: File | null;
+  solarPanelPhoto?: File | null;
+  fireSafetyPhoto?: File | null;
+  rainWaterHarvestingPhoto?: File | null;
+  parkingPhoto?: File | null;
+}
+
 export const uploadPortionAttachments = async (
   portionId: string,
-  portionImage1?: File | null,
-  portionImage2?: File | null,
-  surveyImage?: File | null
+  params: PortionUploadAttachmentsParams
 ): Promise<Response> => {
-  const url = `${API_BASE_URL}/api/portions/${encodeURIComponent(portionId)}/upload-attachments`;
+  const id = String(portionId).trim();
+  const url = `${API_BASE_URL}/api/portions/${encodeURIComponent(id)}/upload-attachments`;
 
   const formData = new FormData();
-  formData.append('propertyImage1', portionImage1 ?? '');
-  formData.append('propertyImage2', portionImage2 ?? '');
-  formData.append('surveyImage', surveyImage ?? '');
+  formData.append('propertyImage1', params.propertyImage1 ?? '');
+  formData.append('propertyImage2', params.propertyImage2 ?? '');
+  formData.append('surveyImage', params.surveyImage ?? '');
+  formData.append('solarPanelPhoto', params.solarPanelPhoto ?? '');
+  formData.append('fireSafetyPhoto', params.fireSafetyPhoto ?? '');
+  formData.append('rainWaterHarvestingPhoto', params.rainWaterHarvestingPhoto ?? '');
+  formData.append('parkingPhoto', params.parkingPhoto ?? '');
 
   const response = await fetch(url, {
     method: 'POST',
@@ -132,7 +175,7 @@ export const uploadPortionAttachments = async (
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to upload portion attachments: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to upload portion attachments. Please try again.');
   }
 
   return response;

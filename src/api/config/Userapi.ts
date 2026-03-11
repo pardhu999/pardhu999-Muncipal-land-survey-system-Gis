@@ -1,4 +1,4 @@
-import { API_BASE_URL, getAuthHeaders } from '../../constants/api';
+import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 
 export interface CreateUserPayload {
   email: string;
@@ -50,7 +50,13 @@ export const getUsers = async (): Promise<UserApiItem[]> => {
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to fetch users: ${response.status} ${response.statusText}`);
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      getFriendlyApiError(
+        new Error(text || `Failed to fetch users: ${response.status} ${response.statusText}`),
+        'Unable to load users. Please try again.'
+      )
+    );
   }
 
   const json: GetUsersResponse = await response.json();
@@ -77,8 +83,13 @@ export const createUser = async (payload: CreateUserPayload): Promise<UserRespon
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Failed to create user: ${response.status} ${response.statusText}`);
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      getFriendlyApiError(
+        new Error(text || `Failed to create user: ${response.status} ${response.statusText}`),
+        'Unable to create user. Please try again.'
+      )
+    );
   }
 
   const json = await response.json().catch(() => ({})) as { success?: boolean; message?: string; data?: UserApiItem };
@@ -104,7 +115,13 @@ export const updateUserStatus = async (
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to update user status: ${response.status} ${response.statusText}`);
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      getFriendlyApiError(
+        new Error(text || `Failed to update user status: ${response.status} ${response.statusText}`),
+        'Unable to update user status. Please try again.'
+      )
+    );
   }
 };
 
@@ -128,8 +145,7 @@ export const resetUserPassword = async (
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Failed to reset password: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to reset password. Please try again.');
   }
 };
 
@@ -148,7 +164,6 @@ export const deleteUser = async (userId: string | number): Promise<void> => {
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Failed to delete user: ${response.status} ${response.statusText}`);
+    throw new Error('Unable to delete user. Please try again.');
   }
 };

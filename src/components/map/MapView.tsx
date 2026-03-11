@@ -45,7 +45,8 @@ import {
 } from '../../api/config/Buildingapi';
 import { createAssignArea, getAssignAreas, getUsersByRole, assignAreaToUsers, deleteAssignArea, type AssignAreaRecord, type UserByRoleItem } from '../../api/config/Assignarea';
 import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } from '../../api/config/Gobalsearch';
-import { getPortionById, updatePortion, type PortionDetailsResponse } from '../../api/config/Portionapi';
+import { getPortionById, updatePortion, uploadPortionAttachments, type PortionDetailsResponse, type PortionPayload, type PortionUploadAttachmentsParams } from '../../api/config/Portionapi';
+import { getFriendlyApiError } from '../../constants/api';
 import { isPointInPolygonLatLng } from '../../utils/geometry';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -147,9 +148,44 @@ const BUILDING_FIELD_LABELS: Record<string, string> = {
   propertyStatus: 'Property Status',
 };
 
+/** Portion form: API keys → full display names (from user mapping) */
+const PORTION_FIELD_LABELS: Record<string, string> = {
+  portionId: 'Portion_ID',
+  pclId: 'Parcel_ID',
+  bldId: 'Building_ID',
+  assmNo: 'Assessment_No',
+  ownName: 'Owner Name',
+  waterUsg: 'WATER_USAGE',
+  wcnType: 'Water Connection Type',
+  wcnTapNo: 'Water Connection Number',
+  elcNo: 'Electric Connection Number',
+  floorNo: 'FLOOR_NO',
+  occSt: 'Occupancy Status',
+  consType: 'Construction Type',
+  flUse: 'Floor Usage',
+  flDet: 'Floor Details',
+  floorAr: 'Floor_Area',
+  mobNo: 'Mobile Number',
+  emailId: 'Mail_id',
+  photoId: 'Portion_Image',
+  photoId2: 'Portion_Image',
+  photoId3: 'Portion_Image',
+  photoId4: 'Portion_Image',
+  gisId: 'GIS Id',
+  guardian: 'GUARDIAN',
+  gender: 'GENDER',
+  oaadharNo: 'OAADHAR_NO',
+  tenName: 'Tenant Name',
+  buildPNo: 'Building Permission',
+  regDocNo: 'Registration Document Number',
+  regPlAr: 'Registration Plinth Area',
+  occDocNo: 'Occupancy Certificate Number',
+};
+
 const PROPERTY_DETAILS_LABELS: Record<string, string> = {
   ...PARCEL_FIELD_LABELS,
   ...BUILDING_FIELD_LABELS,
+  ...PORTION_FIELD_LABELS,
 };
 
 /** Placeholders for editable fields in Property Details modal */
@@ -354,9 +390,12 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [portionDetailsLoading, setPortionDetailsLoading] = useState(false);
   const [portionDetailsError, setPortionDetailsError] = useState<string | null>(null);
   const [portionDetailsUpdateError, setPortionDetailsUpdateError] = useState<string | null>(null);
+  const [portionDetailsUpdating, setPortionDetailsUpdating] = useState(false);
   const mapCanvasRef = useRef<MapCanvasRef>(null);
   const parcelPhotoFileInputRef = useRef<HTMLInputElement | null>(null);
   const buildingPhotoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [portionPhotoUploadingKey, setPortionPhotoUploadingKey] = useState<string | null>(null);
+  const portionPhotoInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const onFeaturesChangeRef = useRef(onFeaturesChange);
   onFeaturesChangeRef.current = onFeaturesChange;
 
@@ -426,6 +465,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       setPortionDetails(null);
       setPortionDetailsError(null);
       setPortionDetailsLoading(false);
+      setPortionPhotoUploadingKey(null);
       return;
     }
 
@@ -826,10 +866,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         properties: { ...p, parcel_id: p.pclId ?? parcelId, pclId: p.pclId ?? parcelId },
         status: 'draft',
       };
-      onFeaturesChange((prev) => {
-        const without = prev.filter((f) => !(f.type === 'parcel' && String(f.id) === String(feature.id)));
-        return [...without, feature];
-      });
+      const without = features.filter((f) => !(f.type === 'parcel' && String(f.id) === String(feature.id)));
+      onFeaturesChange([...without, feature]);
       return feature;
     } catch {
       return null;
@@ -856,10 +894,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         parentId: (b as any).pclId ? String((b as any).pclId) : undefined,
         status: 'draft',
       };
-      onFeaturesChange((prev) => {
-        const without = prev.filter((f) => !(f.type === 'building' && String(f.id) === String(feature.id)));
-        return [...without, feature];
-      });
+      const without = features.filter((f) => !(f.type === 'building' && String(f.id) === String(feature.id)));
+      onFeaturesChange([...without, feature]);
       return feature;
     } catch {
       return null;
@@ -1004,8 +1040,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             const details = await getBuildingById(String(bldId));
             setBuildingInfoDetails(details);
           } catch (error) {
-            const msg =
-              error instanceof Error ? error.message : 'Failed to load building details.';
+            const msg = getFriendlyApiError(error, 'Unable to load building details. Please try again.');
             setBuildingInfoError(msg);
           } finally {
             setIsBuildingInfoLoading(false);
@@ -1041,8 +1076,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           const details = await getParcelById(String(pclId));
           setParcelInfoDetails(details);
         } catch (error) {
-          const msg =
-            error instanceof Error ? error.message : 'Failed to load parcel details.';
+          const msg = getFriendlyApiError(error, 'Unable to load parcel details. Please try again.');
           setParcelInfoError(msg);
         } finally {
           setIsParcelInfoLoading(false);
@@ -2047,6 +2081,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                   setPortionDetailsLoading(false);
                                   setPortionDetailsUpdateError(null);
                                   setPortionDetailsUpdating(false);
+                                  setPortionPhotoUploadingKey(null);
                                 }}
                               >
                                 Close
@@ -2083,6 +2118,69 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                         : typeof value === 'object'
                                           ? JSON.stringify(value)
                                           : String(value);
+
+                                    // Photo Id, Photo Id2, Photo Id3, Photo Id4: show value + upload button, hit portion upload API
+                                    const isPhotoKey = key === 'photoId' || key === 'photoId2' || key === 'photoId3' || key === 'photoId4';
+                                    const apiFieldMap: Record<string, keyof PortionUploadAttachmentsParams> = {
+                                      photoId: 'propertyImage1',
+                                      photoId2: 'propertyImage2',
+                                      photoId3: 'surveyImage',
+                                      photoId4: 'parkingPhoto',
+                                    };
+                                    if (isPhotoKey) {
+                                      const apiField = apiFieldMap[key];
+                                      const isUploading = portionPhotoUploadingKey === key;
+                                      return (
+                                        <div key={key} className="flex flex-col gap-0.5">
+                                          <Label className="text-slate-500 text-xs">{label}</Label>
+                                          <div className="flex gap-2 items-center">
+                                            <Input
+                                              value={displayValue}
+                                              disabled
+                                              placeholder={getPropertyDetailsPlaceholder(key)}
+                                              className="h-9 text-xs bg-white flex-1"
+                                            />
+                                            <input
+                                              type="file"
+                                              accept="image/*"
+                                              className="hidden"
+                                              ref={(el) => { portionPhotoInputRefs.current[key] = el; }}
+                                              onChange={async (e) => {
+                                                const f = e.target.files?.[0] ?? null;
+                                                if (!f || !selectedPortionId || !apiField) return;
+                                                const pid = selectedPortionId.trim();
+                                                if (!pid) return;
+                                                setPortionPhotoUploadingKey(key);
+                                                setPortionDetailsUpdateError(null);
+                                                try {
+                                                  await uploadPortionAttachments(pid, { [apiField]: f });
+                                                  if (portionPhotoInputRefs.current[key]) {
+                                                    portionPhotoInputRefs.current[key]!.value = '';
+                                                  }
+                                                  const updated = await getPortionById(pid);
+                                                  setPortionDetails(updated);
+                                                  setEditingPortionDetails({ ...updated });
+                                                } catch (err) {
+                                                  setPortionDetailsUpdateError(err instanceof Error ? err.message : 'Failed to upload photo.');
+                                                } finally {
+                                                  setPortionPhotoUploadingKey(null);
+                                                }
+                                              }}
+                                            />
+                                            <Button
+                                              type="button"
+                                              size="sm"
+                                              className="text-xs shrink-0"
+                                              disabled={isUploading || !selectedPortionId}
+                                              onClick={() => portionPhotoInputRefs.current[key]?.click()}
+                                            >
+                                              {isUploading ? 'Uploading...' : 'Upload'}
+                                            </Button>
+                                          </div>
+                                        </div>
+                                      );
+                                    }
+
                                     return (
                                       <div key={key} className="flex flex-col gap-0.5">
                                         <Label className="text-slate-500 text-xs">{label}</Label>
