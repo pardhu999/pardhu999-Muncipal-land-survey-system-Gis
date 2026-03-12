@@ -35,7 +35,7 @@ interface BuildingFormProps {
   readOnly?: boolean;
   isEditModeActive?: boolean;
   onEditPortion?: (portion: Feature) => void;
-
+  onManagePortions?: () => void;
 }
 
 interface BuildingSubmitOptions {
@@ -55,6 +55,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
     readOnly = false,
     isEditModeActive = false,
     onEditPortion,
+    onManagePortions,
   }, ref) => {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [apiError, setApiError] = useState<string | null>(null);
@@ -309,6 +310,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
               }
             };
             onUpdate(updatedFeature);
+            window.dispatchEvent(new CustomEvent('dashboardRefresh'));
             setApiSuccess(true);
             return true;
           } catch (error) {
