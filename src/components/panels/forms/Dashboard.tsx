@@ -570,12 +570,6 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
           </Card>
         </div>
       </div>
-
-      {/* Footer – dark blue/purple */}
-      <footer className="bg-slate-800 text-slate-300 text-xs py-3 px-4 flex items-center justify-between shrink-0">
-        <span>© THIS IS THE OFFICIAL WEBSITE OF PORTBLAIR GIS SURVEY. ALL RIGHTS RESERVED.</span>
-        <span>DESIGN & DEVELOPMENT BY DHINEU</span>
-      </footer>
     </div>
   );
 }
