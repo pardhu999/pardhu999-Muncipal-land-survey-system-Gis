@@ -155,6 +155,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             };
             onUpdate(updatedFeature);
             setCreatedParcelId(response.pclId);
+            window.dispatchEvent(new CustomEvent('dashboardRefresh'));
 
             // Do not upload attachments in the first phase.
             setApiSuccess(true);

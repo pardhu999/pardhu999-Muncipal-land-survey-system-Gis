@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import MapView from './components/map/MapView';
 import Qaqcforms from './components/panels/forms/Qaqcforms';
-import { MapIcon, ClipboardCheck, Upload, LogOut, User, Users } from 'lucide-react';
+import Dashboard from './components/panels/forms/Dashboard';
+import { getDashboard, type DashboardQuery, type DashboardResponse } from './api/config/Dashboardapi';
+import { MapIcon, ClipboardCheck, Upload, LogOut, User, Users, LayoutDashboard } from 'lucide-react';
 import { Feature } from './components/types';
 import { mergePortionFeatures } from './utils/portionFeatures';
 import LoginPage from './components/auth/LoginPage';
@@ -39,11 +41,11 @@ export default function App() {
     if (typeof window === 'undefined') return null;
     return localStorage.getItem('auth_email');
   });
-  const VALID_TABS = ['map', 'qaqc', 'user', 'upload'] as const;
+  const VALID_TABS = ['dashboard', 'map', 'qaqc', 'user', 'upload'] as const;
   const [activeTab, setActiveTab] = useState(() => {
-    if (typeof window === 'undefined') return 'map';
+    if (typeof window === 'undefined') return 'dashboard';
     const saved = localStorage.getItem('gis_active_tab');
-    return saved && (VALID_TABS as readonly string[]).includes(saved) ? saved : 'map';
+    return saved && (VALID_TABS as readonly string[]).includes(saved) ? saved : 'dashboard';
   });
   const [selectedFeatureIdForEdit, setSelectedFeatureIdForEdit] = useState<string | null>(null);
 
@@ -52,15 +54,28 @@ export default function App() {
     localStorage.setItem('gis_active_tab', activeTab);
   }, [activeTab]);
 
-  // If user had "data" saved previously, fall back to map.
+  // If user had "data" saved previously, fall back to dashboard.
   useEffect(() => {
     if (activeTab === 'data') {
-      setActiveTab('map');
-      localStorage.setItem('gis_active_tab', 'map');
+      setActiveTab('dashboard');
+      localStorage.setItem('gis_active_tab', 'dashboard');
     }
   }, [activeTab]);
   const [features, setFeatures] = useState<Feature[]>([]);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
+  const [dashboardData, setDashboardData] = useState<DashboardResponse | null>(null);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+  const [dashboardQuery, setDashboardQuery] = useState<DashboardQuery>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const stored = window.localStorage.getItem('dashboard_query');
+      if (!stored) return {};
+      const parsed = JSON.parse(stored) as DashboardQuery;
+      return parsed ?? {};
+    } catch {
+      return {};
+    }
+  });
 
   const canViewUpload = hasPrivilege('GEOJSON_UPLOAD');
   const canViewUser = hasPrivilege('USER_READ');
@@ -77,6 +92,36 @@ export default function App() {
 
     window.addEventListener('switchToQAQC', handleSwitchToQAQC);
     return () => window.removeEventListener('switchToQAQC', handleSwitchToQAQC);
+  }, []);
+
+  // Dashboard API: fetch only on first show after login (when data is null), not on every tab switch.
+  // Also refetch when 'dashboardRefresh' is dispatched (e.g. after parcel/building/portion create or update).
+  const fetchDashboard = (query: DashboardQuery = dashboardQuery) => {
+    setDashboardError(null);
+    const effectiveQuery = query ?? {};
+    getDashboard(effectiveQuery)
+      .then((res) => {
+        setDashboardData(res);
+        setDashboardError(null);
+        setDashboardQuery(effectiveQuery);
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem('dashboard_query', JSON.stringify(effectiveQuery));
+        }
+      })
+      .catch((err) => {
+        setDashboardError(err instanceof Error ? err.message : 'Failed to load dashboard');
+      });
+  };
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (activeTab === 'dashboard' && dashboardData === null) {
+      fetchDashboard();
+    }
+  }, [isAuthenticated, activeTab, dashboardData]);
+  useEffect(() => {
+    const onRefresh = () => fetchDashboard();
+    window.addEventListener('dashboardRefresh', onRefresh);
+    return () => window.removeEventListener('dashboardRefresh', onRefresh);
   }, []);
 
   const handleFeaturesChange = (newFeatures: Feature[]) => {
@@ -147,8 +192,8 @@ export default function App() {
             setUserEmail(email);
           }
           // Always open dashboard (map) after login
-          setActiveTab('map');
-          localStorage.setItem('gis_active_tab', 'map');
+          setActiveTab('dashboard');
+          localStorage.setItem('gis_active_tab', 'dashboard');
           setIsAuthenticated(true);
         }}
       />
@@ -198,9 +243,16 @@ export default function App() {
               <Users className="w-5 h-5" />
             </button>
           )}
-          {canViewUpload && (
-            <>
-              <span className="w-px h-6 bg-white/20 mx-1" aria-hidden />
+          <>
+            <span className="w-px h-6 bg-white/20 mx-1" aria-hidden />
+            <button
+              onClick={() => setActiveTab('dashboard')}
+              className={`p-2.5 rounded-lg transition-colors ${activeTab === 'dashboard' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
+              title="Dashboard"
+            >
+              <LayoutDashboard className="w-5 h-5" />
+            </button>
+            {canViewUpload && (
               <button
                 onClick={() => setActiveTab('upload')}
                 className={`p-2.5 rounded-lg transition-colors ${activeTab === 'upload' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
@@ -208,8 +260,8 @@ export default function App() {
               >
                 <Upload className="w-5 h-5" />
               </button>
-            </>
-          )}
+            )}
+          </>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className="p-2.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors" title="Profile">
@@ -256,7 +308,9 @@ export default function App() {
                 localStorage.removeItem('auth_assigned_areas');
                 localStorage.removeItem('gis_active_tab');
                 setUserEmail(null);
-                setActiveTab('map');
+                setDashboardData(null);
+                setDashboardError(null);
+                setActiveTab('dashboard');
                 setIsAuthenticated(false);
               }}
               className="bg-red-600 hover:bg-red-700"
@@ -267,8 +321,17 @@ export default function App() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Main content: map / qaqc */}
+      {/* Main content: dashboard / map / qaqc */}
       <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        {activeTab === 'dashboard' && (
+          <Dashboard
+            data={dashboardData}
+            error={dashboardError}
+            loaded={dashboardData !== null || dashboardError !== null}
+            onSearch={(query: DashboardQuery) => fetchDashboard(query)}
+            searching={dashboardData === null && dashboardError === null}
+          />
+        )}
         {activeTab === 'map' && (
           <MapView
             features={features}

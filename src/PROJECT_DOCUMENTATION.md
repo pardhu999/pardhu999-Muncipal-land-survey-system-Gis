@@ -1,5 +1,7 @@
 # Municipal Land Survey System - Complete Project Documentation
 
+This document describes the current application: authentication and RBAC, Map/QA/QC/User/Upload tabs, backend API integration, Leaflet + canvas map with satellite default and layer-click-to-focus behavior, and related UI and workflows.
+
 ## Table of Contents
 
 1. [Executive Summary](#executive-summary)
@@ -21,13 +23,14 @@ The **Municipal Land Survey System** is a professional Web GIS (Geographic Infor
 
 ### Key Capabilities
 
-- **Interactive Map Drawing**: Create and edit parcels and buildings with precision polygon tools
-- **Hierarchical Data Management**: Organize data with parcel → building → portion relationships
-- **Comprehensive Forms**: Capture all required metadata with auto-generated IDs and calculations
-- **QA/QC Workflow**: Built-in review and approval process for data quality
-- **Data Tables**: View and analyze all collected data in tabular format
-- **Spatial Validation**: Automatic constraint checking (buildings must be inside parcels)
-- **Professional UI**: Modern interface inspired by ArcGIS Online and Mapbox Studio
+- **Authentication**: Login with JWT; session preserved on refresh; role-based access (Map, QA/QC, User, Upload)
+- **Interactive Map**: Leaflet map with satellite/TIFF base; create and edit parcels and buildings with polygon tools; canvas overlay for drawing and labels
+- **Hierarchical Data**: Parcel → building → portion; data loaded from backend APIs
+- **Layer Panel**: Toggle layers; click a parcel or building ID to zoom to it and show only that feature (others hidden)
+- **Forms & Metadata**: Auto-generated IDs, area calculations, portion and building forms
+- **QA/QC Workflow**: Review, approve, or reject features; pending count badge
+- **Spatial Validation**: Buildings must be inside parent parcel; visual feedback when editing
+- **Professional UI**: Modern layout with Tailwind and shadcn/ui
 
 ---
 
@@ -76,56 +79,63 @@ The system enables municipal surveyors to:
 ### Technology Stack
 
 - **Frontend Framework**: React 18 with TypeScript
-- **Styling**: Tailwind CSS v4.0
+- **Styling**: Tailwind CSS v4
+- **Map**: Leaflet (base layers, GeoJSON overlays) + HTML5 Canvas overlay for drawing, selection, and labels
 - **UI Components**: shadcn/ui component library
 - **Icons**: Lucide React
-- **State Management**: React Hooks (useState, useEffect)
-- **Data Persistence**: Browser localStorage
-- **Canvas Rendering**: HTML5 Canvas API
+- **State Management**: React Hooks (useState, useEffect, useMemo)
+- **Data**: Backend REST APIs (parcels, buildings, portions, wards, jobs); localStorage for auth token and UI state (active tab, welcome seen)
+- **Auth**: JWT in localStorage; RBAC (privileges control visibility of Map, QA/QC, User, Upload)
 
 ### Application Structure
 
 ```
 App.tsx (Main Application)
-├── Header (User Info & Branding)
-├── Navigation Tabs
+├── LoginPage (when not authenticated)
+├── Header (Logo, Title, Tab Icons, User Dropdown)
+├── Navigation Tabs (role-based visibility)
 │   ├── Map View Tab
-│   ├── Data Tables Tab
-│   └── QA/QC Review Tab
-└── Tab Content Areas
-    ├── MapView Component
-    ├── DataTableView Component
-    └── QAQCView Component
+│   ├── QA/QC Review Tab
+│   ├── User Tab (if USER_READ)
+│   └── Upload Tab (if GEOJSON_UPLOAD)
+└── Tab Content
+    ├── MapView (map, layers, drawing, feature panel)
+    ├── Qaqcforms (QA/QC review UI)
+    ├── UserView (user management)
+    └── UploadView (GeoJSON/TIFF upload)
 ```
 
 ### Component Hierarchy
 
 **App.tsx** (Root)
 
-- Manages global state (features array)
-- Handles tab navigation
-- Coordinates data flow between views
+- Authentication gate: shows LoginPage when no `auth_token`; otherwise dashboard. On refresh, session is preserved so user stays on dashboard.
+- Manages global state (features array, activeTab, selectedFeatureIdForEdit)
+- Tab navigation with persistence (gis_active_tab in localStorage)
+- User dropdown: email display and Logout (white text, no hover background change)
+- No footer in current UI
 
-**MapView.tsx** (Map Interface)
+**MapView.tsx** (Map Interface, ~2600+ lines)
 
-- Left Sidebar: LayerPanel
-- Top Toolbar: MapToolbar
-- Center: MapCanvas (drawing surface)
-- Right Panel: FeaturePanel (forms and details)
-- Welcome Guide overlay
+- Left: LayerPanel (Parcels, Buildings, Portions with search; clicking an ID zooms map to that feature and shows only that parcel/building—surrounding parcel/building lines are hidden)
+- Center: Leaflet map + MapCanvas (Canvas overlay for drawing, hit-testing, labels, constraints)
+- Toolbar: MapToolbar / MapLeftToolbar, BasemapSwitcher, search
+- Right: FeaturePanel (forms and details for selected feature)
+- Welcome Guide overlay (first-time)
+- Data loaded from APIs (wards, parcels, buildings, portions, jobs for TIFF URL)
 
-**DataTableView.tsx** (Data Management)
+**Qaqcforms.tsx** (QA/QC)
 
-- Tabbed tables for Parcels, Buildings, Portions
-- Search and filter capabilities
-- Status indicators and counts
+- Pending features list and review actions (Approve, Reject, Edit in Map)
+- Integrates with same features state and onFeaturesChange
 
-**QAQCView.tsx** (Quality Assurance)
+**UserView.tsx** (User Management)
 
-- Pending features list
-- Feature details display
-- Approve/Reject controls
-- Edit feature option
+- Shown when user has USER_READ privilege
+
+**UploadView.tsx** (Upload)
+
+- Shown when user has GEOJSON_UPLOAD privilege
 
 ---
 
@@ -136,29 +146,32 @@ App.tsx (Main Application)
 #### Header Bar
 
 - **Logo & Title**: "Municipal Land Survey System"
-- **Subtitle**: "Field Data Collection Platform"
-- **User Profile**: Shows current user (John Surveyor)
-- **User Avatar**: Initials badge (JS)
+- **User Profile**: Dropdown with current user email and Logout (white text, no hover background change)
+- **User Avatar**: Initials badge
 
 #### Navigation Tabs
 
-Three main tabs for different workflows:
+Tabs shown based on user privileges; active tab persisted in localStorage so refresh keeps the same tab.
 
 1. **Map View Tab**
-   - Icon: Map marker
-   - Primary working area for creating features
-   - Shows interactive map canvas
+   - Icon: Map
+   - Primary area: Leaflet map + canvas overlay for drawing and labels
+   - Default basemap: Satellite (GeoServer WMS TIFF); map background white; tile errors handled with fallback
 
-2. **Data Tables Tab**
-   - Icon: Table grid
-   - View all features in tabular format
-   - Search and filter capabilities
-
-3. **QA/QC Review Tab**
+2. **QA/QC Review Tab**
    - Icon: Clipboard with checkmark
-   - Review submitted features
-   - Badge shows pending review count
-   - Appears as orange badge when items pending
+   - Visible if user has QAQC_READ, QAQC_UPDATE, or QAQC_APPROVE
+   - Review submitted features; badge shows pending count
+
+3. **User Tab**
+   - Icon: Users
+   - Visible if user has USER_READ
+   - User management (UserView)
+
+4. **Upload Tab**
+   - Icon: Upload
+   - Visible if user has GEOJSON_UPLOAD
+   - GeoJSON/TIFF upload (UploadView)
 
 ### 2. Map View Components
 
@@ -192,37 +205,20 @@ Displays on first visit with three steps:
 
 #### B. Left Sidebar - Layer Panel
 
-**Purpose**: Control visibility and view layer statistics
+**Purpose**: Control layer visibility, view counts, and jump to features on the map.
 
-**Layer List**:
-Each layer shows:
+**Layer List** (Parcels, Buildings, Portions):
 
-- Layer name (Parcels, Buildings, Portions)
-- Color indicator
-- Feature count
-- Visibility toggle (eye icon)
+- Layer name, color indicator, feature count, visibility toggle (eye icon)
+- **Click a parcel or building ID**: Map zooms to that feature and shows only that parcel or building (surrounding parcel/building outlines are hidden). Deselecting or changing selection restores full layer display.
 
 **Layers**:
 
-1. **Parcels Layer**
-   - Color: Blue (#3b82f6)
-   - Type: Polygon
-   - Shows count of parcels
+1. **Parcels Layer** — Blue (#3b82f6), polygon; count shown.
+2. **Buildings Layer** — Orange (#f97316), polygon; count shown.
+3. **Portions Layer** — Purple (#8b5cf6), data-only; count shown.
 
-2. **Buildings Layer**
-   - Color: Orange (#f97316)
-   - Type: Polygon
-   - Shows count of buildings
-
-3. **Portions Layer**
-   - Color: Purple (#8b5cf6)
-   - Type: Data-only
-   - Shows count of portions
-
-**Controls**:
-
-- Toggle visibility on/off per layer
-- Collapse/expand panel (< > chevron button)
+**Controls**: Toggle visibility per layer; collapse/expand panel (chevron).
 
 #### C. Top Toolbar - MapToolbar
 
@@ -248,11 +244,10 @@ Each layer shows:
 
 **Middle Section - View Controls**:
 
-4. **Base Map Dropdown**
-   - Options: OpenStreetMap, Satellite, Streets
-   - Default: OpenStreetMap
-   - Changes background map style
-   - Visual indicator of current selection
+4. **Base Map (BasemapSwitcher)**
+   - Options: OSM (streets), Satellite (GeoServer WMS TIFF)
+   - Default: Satellite—app shows satellite imagery on login and refresh
+   - Map background is white; tile loading errors trigger fallback (e.g. OSM) and console warnings
 
 **Right Section - Feature Actions**:
 
@@ -279,8 +274,7 @@ Each layer shows:
 8. **Save Button**
    - Icon: Save/download
    - Color: Green
-   - Action: Saves all features to localStorage
-   - Shows confirmation message
+   - Action: Saves features to backend (API); confirmation on success
 
 9. **New Session Button**
    - Icon: File plus
@@ -302,26 +296,21 @@ Each layer shows:
 
 #### D. Map Canvas - MapCanvas
 
-**Purpose**: Interactive drawing and display surface
+**Purpose**: Leaflet map with a canvas overlay for drawing, hit-testing, labels, and constraints. Base layers (OSM, GeoServer WMS) and optional TIFF tile overlay; tile errors (e.g. 404, connection refused) are handled with retries and fallback so the map remains usable.
 
 **Visual Elements**:
 
-1. **Base Map Background**
-   - Grid pattern for OpenStreetMap
-   - Diagonal lines for Satellite
-   - City icons for Streets
-   - Light gray color scheme
+1. **Base Map**
+   - Default: Satellite (GeoServer WMS). If GeoServer is unavailable, falls back to OSM. Container background is white.
+   - Optional TIFF tile overlay from job/API; Azure blob 404s can trigger fallback and warning.
 
-2. **Feature Rendering**:
-   - Parcels: Blue fill with blue border
-   - Buildings: Orange fill with orange border
-   - Selected features: Thicker yellow border
-   - Hovered features: Slightly darker fill
+2. **Feature Rendering** (on canvas overlay):
+   - Parcels: Blue fill/border; buildings: orange. Selected: thicker yellow border; hover: darker fill.
+   - When a parcel or building is selected from the Layer panel, only that feature is drawn (surrounding parcel/building lines are hidden for focused view).
 
-3. **Area Labels**:
-   - Displays calculated area in m²
-   - Shows inside each polygon
-   - Updates in real-time while drawing
+3. **Labels**:
+   - Parcel and building IDs shown at polygon center (bold 16px, dark background, white border). Parcel ID from parcel_id/PCL_ID or normalized code; area in m² where applicable.
+   - Updates in real-time while drawing.
 
 4. **Drawing State**:
    - Temporary polygon shows while drawing
@@ -413,11 +402,9 @@ For **Buildings**:
 - Chevron button to minimize/maximize
 - Saves screen space when not needed
 
-### 3. Data Table View Components
+### 3. Data Table View (DataTableView)
 
-#### Table Layout
-
-Three separate tabs within the view:
+When used (e.g. in QA/QC or elsewhere), the data table provides tabular views. **Table Layout** — three tabs:
 
 **Tab 1: Parcels Table**
 
@@ -681,7 +668,7 @@ Three separate tabs within the view:
    - Listed in Building form as badges
    - Count shown: "X portions"
    - Clickable to view details
-   - Visible in Data Tables tab
+   - Visible in layer list and feature panel
    - Included in QA/QC review
 
 **Multiple Portions**:
@@ -1001,11 +988,8 @@ Three separate tabs within the view:
 
 **Phase 6: View Data**
 
-1. Switch to "Data Tables" tab
-2. Parcels tab: See P00001 (Approved)
-3. Buildings tab: See P00001-B01 (Approved)
-4. Portions tab: See all 6 portions with details
-5. Use search to filter: "Johnson" → Shows Unit 1A
+1. In Map view, use Layer panel to see parcels/buildings/portions; click an ID to zoom and show only that feature.
+2. Parcels/Buildings/Portions tables (DataTableView) may be available in context; search/filter where provided.
 
 ### Workflow 3: Building with Constraint Violation Fix
 
@@ -1440,7 +1424,7 @@ Draft → Pending QA/QC → Approved
 
 - **Minimum**: Modern browsers with ES6 support
 - **Tested**: Chrome 90+, Firefox 88+, Safari 14+, Edge 90+
-- **Required APIs**: Canvas 2D, localStorage, ES6 features
+- **Required APIs**: Canvas 2D, backend REST APIs (configurable), ES6 features; localStorage for auth and UI state
 - **Responsive**: Desktop and tablet (1024px+ width optimal)
 
 ### Canvas Specifications
@@ -1608,7 +1592,7 @@ Draft → Pending QA/QC → Approved
 - Status badge rendering
 - Empty state handling
 
-**QAQCView.tsx**
+**Qaqcforms.tsx** (QA/QC)
 
 - Two-panel layout
 - Pending features list
@@ -1687,9 +1671,9 @@ All components follow shadcn/ui patterns with Tailwind styling.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ Header: Municipal Land Survey System          [User Badge]  │
+│ Header: Municipal Land Survey System          [User ▼]      │
 ├─────────────────────────────────────────────────────────────┤
-│ [Map View] [Data Tables] [QA/QC Review]                     │
+│ [Map] [QA/QC] [User] [Upload]  (tabs by role)              │
 ├───────┬─────────────────────────────────────────────┬───────┤
 │       │  [Draw] [Draw] [Edit] [Delete] | [Map] |   │       │
 │ Layer │  Parcel Bldg                    Dropdown    │ Form  │
@@ -1718,8 +1702,8 @@ All components follow shadcn/ui patterns with Tailwind styling.
 ┌─────────────────────────────────────────────────────────────┐
 │ Header: Municipal Land Survey System          [User Badge]  │
 ├─────────────────────────────────────────────────────────────┤
-│ [Map View] [Data Tables] [QA/QC Review (3)]                 │
-├─────────────────────────���─┬─────────────────────────────────┤
+│ [Map] [QA/QC (3)] [User] [Upload]                           │
+├─────────────────────────────┬─────────────────────────────────┤
 │ Pending Features          │ Feature Details                 │
 │                           │                                 │
 │ ┌─────────────────────┐   │ ┌─────────────────────────────┐ │
@@ -1758,35 +1742,32 @@ The **Municipal Land Survey System** is a comprehensive web-based GIS applicatio
 
 ### Key Achievements
 
-1. **Hierarchical Data Model**: Parcels → Buildings → Portions
-2. **Auto-ID Generation**: Smart sequential IDs with parent references
-3. **Spatial Validation**: Real-time constraint checking
-4. **Interactive Drawing**: Professional polygon tools with vertex editing
-5. **Complete Forms**: All metadata fields with validation
-6. **QA/QC Workflow**: Submit → Review → Approve/Reject cycle
-7. **Data Tables**: Comprehensive tabular views with search
-8. **User Guidance**: Welcome guide and intuitive controls
-9. **Data Persistence**: LocalStorage integration
-10. **Status Management**: Full lifecycle tracking
+1. **Authentication & RBAC**: Login with JWT; session on refresh; role-based tabs (Map, QA/QC, User, Upload)
+2. **Backend Integration**: Parcels, buildings, portions, wards, jobs loaded from REST APIs
+3. **Hierarchical Data Model**: Parcels → Buildings → Portions with spatial constraints
+4. **Leaflet + Canvas Map**: Satellite/TIFF base; tile error handling and OSM fallback; canvas overlay for drawing and labels
+5. **Layer Panel**: Click parcel/building ID to zoom and show only that feature (others hidden)
+6. **Spatial Validation**: Buildings inside parcel; real-time feedback when editing
+7. **QA/QC Workflow**: Submit → Review → Approve/Reject with pending badge
+8. **User Guidance**: Welcome guide; persistent tab and UI state
+9. **Status Management**: Full lifecycle (draft, pending_qaqc, approved)
+10. **Upload**: GeoJSON/TIFF upload for users with GEOJSON_UPLOAD
 
 ### Future Enhancements (Potential)
 
 - **Photo Attachments**: Upload and link photos to features
 - **Export Functions**: Export to GeoJSON, Shapefile, CSV
 - **Print Maps**: PDF generation of map views
-- **User Authentication**: Multi-user support with roles
-- **Backend Integration**: Database storage and sync
-- **Real Coordinates**: Integration with actual GIS coordinates
+- **Real Coordinates**: Deeper integration with external GIS services
 - **Mobile Responsive**: Touch-optimized for tablets
 - **Offline Mode**: Progressive Web App capabilities
 - **Measurement Tools**: Distance and area measurement
-- **Import Data**: Load existing GIS data
 
 ---
 
-**Document Version**: 1.0  
-**Last Updated**: November 14, 2025  
-**Application Version**: 1.0.0  
+**Document Version**: 1.1  
+**Last Updated**: March 2025  
+**Application Version**: 1.x  
 **Author**: Development Team  
 **For**: Project Submission & Documentation
 
