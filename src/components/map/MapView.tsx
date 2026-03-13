@@ -1019,12 +1019,12 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const handleFeatureClick = async (feature: Feature) => {
     if (String(feature.type) === 'ward_boundary') return; // Don't open details panel for ward boundary
 
-    // Building: when Info mode is ON, show only left Building Info popup.
+    // Building: when Info mode is ON, show the Building Info popup AND highlight the building.
     // When Info mode is OFF, just select the building (for highlight / label) without opening the right panel.
     if (feature.type === 'building') {
       if (infoMode) {
-        // Ensure the main details panel stays closed in Info mode
-        setSelectedFeature(null);
+        // Keep the right details panel closed in Info mode, but still highlight this building on the map
+        setSelectedFeature(feature);
         setIsFeaturePanelOpen(false);
         setInfoPopupFeature(feature);
         setBuildingInfoDetails(null);
@@ -1056,10 +1056,9 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     // Parcel: show info popup only when Info button is ON; when OFF, do NOT open right panel
     if (feature.type === 'parcel') {
       if (infoMode) {
-        // Ensure the main details panel stays closed in Info mode
-        setSelectedFeature(null);
+        // Keep the right details panel closed in Info mode, but still highlight this parcel on the map
+        setSelectedFeature(feature);
         setIsFeaturePanelOpen(false);
-        setInfoPopupFeature(feature);
         setInfoPopupFeature(feature);
         setParcelInfoDetails(null);
         setParcelInfoError(null);
@@ -1261,7 +1260,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         })),
       });
       const result = await createAssignArea(assignAreaData);
-      const areaId = result?.areaId ?? `assign-${Date.now()}`;
+      const areaId = (result as any)?.assignId ?? result?.areaId ?? `assign-${Date.now()}`;
       setAssignAreas(prev => [...prev, { id: areaId, latLngGeometry: pendingAssignArea }]);
       setPendingAssignArea(null);
       setAssignConfirmOpen(false);
@@ -2339,6 +2338,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               assignAreas={showAssignAreasOnMap ? assignAreas : []}
               onAreaAssignComplete={handleAreaAssignComplete}
               onAssignAreaClick={handleAssignAreaClick}
+              disableFeatureHighlight={
+                // Suppress normal highlight only for assign-area view/delete and draw/edit tools.
+                // When Info mode is ON, we still want highlight on click.
+                showAssignAreasOnMap ||
+                assignDeleteModeOn ||
+                (drawMode !== null && !infoMode)
+              }
             />
 
           </div>

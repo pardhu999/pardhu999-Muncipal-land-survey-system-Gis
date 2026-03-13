@@ -32,7 +32,7 @@ import {
 export default function App() {
   // When the app first loads, keep the user logged in if a valid auth token exists.
   // This shows the login page on first visit (no token), but on refresh during
-  // an active session it goes straight to the dashboard.
+  // an active session it restores the last tab (default map).
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return !!localStorage.getItem('auth_token');
@@ -43,9 +43,9 @@ export default function App() {
   });
   const VALID_TABS = ['dashboard', 'map', 'qaqc', 'user', 'upload'] as const;
   const [activeTab, setActiveTab] = useState(() => {
-    if (typeof window === 'undefined') return 'dashboard';
+    if (typeof window === 'undefined') return 'map';
     const saved = localStorage.getItem('gis_active_tab');
-    return saved && (VALID_TABS as readonly string[]).includes(saved) ? saved : 'dashboard';
+    return saved && (VALID_TABS as readonly string[]).includes(saved) ? saved : 'map';
   });
   const [selectedFeatureIdForEdit, setSelectedFeatureIdForEdit] = useState<string | null>(null);
 
@@ -54,11 +54,11 @@ export default function App() {
     localStorage.setItem('gis_active_tab', activeTab);
   }, [activeTab]);
 
-  // If user had "data" saved previously, fall back to dashboard.
+  // If user had "data" saved previously, fall back to map.
   useEffect(() => {
     if (activeTab === 'data') {
-      setActiveTab('dashboard');
-      localStorage.setItem('gis_active_tab', 'dashboard');
+      setActiveTab('map');
+      localStorage.setItem('gis_active_tab', 'map');
     }
   }, [activeTab]);
   const [features, setFeatures] = useState<Feature[]>([]);
@@ -191,9 +191,9 @@ export default function App() {
             localStorage.setItem('auth_email', email);
             setUserEmail(email);
           }
-          // Always open dashboard (map) after login
-          setActiveTab('dashboard');
-          localStorage.setItem('gis_active_tab', 'dashboard');
+          // Open map view after login (not dashboard)
+          setActiveTab('map');
+          localStorage.setItem('gis_active_tab', 'map');
           setIsAuthenticated(true);
         }}
       />
