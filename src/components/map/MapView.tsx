@@ -745,22 +745,18 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     }
   };
 
-  // Load jobs to get tile layer URL and zoom range (so zoom-in doesn't go grey)
+  // Configure blob tiles URL (satellite basemap) – fixed storage URL instead of per-job host
   useEffect(() => {
-    const loadJobs = async () => {
-      try {
-        const jobs = await fetchJobs();
-        const completedJob = jobs.find(job => job.status === 'COMPLETED' && job.tilesBaseUrlPattern);
-        if (completedJob) {
-          setTileLayerUrl(completedJob.tilesBaseUrlPattern);
-          setTileLayerMaxZoom(completedJob.maxZoom ?? null);
-        }
-      } catch (error) {
-        // Don't set error state, just log - tile layer is optional
-      }
-    };
+    // If env override exists, prefer it; otherwise default to the provided blob URL.
+    const fromEnv = (import.meta as any)?.env?.VITE_BLOB_TILES_URL as string | undefined;
+    const url =
+      fromEnv && fromEnv.trim().length > 0
+        ? fromEnv.trim()
+        : 'https://allvystorage.blob.core.windows.net/tiles/{z}/{x}/{y}.png';
 
-    loadJobs();
+    setTileLayerUrl(url);
+    // Standard tile max zoom
+    setTileLayerMaxZoom(20);
   }, []);
 
   // Auto-load ward list + layer data on first mount/refresh (same as Load wards button); user can click Load wards again to reload after backend adds data
@@ -1755,19 +1751,17 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             )}
           </div>
 
-          {/* Fullscreen - top right of map */}
-          <button
-            type="button"
-            className="absolute top-4 right-4 z-20 p-2.5 bg-white/95 border border-slate-200 rounded-lg shadow-lg text-slate-600 hover:bg-slate-50 hover:text-slate-800 transition-colors"
-            title="Fullscreen"
-          >
-            <Maximize2 className="w-5 h-5" />
-          </button>
+          {/* Fullscreen button removed per UI request */}
           </>
           )}
 
           {/* Map Canvas */}
           <div className="flex-1 min-h-0 relative">
+            {drawMode === 'area_assign' && !embedded && (
+              <div className="absolute left-1/2 -translate-x-1/2 bottom-4 z-30 px-4 py-2 rounded-full bg-black/70 text-white text-xs shadow-lg pointer-events-none">
+                Double click inside the drawn polygon to save assign area.
+              </div>
+            )}
             {/* Info popup card when user clicks parcel/building in info mode */}
             {infoPopupFeature && (infoPopupFeature.type === 'parcel' || infoPopupFeature.type === 'building') && (
               <div className="absolute top-4 left-12 z-30 w-80 max-h-[70vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
@@ -2038,8 +2032,40 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                           })}
                       </div>
 
-                      {/* Portion List (from GET /api/portions/building/{buildingId}) */}
+                      {/* Floor list (derived from building Total Floors) + Portion List */}
                       <div className="mt-6">
+                        {(() => {
+                          const rawTotalFloors =
+                            (buildingInfoDetails as any)?.tflor ??
+                            (editingBuildingDetails as any)?.tflor ??
+                            (buildingInfoDetails as any)?.total_floors ??
+                            0;
+                          const totalFloors =
+                            typeof rawTotalFloors === 'number'
+                              ? rawTotalFloors
+                              : Number(String(rawTotalFloors || '0'));
+                          if (!Number.isFinite(totalFloors) || totalFloors < 0) return null;
+                          const labels: string[] = ['G'];
+                          for (let i = 1; i <= totalFloors; i += 1) {
+                            labels.push(`G+${i}`);
+                          }
+                          return (
+                            <>
+                              <h4 className="text-sm font-medium text-slate-700 mb-2">Floor List</h4>
+                              <div className="mb-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                                {labels.map((label) => (
+                                  <div
+                                    key={label}
+                                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm"
+                                  >
+                                    {label}
+                                  </div>
+                                ))}
+                              </div>
+                            </>
+                          );
+                        })()}
+
                         <h4 className="text-sm font-medium text-slate-700 mb-3">Portion List</h4>
                         {buildingPortionsError && (
                           <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">

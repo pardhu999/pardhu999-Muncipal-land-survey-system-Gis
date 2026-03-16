@@ -35,6 +35,13 @@ export interface GetUsersResponse {
   data: UserApiItem[];
 }
 
+export interface UpdateUserPayload {
+  fullName: string;
+  contactNo: string;
+  role: string;
+  email: string;
+}
+
 /**
  * GET /api/users – fetch all users
  */
@@ -64,6 +71,36 @@ export const getUsers = async (): Promise<UserApiItem[]> => {
     return [];
   }
   return json.data;
+};
+
+/**
+ * PUT /api/users/{id} – update basic user details
+ */
+export const updateUser = async (
+  userId: string | number,
+  payload: UpdateUserPayload
+): Promise<void> => {
+  const url = `${API_BASE_URL}/api/users/${encodeURIComponent(String(userId))}`;
+
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      getFriendlyApiError(
+        new Error(text || `Failed to update user: ${response.status} ${response.statusText}`),
+        'Unable to update user. Please try again.'
+      )
+    );
+  }
 };
 
 /**

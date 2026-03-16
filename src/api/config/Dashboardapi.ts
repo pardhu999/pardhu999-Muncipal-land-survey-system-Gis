@@ -127,9 +127,33 @@ export async function getDashboard(query: DashboardQuery = {}): Promise<Dashboar
   }
 
   if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    const message = text || 'Unable to load dashboard. Please try again.';
-    throw new Error(message);
+    // Always surface a simple, friendly error message to the UI
+    // instead of raw backend JSON or technical details.
+    const fallbackMessage = 'Unable to load dashboard. Please try again.';
+
+    try {
+      const text = await response.text();
+      if (text) {
+        try {
+          const json = JSON.parse(text);
+          const apiMessage =
+            (typeof json?.message === 'string' && json.message.trim()) ||
+            (typeof json?.error === 'string' && json.error.trim()) ||
+            '';
+
+          // Even if backend sends a detailed message, keep it user-friendly.
+          if (apiMessage) {
+            throw new Error(fallbackMessage);
+          }
+        } catch {
+          // Non‑JSON response; ignore body and use fallback.
+        }
+      }
+    } catch {
+      // If reading/parsing body fails, just use fallback.
+    }
+
+    throw new Error(fallbackMessage);
   }
 
   const data = await response.json().catch(() => ({}));

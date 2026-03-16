@@ -277,15 +277,17 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     const latLngs = featureToZoom.latLngGeometry;
     const mapInstance = mapRef.current;
 
+    const TARGET_ZOOM = 18;
+
     if (latLngs.length === 1) {
       const [lat, lng] = latLngs[0];
-      // Zoom in closer when focusing a single feature (e.g. clicked parcel ID)
-      const targetZoom = Math.min(Math.max(mapInstance.getZoom(), 18), 20);
-      mapInstance.setView([lat, lng], targetZoom);
+      // Always focus selected feature at zoom level 18
+      mapInstance.setView([lat, lng], TARGET_ZOOM);
     } else {
       const bounds = L.latLngBounds(latLngs.map(([lat, lng]) => [lat, lng] as [number, number]));
-      // Use smaller padding and allow higher max zoom so the selected parcel fills more of the view.
-      mapInstance.fitBounds(bounds, { padding: [80, 80], maxZoom: 20 });
+      const center = bounds.getCenter();
+      // Fix zoom to 18 so view is consistent for all focused features
+      mapInstance.setView(center, TARGET_ZOOM);
     }
 
     // Clear any in-progress drawing when focusing a feature from QA/QC
@@ -577,13 +579,19 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     }
 
     if (tileLayerUrl) {
-      const nativeZoom = tileLayerMaxZoom ?? 18;
+      const nativeZoom = tileLayerMaxZoom ?? 15;
       const transparentTile =
         'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
       const tiffTileLayer = L.tileLayer(tileLayerUrl, {
+        // Show tiles for all higher zooms by scaling the highest available
+        // native zoom, but never request tiles beyond nativeZoom.
         maxZoom: 22,
         maxNativeZoom: nativeZoom,
-        minZoom: 2,
+        minZoom: 0,
+        // Your tiles are generated with the Y index starting from the bottom
+        // (TMS scheme). Enable TMS so Leaflet flips Y and requests the correct
+        // tile row (e.g. 15/24824/17444 instead of 15/24824/15313).
+        tms: true,
         opacity: 1.0,
         attribution: 'TIFF Imagery',
         noWrap: true,
@@ -591,15 +599,32 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         updateWhenZooming: true,
         errorTileUrl: transparentTile,
       });
-      tiffTileLayer.addTo(mapRef.current);
+      const map = mapRef.current;
+      tiffTileLayer.addTo(map);
       tileLayerRef.current = tiffTileLayer;
 
-      mapRef.current.setMaxBounds(TIFF_BOUNDS);
-      (mapRef.current.options as L.MapOptions).maxBoundsViscosity = 1;
-      mapRef.current.fitBounds(TIFF_BOUNDS, { padding: [0, 0], maxZoom: 18 });
+      map.setMaxBounds(TIFF_BOUNDS);
+      (map.options as L.MapOptions).maxBoundsViscosity = 1;
+
+      // Keep satellite/TIFF view from zooming too far out:
+      // start and clamp minimum zoom around level 12 (similar to OSM feel)
+      const MIN_TIFF_ZOOM = 14;
+      map.setMinZoom(MIN_TIFF_ZOOM);
+
+      const center = TIFF_BOUNDS.getCenter();
+      const currentZoom = map.getZoom();
+      if (currentZoom < MIN_TIFF_ZOOM) {
+        map.setView(center, MIN_TIFF_ZOOM);
+      } else {
+        map.fitBounds(TIFF_BOUNDS, { padding: [0, 0], maxZoom: 18 });
+      }
+
       if (baseLayerRef.current) baseLayerRef.current.setOpacity(0);
-      mapRef.current.invalidateSize();
+      map.invalidateSize();
     } else {
+      const map = mapRef.current;
+      // Reset min zoom back to world view when TIFF/satellite overlay is off
+      map.setMinZoom(2);
       if (baseLayerRef.current) baseLayerRef.current.setOpacity(1);
     }
   }, [tileLayerUrl, tileLayerMaxZoom, TIFF_BOUNDS]);
