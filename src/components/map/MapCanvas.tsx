@@ -29,6 +29,8 @@ interface MapCanvasProps {
   onAreaAssignComplete?: (latLngGeometry: LatLngTuple[]) => void;
   /** Called when user clicks an existing assign area polygon */
   onAssignAreaClick?: (assignId: string) => void;
+  /** When true, suppress parcel/building hover/selection highlight (used when assign-area toolbar is active). */
+  disableFeatureHighlight?: boolean;
 }
 
 const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
@@ -46,6 +48,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   assignAreas = [],
   onAreaAssignComplete,
   onAssignAreaClick,
+  disableFeatureHighlight = false,
 }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -65,6 +68,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   const [zoomLevel, setZoomLevel] = useState(0);
   const lastAutoFitKeyRef = useRef<string>('');
   const hasFittedWardBoundsRef = useRef(false);
+  /** Once true, we never auto-fit again so user pan/zoom is not reset when features update (e.g. portions merged). */
+  const initialFitDoneRef = useRef(false);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const baseLayerRef = useRef<L.TileLayer | null>(null);
   const geoJsonLayersRef = useRef<Map<string, L.GeoJSON>>(new Map());
@@ -229,19 +234,23 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
 
     const boundsKey = `${minLat.toFixed(6)}:${minLng.toFixed(6)}:${maxLat.toFixed(6)}:${maxLng.toFixed(6)}`;
 
-    if (boundsKey === lastAutoFitKeyRef.current) {
-      return;
-    }
-
-    lastAutoFitKeyRef.current = boundsKey;
-
-    // Constrain map panning/zooming to the project area so only this area is visible.
-    // Add a bit of padding so edges are not hard-clipped.
+    // Constrain map panning/zooming to the project area (always update when features change).
     const projectBounds = L.latLngBounds(
       [minLat, minLng],
       [maxLat, maxLng]
     ).pad(0.1);
     mapInstance.setMaxBounds(projectBounds);
+
+    // Only fit view on first load. Do NOT fit again when features update (e.g. portions merged),
+    // so the map does not jump back after the user has panned/zoomed.
+    if (initialFitDoneRef.current) {
+      return;
+    }
+    if (boundsKey === lastAutoFitKeyRef.current) {
+      return;
+    }
+    lastAutoFitKeyRef.current = boundsKey;
+    initialFitDoneRef.current = true;
 
     if (minLat === maxLat && minLng === maxLng) {
       const targetZoom = Math.max(mapInstance.getZoom(), 18);
@@ -388,9 +397,13 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     setIsMapReady(true);
     setZoomLevel(map.getZoom());
 
+    // Update projection so vector overlay stays aligned with the map when zooming/panning.
+    // Use requestAnimationFrame so we read map state after Leaflet has applied the new transform.
     const handleMapChanged = () => {
-      setMapTransformVersion(prev => prev + 1);
-      if (mapRef.current) setZoomLevel(mapRef.current.getZoom());
+      requestAnimationFrame(() => {
+        setMapTransformVersion(prev => prev + 1);
+        if (mapRef.current) setZoomLevel(mapRef.current.getZoom());
+      });
     };
 
     // During zoom, repaint so TIFF doesn't go grey mid-zoom
@@ -398,7 +411,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       map.invalidateSize();
     };
 
-    // After zoom, repaint so TIFF stays visible (avoids going grey when zooming in for clarity)
+    // After zoom, repaint so TIFF stays visible and force one more projection update so vectors are stable.
     const handleZoomEnd = () => {
       map.invalidateSize();
       const tileLayer = tileLayerRef.current;
@@ -406,6 +419,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         (tileLayer as L.TileLayer & { redraw: () => void }).redraw();
       }
       requestAnimationFrame(() => {
+        setMapTransformVersion(prev => prev + 1);
+        if (mapRef.current) setZoomLevel(mapRef.current.getZoom());
         map.invalidateSize();
         requestAnimationFrame(() => {
           map.invalidateSize();
@@ -417,10 +432,18 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       setTimeout(() => map.invalidateSize(), 120);
     };
 
+    const handleMoveEnd = () => {
+      requestAnimationFrame(() => {
+        setMapTransformVersion(prev => prev + 1);
+        if (mapRef.current) setZoomLevel(mapRef.current.getZoom());
+      });
+    };
+
     map.on('move', handleMapChanged);
     map.on('zoom', handleMapChanged);
     map.on('zoom', handleZoom);
     map.on('zoomend', handleZoomEnd);
+    map.on('moveend', handleMoveEnd);
     map.on('resize', handleMapChanged);
 
     // Invalidate size to ensure map renders correctly
@@ -443,6 +466,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         mapRef.current.off('zoom', handleMapChanged);
         mapRef.current.off('zoom', handleZoom);
         mapRef.current.off('zoomend', handleZoomEnd);
+        mapRef.current.off('moveend', handleMoveEnd);
         mapRef.current.off('resize', handleMapChanged);
         if (tileLayerRef.current) {
           mapRef.current.removeLayer(tileLayerRef.current);
@@ -764,6 +788,9 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       projectedGeometries.has(f.id)
     );
 
+    const activeSelected = disableFeatureHighlight ? null : selectedFeature;
+    const activeHovered = disableFeatureHighlight ? null : hoveredFeature;
+
     // Draw other types first (ward_boundary, road, sector)
     others.forEach(feature => {
       const geometry = projectedGeometries.get(feature.id);
@@ -773,7 +800,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       if (fileType.includes('boundary') || fileType.includes('ward')) color = '#ef4444'; // red outline only
       if (fileType.includes('road')) color = '#fbbf24'; // yellow
       if (fileType.includes('sector')) color = '#10b981'; // green
-      drawPolygon(ctx, feature, geometry, color, feature.id === selectedFeature?.id, feature.id === hoveredFeature?.id);
+      drawPolygon(ctx, feature, geometry, color, feature.id === activeSelected?.id, feature.id === activeHovered?.id);
     });
 
     // Draw parcels
@@ -782,7 +809,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       if (!layer?.visible) return;
       const geometry = projectedGeometries.get(feature.id);
       if (!geometry) return;
-      drawPolygon(ctx, feature, geometry, layer.color, feature.id === selectedFeature?.id, feature.id === hoveredFeature?.id);
+      drawPolygon(ctx, feature, geometry, layer.color, feature.id === activeSelected?.id, feature.id === activeHovered?.id);
     });
 
     // Draw buildings on top
@@ -791,7 +818,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       if (!layer?.visible) return;
       const geometry = projectedGeometries.get(feature.id);
       if (!geometry) return;
-      drawPolygon(ctx, feature, geometry, layer.color, feature.id === selectedFeature?.id, feature.id === hoveredFeature?.id);
+      drawPolygon(ctx, feature, geometry, layer.color, feature.id === activeSelected?.id, feature.id === activeHovered?.id);
     });
 
     // Draw assign areas (solid blue border)
@@ -1341,7 +1368,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     }
 
     // Check for hover - check buildings first (they're on top)
-    if (!drawMode || drawMode === 'select') {
+    if (!disableFeatureHighlight && (!drawMode || drawMode === 'select')) {
       const hoveredFeature = features
         .filter(f => projectedGeometries.has(f.id))
         .reverse()
@@ -1468,7 +1495,11 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         className="absolute inset-0 w-full h-full z-10"
         style={{
           background: 'transparent',
-          cursor: drawMode ? 'crosshair' : (hoveredFeature ? 'pointer' : (isPanning ? 'grabbing' : 'grab'))
+          cursor: drawMode
+            ? 'crosshair'
+            : (!disableFeatureHighlight && hoveredFeature
+                ? 'pointer'
+                : (isPanning ? 'grabbing' : 'grab'))
         }}
       />
 

@@ -663,7 +663,7 @@ export default function Qaqcforms({
               <TabsTrigger value="ptin" className="text-xs">PTIN</TabsTrigger>
             </TabsList>
           </div>
-          <div className="px-4 pb-4 max-h-[55vh] min-h-[320px] overflow-auto">
+          <div className="px-4 pb-4 max-h-[55vh] min-h-[520px] overflow-auto">
             <TabsContent value="parcel" className="m-0">
               {renderParcelTable(parcelRows)}
             </TabsContent>
