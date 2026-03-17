@@ -579,6 +579,9 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     }
 
     if (tileLayerUrl) {
+      const map = mapRef.current;
+      const savedCenter = map.getCenter();
+      const savedZoom = map.getZoom();
       const nativeZoom = tileLayerMaxZoom ?? 15;
       const transparentTile =
         'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -599,25 +602,17 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         updateWhenZooming: true,
         errorTileUrl: transparentTile,
       });
-      const map = mapRef.current;
       tiffTileLayer.addTo(map);
       tileLayerRef.current = tiffTileLayer;
 
       map.setMaxBounds(TIFF_BOUNDS);
       (map.options as L.MapOptions).maxBoundsViscosity = 1;
 
-      // Keep satellite/TIFF view from zooming too far out:
-      // start and clamp minimum zoom around level 12 (similar to OSM feel)
-      const MIN_TIFF_ZOOM = 14;
-      map.setMinZoom(MIN_TIFF_ZOOM);
-
-      const center = TIFF_BOUNDS.getCenter();
-      const currentZoom = map.getZoom();
-      if (currentZoom < MIN_TIFF_ZOOM) {
-        map.setView(center, MIN_TIFF_ZOOM);
-      } else {
-        map.fitBounds(TIFF_BOUNDS, { padding: [0, 0], maxZoom: 18 });
-      }
+      // Preserve OSM → Satellite zoom/center as-is; only clamp center into TIFF bounds.
+      // Do NOT force a higher minimum zoom here.
+      map.setMinZoom(2);
+      const clampedCenter = TIFF_BOUNDS.contains(savedCenter) ? savedCenter : TIFF_BOUNDS.getCenter();
+      map.setView(clampedCenter, savedZoom, { animate: false });
 
       if (baseLayerRef.current) baseLayerRef.current.setOpacity(0);
       map.invalidateSize();
