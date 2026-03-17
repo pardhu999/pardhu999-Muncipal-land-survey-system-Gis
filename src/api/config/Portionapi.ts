@@ -43,8 +43,15 @@ export type PortionDetailsResponse = PortionPayload & { portionId: string } & Re
 
 // Portion QA/QC list API (GET /api/portions/by-status) is defined in Qaqcapi.ts
 
-export const getPortionById = async (portionId: string): Promise<PortionDetailsResponse> => {
-  const url = `${API_BASE_URL}/api/portions/${encodeURIComponent(portionId)}`;
+/**
+ * GET /api/portions/floor/{floor}?bldId={buildingId}
+ * Returns portions for a building filtered by floor (e.g. "G", "G+1", "G+2").
+ */
+export const getPortionsByFloor = async (
+  bldId: string,
+  floor: string
+): Promise<PortionDetailsResponse[]> => {
+  const url = `${API_BASE_URL}/api/portions/floor/${encodeURIComponent(floor)}?bldId=${encodeURIComponent(bldId)}`;
 
   const response = await fetch(url, {
     method: 'GET',
@@ -55,11 +62,12 @@ export const getPortionById = async (portionId: string): Promise<PortionDetailsR
   });
 
   if (!response.ok) {
-    throw new Error('Unable to load portion details. Please try again.');
+    throw new Error('Unable to load portions for this floor. Please try again.');
   }
 
-  const json = await response.json().catch(() => ({}));
-  return (json && typeof json === 'object' ? (json as PortionDetailsResponse) : ({ portionId } as PortionDetailsResponse)) as PortionDetailsResponse;
+  const data = await response.json().catch(() => []);
+  if (!Array.isArray(data)) return [];
+  return data as PortionDetailsResponse[];
 };
 
 /** PUT /api/portions/{portionId} - update portion details */

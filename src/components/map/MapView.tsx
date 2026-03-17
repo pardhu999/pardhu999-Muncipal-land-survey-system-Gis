@@ -45,7 +45,7 @@ import {
 } from '../../api/config/Buildingapi';
 import { createAssignArea, getAssignAreas, getUsersByRole, assignAreaToUsers, deleteAssignArea, type AssignAreaRecord, type UserByRoleItem } from '../../api/config/Assignarea';
 import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } from '../../api/config/Gobalsearch';
-import { getPortionById, updatePortion, uploadPortionAttachments, type PortionDetailsResponse, type PortionPayload, type PortionUploadAttachmentsParams } from '../../api/config/Portionapi';
+import { getPortionsByFloor, updatePortion, uploadPortionAttachments, type PortionDetailsResponse, type PortionPayload, type PortionUploadAttachmentsParams } from '../../api/config/Portionapi';
 import { getFriendlyApiError } from '../../constants/api';
 import { isPointInPolygonLatLng } from '../../utils/geometry';
 import { Input } from '../ui/input';
@@ -384,6 +384,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [buildingPortions, setBuildingPortions] = useState<PortionByBuildingItem[]>([]);
   const [isBuildingPortionsLoading, setIsBuildingPortionsLoading] = useState(false);
   const [buildingPortionsError, setBuildingPortionsError] = useState<string | null>(null);
+  const [selectedFloorLabel, setSelectedFloorLabel] = useState<string | null>(null);
+  const [floorPortions, setFloorPortions] = useState<PortionDetailsResponse[]>([]);
+  const [floorPortionsLoading, setFloorPortionsLoading] = useState(false);
+  const [floorPortionsError, setFloorPortionsError] = useState<string | null>(null);
   const [selectedPortionId, setSelectedPortionId] = useState<string | null>(null);
   const [portionDetails, setPortionDetails] = useState<PortionDetailsResponse | null>(null);
   const [editingPortionDetails, setEditingPortionDetails] = useState<PortionDetailsResponse | null>(null);
@@ -429,6 +433,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       setBuildingPortions([]);
       setBuildingPortionsError(null);
       setIsBuildingPortionsLoading(false);
+      setSelectedFloorLabel(null);
+      setFloorPortions([]);
+      setFloorPortionsError(null);
+      setFloorPortionsLoading(false);
       return;
     }
     const bldId = buildingInfoDetails?.bldId;
@@ -455,7 +463,51 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     };
   }, [showDetailsCard, infoPopupFeature?.type, buildingInfoDetails?.bldId]);
 
-  const handleOpenPortionDetails = async (portionId: string) => {
+  const handleFloorClick = (floorLabel: string) => {
+    const bldId = buildingInfoDetails?.bldId;
+    if (!bldId) return;
+    if (selectedFloorLabel === floorLabel) {
+      setSelectedFloorLabel(null);
+      setSelectedPortionId(null);
+      setPortionDetails(null);
+      setEditingPortionDetails(null);
+      setFloorPortions([]);
+      setFloorPortionsError(null);
+      return;
+    }
+    setSelectedFloorLabel(floorLabel);
+    setFloorPortionsError(null);
+    setFloorPortionsLoading(true);
+    getPortionsByFloor(bldId, floorLabel)
+      .then((list) => {
+        setFloorPortions(list);
+        if (list.length > 0) {
+          const first = list[0] as PortionDetailsResponse;
+          const pid =
+            (first as any).portionId ??
+            (first as any).portion_id ??
+            (first as any).id;
+          if (pid) {
+            const idStr = String(pid);
+            setSelectedPortionId(idStr);
+            const withId: PortionDetailsResponse = { ...first, portionId: idStr } as PortionDetailsResponse;
+            setPortionDetails(withId);
+            setEditingPortionDetails({ ...withId });
+          }
+        } else {
+          setSelectedPortionId(null);
+          setPortionDetails(null);
+          setEditingPortionDetails(null);
+        }
+      })
+      .catch((err) => {
+        setFloorPortions([]);
+        setFloorPortionsError(err instanceof Error ? err.message : 'Failed to load portions for this floor.');
+      })
+      .finally(() => setFloorPortionsLoading(false));
+  };
+
+  const handleOpenPortionDetails = async (portionId: string, initialData?: PortionDetailsResponse | null) => {
     const pid = portionId.trim();
     if (!pid) return;
 
@@ -463,6 +515,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     if (selectedPortionId && selectedPortionId === pid) {
       setSelectedPortionId(null);
       setPortionDetails(null);
+      setEditingPortionDetails(null);
       setPortionDetailsError(null);
       setPortionDetailsLoading(false);
       setPortionPhotoUploadingKey(null);
@@ -470,22 +523,11 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     }
 
     setSelectedPortionId(pid);
-    setPortionDetails(null);
-    setEditingPortionDetails(null);
-    setPortionDetailsLoading(true);
+    setPortionDetails(initialData || null);
+    setEditingPortionDetails(initialData ? { ...initialData } : null);
     setPortionDetailsError(null);
     setPortionDetailsUpdateError(null);
-    try {
-      const data = await getPortionById(pid);
-      setPortionDetails(data);
-      setEditingPortionDetails({ ...data });
-    } catch (err) {
-      setPortionDetails(null);
-      setEditingPortionDetails(null);
-      setPortionDetailsError(err instanceof Error ? err.message : 'Failed to load portion details.');
-    } finally {
-      setPortionDetailsLoading(false);
-    }
+    setPortionDetailsLoading(false);
   };
 
   const PORTION_READONLY_KEYS = new Set(['portionId']);
@@ -495,8 +537,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
 
     setPortionDetailsUpdating(true);
     setPortionDetailsUpdateError(null);
-    try {
-      // Build payload only with API-supported fields
+        try {
+          // Build payload only with API-supported fields
       const payload: any = {
         pclId: editingPortionDetails.pclId,
         bldId: editingPortionDetails.bldId,
@@ -532,7 +574,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       };
 
       await updatePortion(selectedPortionId, payload);
-      const fresh = await getPortionById(selectedPortionId);
+      const fresh: PortionDetailsResponse = { ...editingPortionDetails, ...payload, portionId: selectedPortionId };
       setPortionDetails(fresh);
       setEditingPortionDetails({ ...fresh });
     } catch (err) {
@@ -1154,7 +1196,11 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
 
           try {
             await updatePortion(selectedPortionId, payloadPortion);
-            const fresh = await getPortionById(selectedPortionId);
+            const fresh: PortionDetailsResponse = {
+              ...(portionDetails as PortionDetailsResponse),
+              ...payloadPortion,
+              portionId: selectedPortionId,
+            };
             setPortionDetails(fresh);
             setEditingPortionDetails({ ...fresh });
           } catch (err) {
@@ -2054,49 +2100,87 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                               <h4 className="text-sm font-medium text-slate-700 mb-2">Floor List</h4>
                               <div className="mb-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
                                 {labels.map((label) => (
-                                  <div
+                                  <button
                                     key={label}
-                                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm"
+                                    type="button"
+                                    onClick={() => handleFloorClick(label)}
+                                    className={`rounded-lg border px-3 py-2 text-xs font-medium shadow-sm transition-colors ${
+                                      selectedFloorLabel === label
+                                        ? 'border-blue-500 bg-blue-50 text-blue-800'
+                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                    }`}
                                   >
                                     {label}
-                                  </div>
+                                  </button>
                                 ))}
                               </div>
                             </>
                           );
                         })()}
 
-                        <h4 className="text-sm font-medium text-slate-700 mb-3">Portion List</h4>
-                        {buildingPortionsError && (
-                          <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-                            {buildingPortionsError}
-                          </div>
-                        )}
-                        {isBuildingPortionsLoading ? (
-                          <div className="text-sm text-slate-500">Loading portions...</div>
-                        ) : buildingPortions.length === 0 ? (
-                          <div className="text-sm text-slate-500">No portions found for this building.</div>
+                        <h4 className="text-sm font-medium text-slate-700 mb-3">
+                          Portion List
+                          {selectedFloorLabel ? (
+                            <span className="ml-2 font-normal text-slate-500">
+                              (floor: {selectedFloorLabel})
+                            </span>
+                          ) : null}
+                        </h4>
+                        {selectedFloorLabel ? (
+                          <>
+                            {floorPortionsError && (
+                              <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                                {floorPortionsError}
+                              </div>
+                            )}
+                            {floorPortionsLoading ? (
+                              <div className="text-sm text-slate-500">Loading portions for {selectedFloorLabel}...</div>
+                            ) : floorPortions.length === 0 ? (
+                              <div className="text-sm text-slate-500">No portions found for {selectedFloorLabel}.</div>
+                            ) : null}
+                          </>
                         ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                            {buildingPortions.map((p, idx) => {
-                              const pid = (p.portionId ?? p.portion_id ?? p.id ?? `portion-${idx}`) as string;
-                              const isSelected = selectedPortionId === String(pid);
-                              return (
-                                <button
-                                  key={String(pid)}
-                                  type="button"
-                                  onClick={() => handleOpenPortionDetails(String(pid))}
-                                  className={`rounded-lg border p-3 text-sm text-left transition-colors ${
-                                    isSelected
-                                      ? 'border-blue-500 bg-blue-50'
-                                      : 'border-slate-200 bg-white hover:bg-slate-50'
-                                  }`}
-                                >
-                                  <div className="font-medium text-slate-800">{pid}</div>
-                                </button>
-                              );
-                            })}
-                          </div>
+                          <>
+                            {buildingPortionsError && (
+                              <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                                {buildingPortionsError}
+                              </div>
+                            )}
+                            {isBuildingPortionsLoading ? (
+                              <div className="text-sm text-slate-500">Loading portions...</div>
+                            ) : buildingPortions.length === 0 ? (
+                              <div className="text-sm text-slate-500">No portions found for this building.</div>
+                            ) : (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                {buildingPortions.map((p, idx) => {
+                                  const pid = (p.portionId ?? p.portion_id ?? p.id ?? `portion-${idx}`) as string;
+                                  const isSelected = selectedPortionId === String(pid);
+                                  return (
+                                    <button
+                                      key={String(pid)}
+                                      type="button"
+                                      onClick={() =>
+                                        handleOpenPortionDetails(
+                                          String(pid),
+                                          {
+                                            ...(p as any),
+                                            portionId: pid,
+                                          } as PortionDetailsResponse | null
+                                        )
+                                      }
+                                      className={`rounded-lg border p-3 text-sm text-left transition-colors ${
+                                        isSelected
+                                          ? 'border-blue-500 bg-blue-50'
+                                          : 'border-slate-200 bg-white hover:bg-slate-50'
+                                      }`}
+                                    >
+                                      <div className="font-medium text-slate-800">Portion</div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </>
                         )}
 
                         {/* Portion Details (same page) */}
@@ -2104,7 +2188,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                           <div className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
                             <div className="flex items-center justify-between gap-2 mb-3">
                               <h5 className="text-sm font-medium text-slate-800">
-                                Portion Details: {selectedPortionId}
+                                Portion Details
                               </h5>
                               <Button
                                 type="button"
@@ -2195,9 +2279,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                                   if (portionPhotoInputRefs.current[key]) {
                                                     portionPhotoInputRefs.current[key]!.value = '';
                                                   }
-                                                  const updated = await getPortionById(pid);
-                                                  setPortionDetails(updated);
-                                                  setEditingPortionDetails({ ...updated });
+                                                  const updated: PortionDetailsResponse | null = portionDetails
+                                                    ? { ...portionDetails, [apiField]: f, portionId: pid }
+                                                    : null;
+                                                  if (updated) {
+                                                    setPortionDetails(updated);
+                                                    setEditingPortionDetails({ ...updated });
+                                                  }
                                                 } catch (err) {
                                                   setPortionDetailsUpdateError(err instanceof Error ? err.message : 'Failed to upload photo.');
                                                 } finally {

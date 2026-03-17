@@ -59,9 +59,9 @@ export default function Qaqcforms({
   onEditFeature,
 }: QaqcformsProps) {
   const [status, setStatus] = useState<string>(() => {
-    if (typeof window === 'undefined') return 'PENDING';
+    if (typeof window === 'undefined') return 'ALL';
     const saved = localStorage.getItem(QAQC_STATUS_KEY);
-    return saved && VALID_STATUSES.includes(saved) ? saved : 'PENDING';
+    return saved && VALID_STATUSES.includes(saved) ? saved : 'ALL';
   });
   const [dataTab, setDataTab] = useState<'parcel' | 'building' | 'ptin'>(() => {
     if (typeof window === 'undefined') return 'parcel';
