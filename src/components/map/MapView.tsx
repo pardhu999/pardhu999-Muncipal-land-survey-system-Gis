@@ -46,7 +46,7 @@ import {
 import { createAssignArea, getAssignAreas, getUsersByRole, assignAreaToUsers, deleteAssignArea, type AssignAreaRecord, type UserByRoleItem } from '../../api/config/Assignarea';
 import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } from '../../api/config/Gobalsearch';
 import { getPortionsByFloor, updatePortion, uploadPortionAttachments, type PortionDetailsResponse, type PortionPayload, type PortionUploadAttachmentsParams } from '../../api/config/Portionapi';
-import { getFriendlyApiError } from '../../constants/api';
+import { getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 import { isPointInPolygonLatLng } from '../../utils/geometry';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -273,10 +273,43 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [showAssignAreasOnMap, setShowAssignAreasOnMap] = useState(false);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [photoPreviewError, setPhotoPreviewError] = useState<string | null>(null);
+  const [photoPreviewLoading, setPhotoPreviewLoading] = useState(false);
+  const photoObjectUrlRef = useRef<string | null>(null);
   const [globalSearchQuery, setGlobalSearchQuery] = useState('');
   const [globalSearchLoading, setGlobalSearchLoading] = useState(false);
   const [globalSearchError, setGlobalSearchError] = useState<string | null>(null);
   const [searchSelectedFeatureId, setSearchSelectedFeatureId] = useState<string | null>(null);
+
+  const openPhotoPreview = useCallback(async (url: string) => {
+    if (!url) return;
+    setPhotoPreviewError(null);
+    setPhotoPreviewLoading(true);
+    try {
+      if (photoObjectUrlRef.current) {
+        URL.revokeObjectURL(photoObjectUrlRef.current);
+        photoObjectUrlRef.current = null;
+      }
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          accept: '*/*',
+          ...getAuthHeaders(),
+        },
+      });
+      if (!response.ok) {
+        throw new Error('Failed to load image');
+      }
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      photoObjectUrlRef.current = objectUrl;
+      setPhotoPreviewUrl(objectUrl);
+    } catch (err) {
+      console.error('Failed to load preview image', err);
+      setPhotoPreviewError('Unable to load image. You can still open it in a new tab.');
+    } finally {
+      setPhotoPreviewLoading(false);
+    }
+  }, []);
 
   const fetchAndSetAssignAreas = useCallback(async () => {
     try {
@@ -1861,8 +1894,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                           type="button"
                                           className="px-2 py-0.5 text-xs rounded border border-blue-500 text-blue-600 hover:bg-blue-50"
                                           onClick={() => {
-                                            setPhotoPreviewError(null);
-                                            setPhotoPreviewUrl(url);
+                                            openPhotoPreview(url);
                                           }}
                                         >
                                           Preview
@@ -1926,8 +1958,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                           type="button"
                                           className="px-2 py-0.5 text-xs rounded border border-blue-500 text-blue-600 hover:bg-blue-50"
                                           onClick={() => {
-                                            setPhotoPreviewError(null);
-                                            setPhotoPreviewUrl(url);
+                                            openPhotoPreview(url);
                                           }}
                                         >
                                           Preview
@@ -2732,6 +2763,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           open={!!photoPreviewUrl}
           onOpenChange={(open) => {
             if (!open) {
+              if (photoObjectUrlRef.current) {
+                URL.revokeObjectURL(photoObjectUrlRef.current);
+                photoObjectUrlRef.current = null;
+              }
               setPhotoPreviewUrl(null);
               setPhotoPreviewError(null);
             }
@@ -2743,6 +2778,11 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 Image Preview
               </DialogTitle>
             </DialogHeader>
+            {photoPreviewLoading && !photoPreviewUrl && !photoPreviewError && (
+              <div className="flex items-center justify-center px-4 pb-4">
+                <span className="text-sm text-slate-600">Loading image...</span>
+              </div>
+            )}
             {photoPreviewUrl && (
               <div className="flex flex-col items-center justify-center max-h-[70vh] gap-3 px-4 pb-4">
                 {!photoPreviewError ? (
