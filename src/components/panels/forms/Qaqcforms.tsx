@@ -23,14 +23,14 @@ import {
 import { Feature } from '../../types';
 import {
   getQaqcParcelsByStatus,
+  getQaqcBuildingsByStatus,
   updateQaqcParcelStatus,
   updateQaqcBuildingStatus,
   updateQaqcPortionStatus,
   type QaqcParcelStatus,
   type QaqcUpdateStatus,
 } from '../../../api/config/Qaqcapi';
-import { getQaqcBuildingsByStatus } from '../../../api/config/Buildingapi';
-import { getPortionsByStatus, type PortionQaqcStatus } from '../../../api/config/Portionapi';
+import { getPortionsByStatus, type PortionQaqcStatus } from '../../../api/config/Qaqcapi';
 
 export interface QaqcformsProps {
   features: Feature[];
@@ -49,7 +49,8 @@ function getProp(obj: Record<string, unknown> | undefined, ...keys: string[]): s
 
 const QAQC_STATUS_KEY = 'qaqc_status';
 const QAQC_DATA_TAB_KEY = 'qaqc_data_tab';
-const VALID_STATUSES = ['INACTIVE', 'ACTIVE', 'PENDING', 'COMPLETED', 'REJECTED'];
+// Include "ALL" for PTIN (portion) QA/QC; other tabs will map it to a default internally.
+const VALID_STATUSES = ['ALL', 'INACTIVE', 'ACTIVE', 'PENDING', 'COMPLETED', 'REJECTED'];
 const VALID_DATA_TABS = ['parcel', 'building', 'ptin'];
 
 export default function Qaqcforms({
@@ -58,9 +59,9 @@ export default function Qaqcforms({
   onEditFeature,
 }: QaqcformsProps) {
   const [status, setStatus] = useState<string>(() => {
-    if (typeof window === 'undefined') return 'PENDING';
+    if (typeof window === 'undefined') return 'ALL';
     const saved = localStorage.getItem(QAQC_STATUS_KEY);
-    return saved && VALID_STATUSES.includes(saved) ? saved : 'PENDING';
+    return saved && VALID_STATUSES.includes(saved) ? saved : 'ALL';
   });
   const [dataTab, setDataTab] = useState<'parcel' | 'building' | 'ptin'>(() => {
     if (typeof window === 'undefined') return 'parcel';
@@ -87,7 +88,8 @@ export default function Qaqcforms({
   }, [dataTab]);
 
   // Fetch QA/QC data only when status changes. Tab switch just shows already-fetched data (no extra API hit).
-  const apiStatus = status as QaqcParcelStatus;
+  // For parcel/building APIs, allow "ALL" to pass through so backend returns all records when supported.
+  const apiStatus = status as QaqcParcelStatus | 'ALL';
   const portionStatus = status as PortionQaqcStatus;
 
   useEffect(() => {
@@ -160,6 +162,235 @@ export default function Qaqcforms({
     [buildingApiRows]
   );
   const portionRows = useMemo(() => portionApiRows, [portionApiRows]);
+
+  const exportParcelRowsToCsv = () => {
+    if (!parcelRows.length) {
+      alert('No parcel data to export.');
+      return;
+    }
+
+    const headers = [
+      'Parcel ID',
+      'Locality',
+      'Revenue Ward',
+      'Zone No',
+      'Land Type',
+      'Total Plot Area',
+      'Road Name',
+      'PIN Code',
+      'Government Type',
+      'Department Name',
+      'Landmark',
+      'Latitude',
+      'Longitude',
+      'ULB Code',
+      'Time Stamp',
+      'Land Subtype',
+      'GIS Id',
+      'Property Usage',
+      'Survey No',
+      'Election Ward',
+      'Old House Number',
+      'New House Number',
+      'Plot No',
+      'Unauthorised',
+      'Other Department',
+      'Status',
+      'Record Status',
+    ];
+
+    const rows = parcelRows.map((f) => {
+      const p = (f.properties || {}) as any;
+      return [
+        p.pclId || f.id,
+        p.locality || '',
+        p.revWard || '',
+        p.zoneNo ?? '',
+        p.landType || '',
+        p.tpltAr ?? '',
+        p.rdName || '',
+        p.pinCode || '',
+        p.govtType || '',
+        p.deptName || '',
+        p.landmark || '',
+        p.latitude || '',
+        p.longitude || '',
+        p.ulbCode || '',
+        p.timeSt || '',
+        p.landStype || '',
+        p.gisId || '',
+        p.prpUsg || '',
+        p.surveyNo || '',
+        p.eleWard ?? '',
+        p.oldHNo || '',
+        p.newHNo || '',
+        p.plotNo || '',
+        p.unauth || '',
+        p.othDep || '',
+        p.status || '',
+        p.recordStatus || '',
+      ];
+    });
+
+    const csvContent =
+      [headers, ...rows]
+        .map((cols) =>
+          cols
+            .map((value) => {
+              const s = String(value ?? '');
+              if (s.includes('"') || s.includes(',') || s.includes('\n')) {
+                return `"${s.replace(/"/g, '""')}"`;
+              }
+              return s;
+            })
+            .join(',')
+        )
+        .join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'parcels-qaqc.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const exportBuildingRowsToCsv = () => {
+    if (!buildingRows.length) {
+      alert('No building data to export.');
+      return;
+    }
+
+    const headers = [
+      'Building ID',
+      'Building Type',
+      'Total Plinth Area',
+      'Total Floors',
+      'Assessment Count',
+      'Lift',
+      'Parking',
+      'Parking Area',
+      'Fire Fighting',
+      'Rain Water Harvesting',
+      'Solar',
+      'Power Backup',
+      'Height',
+      'Age',
+      'Latitude',
+      'Longitude',
+      'ULB Code',
+      'Time Stamp',
+      'Ground Floor Plinth',
+      'Total Res Area',
+      'Total Non-Res Area',
+      'Sewerage',
+      'Sewer No',
+      'Total Self Res Area',
+      'Total Self Non-Res Area',
+      'Status',
+      'Record Status',
+    ];
+
+    const rows = buildingRows.map((f) => {
+      const p = (f.properties || {}) as any;
+      return [
+        p.bldId || f.id,
+        p.bldType || '',
+        p.totpAr ?? '',
+        p.tflor ?? '',
+        p.tassmNo ?? '',
+        p.liftF || '',
+        p.parkFac || '',
+        p.parkingAr ?? '',
+        p.ffFac || '',
+        p.rwhs || '',
+        p.solar || '',
+        p.powBu || '',
+        p.bldHgt || '',
+        p.bldAge || '',
+        p.latitude || '',
+        p.longitude || '',
+        p.ulbCode || '',
+        p.timeSt || '',
+        p.tpArGf ?? '',
+        p.tsRAr ?? '',
+        p.tsNrAr ?? '',
+        p.sewCon || '',
+        p.sewNo || '',
+        p.tnrAr ?? '',
+        p.trar ?? '',
+        p.status || '',
+        p.recordStatus || '',
+      ];
+    });
+
+    const csvContent =
+      [headers, ...rows]
+        .map((cols) =>
+          cols
+            .map((value) => {
+              const s = String(value ?? '');
+              if (s.includes('"') || s.includes(',') || s.includes('\n')) {
+                return `"${s.replace(/"/g, '""')}"`;
+              }
+              return s;
+            })
+            .join(',')
+        )
+        .join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'buildings-qaqc.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const exportPortionRowsToCsv = () => {
+    if (!portionRows.length) {
+      alert('No PTIN data to export.');
+      return;
+    }
+
+    const headers = portionColumns.map((c) => c.label);
+
+    const rows = portionRows.map((f) => {
+      const p = (f.properties || {}) as any;
+      return portionColumns.map((c) => String(p[c.key] ?? ''));
+    });
+
+    const csvContent =
+      [headers, ...rows]
+        .map((cols) =>
+          cols
+            .map((value) => {
+              const s = String(value ?? '');
+              if (s.includes('"') || s.includes(',') || s.includes('\n')) {
+                return `"${s.replace(/"/g, '""')}"`;
+              }
+              return s;
+            })
+            .join(',')
+        )
+        .join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'ptin-qaqc.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -633,7 +864,7 @@ export default function Qaqcforms({
   };
 
   return (
-    <div className="h-full flex flex-col bg-slate-50 overflow-hidden">
+    <div className="h-full flex flex-col bg-slate-50 overflow-auto">
       {/* Filter bar */}
       <div className="shrink-0 flex flex-wrap items-center gap-3 px-4 py-3 bg-white border-b border-slate-200">
         <div className="flex items-center gap-2">
@@ -643,11 +874,13 @@ export default function Qaqcforms({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="INACTIVE">Inactive</SelectItem>
-              <SelectItem value="ACTIVE">Active</SelectItem>
-              <SelectItem value="PENDING">Pending</SelectItem>
-              <SelectItem value="COMPLETED">Completed</SelectItem>
-              <SelectItem value="REJECTED">Rejected</SelectItem>
+              {/* "All" means no filter (calls API without status param) */}
+              <SelectItem value="ALL">All</SelectItem>
+              <SelectItem value="ACTIVE">ACTIVE</SelectItem>
+              <SelectItem value="INACTIVE">INACTIVE</SelectItem>
+              <SelectItem value="PENDING">PENDING</SelectItem>
+              <SelectItem value="COMPLETED">COMPLETED</SelectItem>
+              <SelectItem value="REJECTED">REJECTED</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -662,8 +895,35 @@ export default function Qaqcforms({
               <TabsTrigger value="building" className="text-xs">Building</TabsTrigger>
               <TabsTrigger value="ptin" className="text-xs">PTIN</TabsTrigger>
             </TabsList>
+            {dataTab === 'parcel' && (
+              <button
+                type="button"
+                onClick={exportParcelRowsToCsv}
+                className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
+              >
+                Export
+              </button>
+            )}
+            {dataTab === 'building' && (
+              <button
+                type="button"
+                onClick={exportBuildingRowsToCsv}
+                className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
+              >
+                Export
+              </button>
+            )}
+            {dataTab === 'ptin' && (
+              <button
+                type="button"
+                onClick={exportPortionRowsToCsv}
+                className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
+              >
+                Export
+              </button>
+            )}
           </div>
-          <div className="px-4 pb-4 max-h-[55vh] min-h-[520px] overflow-auto">
+          <div className="px-4 pb-4 overflow-auto">
             <TabsContent value="parcel" className="m-0">
               {renderParcelTable(parcelRows)}
             </TabsContent>

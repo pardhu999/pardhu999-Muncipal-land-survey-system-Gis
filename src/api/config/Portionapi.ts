@@ -1,4 +1,4 @@
-import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
+import { API_BASE_URL, getAuthHeaders } from '../../constants/api';
 
 export interface PortionPayload {
   pclId: string;
@@ -41,17 +41,17 @@ export interface PortionResponse extends PortionPayload {
 /** GET /api/portions/{portionId} - fetch portion details by ID */
 export type PortionDetailsResponse = PortionPayload & { portionId: string } & Record<string, unknown>;
 
-/** Status values supported by GET /api/portions/by-status (align with QA/QC dropdown). */
-export type PortionQaqcStatus = 'ACTIVE' | 'INACTIVE' | 'PENDING' | 'COMPLETED' | 'REJECTED';
+// Portion QA/QC list API (GET /api/portions/by-status) is defined in Qaqcapi.ts
 
 /**
- * GET /api/portions/by-status?status={STATUS}
- * Returns a list of portions for QA/QC by workflow status.
+ * GET /api/portions/floor/{floor}?bldId={buildingId}
+ * Returns portions for a building filtered by floor (e.g. "G", "G+1", "G+2").
  */
-export const getPortionsByStatus = async (
-  status: PortionQaqcStatus
+export const getPortionsByFloor = async (
+  bldId: string,
+  floor: string
 ): Promise<PortionDetailsResponse[]> => {
-  const url = `${API_BASE_URL}/api/portions/by-status?status=${encodeURIComponent(status)}`;
+  const url = `${API_BASE_URL}/api/portions/floor/${encodeURIComponent(floor)}?bldId=${encodeURIComponent(bldId)}`;
 
   const response = await fetch(url, {
     method: 'GET',
@@ -62,34 +62,12 @@ export const getPortionsByStatus = async (
   });
 
   if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(text || 'Unable to load portions by status. Please try again.');
+    throw new Error('Unable to load portions for this floor. Please try again.');
   }
 
   const data = await response.json().catch(() => []);
-  if (!Array.isArray(data)) {
-    return [];
-  }
+  if (!Array.isArray(data)) return [];
   return data as PortionDetailsResponse[];
-};
-
-export const getPortionById = async (portionId: string): Promise<PortionDetailsResponse> => {
-  const url = `${API_BASE_URL}/api/portions/${encodeURIComponent(portionId)}`;
-
-  const response = await fetch(url, {
-    method: 'GET',
-    headers: {
-      accept: '*/*',
-      ...getAuthHeaders(),
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error('Unable to load portion details. Please try again.');
-  }
-
-  const json = await response.json().catch(() => ({}));
-  return (json && typeof json === 'object' ? (json as PortionDetailsResponse) : ({ portionId } as PortionDetailsResponse)) as PortionDetailsResponse;
 };
 
 /** PUT /api/portions/{portionId} - update portion details */

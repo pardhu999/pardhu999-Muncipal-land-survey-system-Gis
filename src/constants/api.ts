@@ -43,20 +43,18 @@ export const hasPrivilege = (privilege: AuthPrivilege): boolean => {
  * into a user-friendly message while preserving useful backend messages when present.
  */
 export const getFriendlyApiError = (err: unknown, fallback: string): string => {
+  // For all APIs we want short, human-friendly messages only.
+  // Never surface raw JSON / stack traces in the UI.
   if (err instanceof Error) {
     const msg = err.message || '';
 
-    // Network / CORS / server down cases
+    // Network / CORS / server down cases → connection specific text
     if (/NetworkError|Failed to fetch|TypeError: Failed to fetch|ERR_CONNECTION_REFUSED/i.test(msg)) {
       return 'Unable to connect to the server. Please check your network or contact the administrator.';
     }
-
-    // If backend returned a specific message, surface it
-    if (msg.trim().length > 0) {
-      return msg;
-    }
   }
 
+  // Fall back to a generic, friendly message supplied by the caller
   return fallback;
 };
 

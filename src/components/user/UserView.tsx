@@ -38,7 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from '../ui/table';
-import { createUser, getUsers, updateUserStatus, resetUserPassword, deleteUser } from '../../api/config/Userapi';
+import { createUser, getUsers, updateUserStatus, resetUserPassword, deleteUser, updateUser } from '../../api/config/Userapi';
 import { hasPrivilege, getFriendlyApiError } from '../../constants/api';
 
 export interface UserRow {
@@ -189,9 +189,12 @@ export default function UserView() {
   const [editContactNo, setEditContactNo] = useState('');
   const [editRole, setEditRole] = useState('');
   const [editEmailId, setEditEmailId] = useState('');
+  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const openEditPopup = (row: UserRow) => {
     setEditingUser(row);
+    setEditError(null);
     setEditFullName(row.name);
     setEditContactNo(row.contactNo);
     setEditRole(row.role || '');
@@ -208,16 +211,42 @@ export default function UserView() {
   };
 
   const handleUpdateAndClose = () => {
-    if (editingUser && editFullName.trim() && editContactNo.trim()) {
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === editingUser.id
-            ? { ...u, name: editFullName.trim(), contactNo: editContactNo.trim(), role: editRole || u.role, emailId: editEmailId.trim() }
-            : u
-        )
-      );
+    if (!editingUser || !editFullName.trim() || !editContactNo.trim()) {
+      return;
     }
-    setEditingUser(null);
+
+    setEditError(null);
+    setEditSubmitting(true);
+
+    void (async () => {
+      try {
+        await updateUser(editingUser.id, {
+          fullName: editFullName.trim(),
+          contactNo: editContactNo.trim(),
+          role: (editRole || editingUser.role || '').trim(),
+          email: editEmailId.trim() || editingUser.emailId,
+        });
+
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === editingUser.id
+              ? {
+                  ...u,
+                  name: editFullName.trim(),
+                  contactNo: editContactNo.trim(),
+                  role: editRole || u.role,
+                  emailId: editEmailId.trim(),
+                }
+              : u
+          )
+        );
+        setEditingUser(null);
+      } catch (err) {
+        setEditError(getFriendlyApiError(err, 'Unable to update user. Please try again.'));
+      } finally {
+        setEditSubmitting(false);
+      }
+    })();
   };
 
   // Change Password popup (key icon)
@@ -513,13 +542,16 @@ export default function UserView() {
                 />
               </div>
             </div>
+            {editError && (
+              <p className="mt-3 text-sm text-red-600" role="alert">{editError}</p>
+            )}
           </div>
           <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex-row gap-2 justify-end">
-            <Button type="button" variant="destructive" onClick={resetEditForm} className="bg-red-600 hover:bg-red-700 text-white">
+            <Button type="button" variant="destructive" onClick={resetEditForm} className="bg-red-600 hover:bg-red-700 text-white" disabled={editSubmitting}>
               Reset
             </Button>
-            <Button type="button" onClick={handleUpdateAndClose} className="bg-blue-600 hover:bg-blue-700 text-white">
-              Update & Close
+            <Button type="button" onClick={handleUpdateAndClose} className="bg-blue-600 hover:bg-blue-700 text-white" disabled={editSubmitting}>
+              {editSubmitting ? 'Updating...' : 'Update & Close'}
             </Button>
           </DialogFooter>
         </DialogContent>

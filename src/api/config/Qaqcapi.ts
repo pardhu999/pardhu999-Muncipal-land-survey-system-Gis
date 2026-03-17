@@ -1,16 +1,25 @@
 import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 import type { Feature, FeatureStatus, ParcelProperties } from '../../components/types';
+import type { PortionDetailsResponse } from './Portionapi';
 
 export type QaqcParcelStatus = 'ACTIVE' | 'INACTIVE' | 'PENDING' | 'COMPLETED' | 'REJECTED';
 
+/** Status values supported by GET /api/portions/by-status (align with QA/QC dropdown). */
+// "ALL" means: fetch all portions, no status filter (no query param).
+export type PortionQaqcStatus = 'ALL' | 'ACTIVE' | 'INACTIVE' | 'PENDING' | 'COMPLETED' | 'REJECTED';
+
 /**
- * GET /api/parcels/by-status?status={STATUS}
+ * GET /api/parcels/by-status[?status={STATUS}]
  * Returns a list of parcels for QA/QC by workflow status.
+ * When status === 'ALL', the status filter is omitted so backend returns all parcels.
  */
 export const getQaqcParcelsByStatus = async (
-  status: QaqcParcelStatus
+  status: QaqcParcelStatus | 'ALL'
 ): Promise<Feature[]> => {
-  const url = `${API_BASE_URL}/api/parcels/by-status?status=${encodeURIComponent(status)}`;
+  const hasFilter = status && status !== 'ALL';
+  const url = hasFilter
+    ? `${API_BASE_URL}/api/parcels/by-status?status=${encodeURIComponent(status)}`
+    : `${API_BASE_URL}/api/parcels/by-status`;
 
   let response: Response;
   try {
@@ -27,9 +36,8 @@ export const getQaqcParcelsByStatus = async (
   }
 
   if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    const message = text || 'Unable to load QA/QC parcels. Please try again.';
-    throw new Error(message);
+    // Keep QA/QC error user-friendly; hide backend JSON/details.
+    throw new Error('Unable to load QA/QC parcels. Please try again.');
   }
 
   const data = await response.json().catch(() => []);
@@ -61,6 +69,9 @@ export const getQaqcParcelsByStatus = async (
           ? (item as any).PCL_AREA
           : undefined;
 
+    const effectiveStatus: QaqcParcelStatus =
+      (status === 'ALL' ? 'PENDING' : status) as QaqcParcelStatus;
+
     return {
       id: String(idCandidate),
       type: 'parcel',
@@ -69,9 +80,114 @@ export const getQaqcParcelsByStatus = async (
       properties: item,
       parentId: undefined,
       area: typeof areaCandidate === 'number' ? areaCandidate : undefined,
-      status: featureStatusMap[status],
+      status: featureStatusMap[effectiveStatus],
     };
   });
+};
+
+/**
+ * GET /api/buildings/by-status[?status={STATUS}]
+ * Used in QA/QC view to fetch buildings by workflow status.
+ * When status === 'ALL', the status filter is omitted so backend returns all buildings.
+ */
+export const getQaqcBuildingsByStatus = async (
+  status: QaqcParcelStatus | 'ALL'
+): Promise<Feature[]> => {
+  const hasFilter = status && status !== 'ALL';
+  const url = hasFilter
+    ? `${API_BASE_URL}/api/buildings/by-status?status=${encodeURIComponent(status)}`
+    : `${API_BASE_URL}/api/buildings/by-status`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        accept: '*/*',
+        ...getAuthHeaders(),
+      },
+    });
+  } catch (err) {
+    const message = getFriendlyApiError(err, 'Unable to load QA/QC buildings. Please try again.');
+    throw new Error(message);
+  }
+
+  if (!response.ok) {
+    // QA/QC building list: always show a simple, friendly error.
+    throw new Error('Unable to load QA/QC buildings. Please try again.');
+  }
+
+  const data = await response.json().catch(() => []);
+  if (!Array.isArray(data)) {
+    return [];
+  }
+
+  const featureStatusMap: Record<QaqcParcelStatus, FeatureStatus> = {
+    PENDING: 'pending_qaqc',
+    COMPLETED: 'approved',
+    REJECTED: 'rejected',
+    ACTIVE: 'approved',
+    INACTIVE: 'draft',
+  };
+
+  return data.map((item: any, index: number): Feature => {
+    const bldId =
+      item.bldId ||
+      item.building_id ||
+      item.building_row_id ||
+      item.BLD_ID ||
+      `building-${index}`;
+
+    const areaCandidate =
+      typeof (item as any)?.totpAr === 'number'
+        ? (item as any).totpAr
+        : typeof (item as any)?.building_area === 'number'
+          ? (item as any).building_area
+          : undefined;
+
+    return {
+      id: String(bldId),
+      type: 'building',
+      geometry: undefined,
+      latLngGeometry: undefined,
+      properties: item,
+      parentId: undefined,
+      area: typeof areaCandidate === 'number' ? areaCandidate : undefined,
+      status: featureStatusMap[(status === 'ALL' ? 'PENDING' : status) as QaqcParcelStatus],
+    };
+  });
+};
+
+/**
+ * GET /api/portions/by-status[?status={STATUS}]
+ * Returns a list of portions for QA/QC by workflow status.
+ * When status === 'ALL', the status filter is omitted so backend returns all records.
+ */
+export const getPortionsByStatus = async (
+  status: PortionQaqcStatus
+): Promise<PortionDetailsResponse[]> => {
+  const hasFilter = status && status !== 'ALL';
+  const url = hasFilter
+    ? `${API_BASE_URL}/api/portions/by-status?status=${encodeURIComponent(status)}`
+    : `${API_BASE_URL}/api/portions/by-status`;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error('Unable to load portions by status. Please try again.');
+  }
+
+  const data = await response.json().catch(() => []);
+  if (!Array.isArray(data)) {
+    return [];
+  }
+  return data as PortionDetailsResponse[];
 };
 
 /** Status values that can be set via QA/QC update (COMPLETED, REJECTED). */
@@ -96,8 +212,7 @@ export const updateQaqcParcelStatus = async (
   });
 
   if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(text || 'Failed to update parcel status.');
+    throw new Error('Failed to update parcel status. Please try again.');
   }
 };
 
@@ -120,8 +235,7 @@ export const updateQaqcBuildingStatus = async (
   });
 
   if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(text || 'Failed to update building status.');
+    throw new Error('Failed to update building status. Please try again.');
   }
 };
 
@@ -144,8 +258,7 @@ export const updateQaqcPortionStatus = async (
   });
 
   if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(text || 'Failed to update portion status.');
+    throw new Error('Failed to update portion status. Please try again.');
   }
 };
 
