@@ -36,7 +36,11 @@ class ApiService {
       const response = await fetch(url, config);
 
       if (!response.ok) {
-        throw new Error('Unable to load data. Please try again.');
+        // Login failures should show a clear validation message.
+        if (endpoint === '/api/login') {
+          throw new Error('Invalid credentials. Please provide valid email and password.');
+        }
+      
       }
 
       return await response.json();

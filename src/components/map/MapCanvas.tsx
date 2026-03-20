@@ -663,7 +663,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         features: typeFeatures
           .filter(f => f.latLngGeometry && f.latLngGeometry.length > 0)
           .map(f => {
-            const isRoad = fileType.includes('road');
+            const featureFileType = (f.properties?.fileType || f.type || '').toString().toLowerCase();
+            const isRoad = f.type === 'road' || featureFileType.includes('road') || fileType.includes('road');
             const coords = toLngLat(f.latLngGeometry!);
             return {
               type: 'Feature',
@@ -687,8 +688,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         weight = 3;
         fillOpacity = 0; // No fill - ward boundary is outline only
       }
-      if (fileType.includes('road')) color = '#fbbf24';
-      if (fileType.includes('sector')) color = '#10b981';
+      if (fileType.includes('road')) color = '#86efac'; // light green
+      if (fileType.includes('sector')) color = '#93c5fd';
       if (fileType.includes('parcel')) color = '#ef4444';
       if (fileType.includes('building')) color = '#f97316';
 
@@ -703,7 +704,10 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         pane: 'overlayPane',
         onEachFeature: (feature, layer) => {
           const isWardBoundary = fileType.includes('boundary') || fileType.includes('ward');
-          if (isWardBoundary) return; // Ward boundary: no click → no details panel
+          const looksLikeRoad =
+            fileType.includes('road') ||
+            ((feature?.properties?.fileType || '').toString().toLowerCase().includes('road'));
+          if (isWardBoundary || looksLikeRoad) return; // no click -> no details panel
           layer.on('click', () => {
             const featureId = feature.properties.featureId;
             const clickedFeature = features.find(f => f.id === featureId);
@@ -818,8 +822,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       const fileType = (feature.properties?.fileType || '').toString().toLowerCase();
       let color = '#6b7280'; // gray default
       if (fileType.includes('boundary') || fileType.includes('ward')) color = '#ef4444'; // red outline only
-      if (fileType.includes('road')) color = '#fbbf24'; // yellow
-      if (fileType.includes('sector')) color = '#10b981'; // green
+      if (feature.type === 'road' || fileType.includes('road')) color = '#86efac'; // light green
+      if (fileType.includes('sector')) color = '#93c5fd'; // light blue
       drawPolygon(ctx, feature, geometry, color, feature.id === activeSelected?.id, feature.id === activeHovered?.id);
     });
 
@@ -931,12 +935,19 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   ) => {
     if (!geometry || geometry.length === 0) return;
 
-    // Buildings should always be orange, parcels use red for wgs84 or layer color otherwise
-    const baseColor = feature.type === 'building'
-      ? '#f97316' // Orange for buildings
-      : feature.coordinateSystem === 'wgs84'
-        ? '#ef4444' // Red for wgs84 parcels
-        : color; // Layer color for other cases
+    // Buildings should always be orange.
+    // Parcels used to be forced red when coordinateSystem is wgs84.
+    // Roads must NOT be forced red, otherwise they'd stay red even after we set road color.
+    const baseColor =
+      feature.type === 'building'
+        ? '#f97316' // Orange for buildings
+        : feature.type === 'sector'
+          ? color // light blue (don't force red for wgs84 sectors)
+        : feature.type === 'road'
+          ? color // Use computed road color (e.g. light green)
+          : feature.coordinateSystem === 'wgs84'
+            ? '#ef4444' // Red for wgs84 parcels
+            : color; // Layer color for other cases
 
     ctx.beginPath();
     ctx.moveTo(geometry[0].x, geometry[0].y);
@@ -991,7 +1002,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         if (isViolated) {
           ctx.fillStyle = '#ef4444'; // Red for constraint violation
         } else if (isEditing) {
-          ctx.fillStyle = '#10b981'; // Green for dragging
+          ctx.fillStyle = '#93c5fd'; // Light blue for dragging
         } else if (isHovered) {
           ctx.fillStyle = '#f59e0b'; // Orange for hover
         } else {
@@ -1008,7 +1019,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         if (isHovered || isEditing) {
           ctx.beginPath();
           ctx.arc(point.x, point.y, 10, 0, Math.PI * 2);
-          ctx.strokeStyle = isViolated ? '#ef4444' : isEditing ? '#10b981' : '#f59e0b';
+          ctx.strokeStyle = isViolated ? '#ef4444' : isEditing ? '#93c5fd' : '#f59e0b';
           ctx.lineWidth = 1;
           ctx.stroke();
         }

@@ -28,6 +28,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from './components/ui/dropdown-menu';
+import { Toaster } from './components/ui/sonner';
 
 export default function App() {
   // When the app first loads, keep the user logged in if a valid auth token exists.
@@ -202,6 +203,7 @@ export default function App() {
 
   return (
     <div className="h-screen w-full overflow-x-hidden flex flex-col bg-slate-50">
+      <Toaster />
       {/* Portblair-style Header: dark blue, logo + title left, icon row right */}
       <header className="bg-[#1e3a5f] border-b border-[#16304a] px-4 py-2.5 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">

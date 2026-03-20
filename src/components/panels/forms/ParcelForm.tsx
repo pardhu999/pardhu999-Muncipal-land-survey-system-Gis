@@ -52,6 +52,10 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
     const [apiSuccess, setApiSuccess] = useState(false);
     const [createdParcelId, setCreatedParcelId] = useState<string | null>(feature.properties.parcel_id || null);
     const [plotPictureFile, setPlotPictureFile] = useState<File | null>(null);
+    const [landTypeError, setLandTypeError] = useState<string | null>(null);
+    const [wardIdError, setWardIdError] = useState<string | null>(null);
+    const [governmentTypeError, setGovernmentTypeError] = useState<string | null>(null);
+    const [photoError, setPhotoError] = useState<string | null>(null);
     const [isCollapsed, setIsCollapsed] = useState(true);
 
     const plotPictureInputRef = useRef<HTMLInputElement | null>(null);
@@ -123,8 +127,31 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
       async (options?: ParcelSubmitOptions): Promise<boolean> => {
         const existingParcelId = feature.properties.parcel_id || createdParcelId;
 
+        // Clear field-level errors on every submit attempt.
+        setLandTypeError(null);
+        setWardIdError(null);
+        setGovernmentTypeError(null);
+        setPhotoError(null);
+
+        const wardId = String(feature.properties.ward_id ?? '').trim();
+        const landType = String(feature.properties.land_type ?? '').trim();
+        const governmentType = String(feature.properties.government_type ?? '').trim();
+
         // Phase 1: create parcel in backend (no ID yet)
         if (!existingParcelId) {
+          if (!wardId) {
+            setWardIdError('Ward ID is required');
+            return false;
+          }
+          if (!landType) {
+            setLandTypeError('Land Type is required');
+            return false;
+          }
+          if (!governmentType) {
+            setGovernmentTypeError('Government Type is required');
+            return false;
+          }
+
           if (!feature.geometry || feature.geometry.length === 0) {
             setApiError('Parcel geometry is missing. Draw the parcel before submitting.');
             return false;
@@ -169,6 +196,10 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
         }
 
         // Phase 2: parcel already exists, handle attachment upload if any
+        if (!plotPictureFile) {
+          setPhotoError('Parcel Photo is required');
+          return false;
+        }
         if (plotPictureFile) {
           setIsSubmitting(true);
           setApiError(null);
@@ -189,8 +220,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
           }
         }
 
-        // Nothing to do (already created and no attachments selected)
-        setApiError('No new attachments selected. Please choose a photo before submitting again.');
+        // Nothing to do.
         return false;
       },
       [feature, onUpdate, createdParcelId, plotPictureFile, buildParcelPayload, resetAttachmentInputs]
@@ -213,6 +243,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
     const handlePlotPictureSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0] ?? null;
       setPlotPictureFile(file);
+      setPhotoError(null);
     };
 
     return (
@@ -251,14 +282,22 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Ward ID</Label>
+              <Label className="text-xs">
+                Ward ID <span className="text-red-600">*</span>
+              </Label>
               <Input
                 type="text"
                 value={feature.properties.ward_id || ''}
-                onChange={(e) => handleChange('ward_id', e.target.value)}
+                onChange={(e) => {
+                  handleChange('ward_id', e.target.value);
+                  if (wardIdError && e.target.value.trim()) setWardIdError(null);
+                }}
                 disabled={readOnly}
                 className="h-9 text-xs"
               />
+              {wardIdError && (
+                <p className="text-red-600 text-xs font-medium -mt-1">{wardIdError}</p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -273,14 +312,22 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Land Type</Label>
+              <Label className="text-xs">
+                Land Type <span className="text-red-600">*</span>
+              </Label>
               <Input
                 type="text"
                 value={feature.properties.land_type || ''}
-                onChange={(e) => handleChange('land_type', e.target.value)}
+                onChange={(e) => {
+                  handleChange('land_type', e.target.value);
+                  if (landTypeError && e.target.value.trim()) setLandTypeError(null);
+                }}
                 disabled={readOnly}
                 className="h-9 text-xs"
               />
+              {landTypeError && (
+                <p className="text-red-600 text-xs font-medium -mt-1">{landTypeError}</p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -317,14 +364,22 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Government Type</Label>
+              <Label className="text-xs">
+                Government Type <span className="text-red-600">*</span>
+              </Label>
               <Input
                 type="text"
                 value={feature.properties.government_type || ''}
-                onChange={(e) => handleChange('government_type', e.target.value)}
+                onChange={(e) => {
+                  handleChange('government_type', e.target.value);
+                  if (governmentTypeError && e.target.value.trim()) setGovernmentTypeError(null);
+                }}
                 disabled={readOnly}
                 className="h-9 text-xs"
               />
+              {governmentTypeError && (
+                <p className="text-red-600 text-xs font-medium -mt-1">{governmentTypeError}</p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -482,7 +537,9 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
           <div>
             <h3 className="text-sm text-slate-700 mb-3">Attachments</h3>
             <div className="space-y-2">
-              <Label className="text-xs">Plot Picture</Label>
+              <Label className="text-xs">
+                Plot Picture <span className="text-red-600">*</span>
+              </Label>
               <input
                 type="file"
                 accept="image/*"
@@ -503,6 +560,11 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                   {plotPictureFile ? plotPictureFile.name : 'Upload Photo'}
                 </span>
               </Button>
+              {photoError && (
+                <p className="text-red-600 text-xs font-medium" role="alert">
+                  {photoError}
+                </p>
+              )}
             </div>
           </div>
         )
