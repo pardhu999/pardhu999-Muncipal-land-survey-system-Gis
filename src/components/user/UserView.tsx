@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import { toast } from 'sonner';
 import { Search, Plus, Pencil, Key, RotateCw, Info, Eye, EyeOff, Trash2 } from 'lucide-react';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
@@ -69,6 +70,7 @@ export default function UserView() {
   const [emailId, setEmailId] = useState('');
   const [userCreateLoading, setUserCreateLoading] = useState(false);
   const [userCreateError, setUserCreateError] = useState<string | null>(null);
+  const [userContactError, setUserContactError] = useState<string | null>(null);
   const [usersLoading, setUsersLoading] = useState(true);
   const [usersError, setUsersError] = useState<string | null>(null);
 
@@ -76,6 +78,9 @@ export default function UserView() {
   const canCreateUser = hasPrivilege('USER_CREATE');
   const canUpdateUser = hasPrivilege('USER_UPDATE');
   const canDeleteUser = hasPrivilege('USER_DELETE');
+
+  const sanitizeContactNo = (value: string) => value.replace(/\D/g, '').slice(0, 10);
+  const isValidContactNo = (value: string) => /^\d{10}$/.test(value.trim());
 
   useEffect(() => {
     if (!canReadUser) return;
@@ -117,20 +122,41 @@ export default function UserView() {
     setUserName('');
     setPassword('');
     setEmailId('');
+    setUserContactError(null);
   };
 
   const handleSaveAndClose = async () => {
-    if (!fullName.trim() || !userName.trim() || !contactNo.trim() || !role || role === 'None' || !password.trim()) {
+    const trimmedFullName = fullName.trim();
+    const trimmedEmailId = emailId.trim();
+    const trimmedContactNo = contactNo.trim();
+    const trimmedPassword = password.trim();
+
+    setUserCreateError(null);
+
+    // Field-specific validation for Contact No (runs even if other fields are valid)
+    if (!trimmedContactNo) {
+      setUserContactError('Contact No is required');
       return;
     }
-    setUserCreateError(null);
+    if (!isValidContactNo(trimmedContactNo)) {
+      setUserContactError('Please enter a vaild number');
+      return;
+    }
+
+    // Other required fields (keep existing behavior: no extra field-specific messages)
+    if (!trimmedFullName || !trimmedEmailId || !role || role === 'None' || !trimmedPassword) {
+      setUserContactError(null);
+      return;
+    }
+
+    setUserContactError(null);
     setUserCreateLoading(true);
     try {
       const res = await createUser({
-        email: userName.trim(),
-        password: password.trim(),
-        fullName: fullName.trim(),
-        contactNo: contactNo.trim(),
+        email: trimmedEmailId,
+        password: trimmedPassword,
+        fullName: trimmedFullName,
+        contactNo: trimmedContactNo,
         role,
       });
       const created = res as { id?: number; email?: string; fullName?: string; contactNo?: string; role?: string; enabled?: boolean; createdAt?: string };
@@ -139,9 +165,9 @@ export default function UserView() {
         {
           id: String(created.id ?? prev.length + 1),
           name: created.fullName ?? fullName.trim(),
-          userName: created.email ?? userName.trim(),
+          userName: created.email ?? trimmedEmailId,
           role: created.role ?? role,
-          emailId: emailId.trim(),
+          emailId: trimmedEmailId,
           contactNo: created.contactNo ?? contactNo.trim(),
           createdAt: created.createdAt ? new Date(created.createdAt).toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' }) : new Date().toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' }),
           createdBy: 'Admin',
@@ -149,6 +175,7 @@ export default function UserView() {
           onlineStatus: '',
         },
       ]);
+      toast.success('User created successfully');
       resetUserEntryForm();
       setUserEntryOpen(false);
     } catch (err) {
@@ -164,8 +191,7 @@ export default function UserView() {
       (search === '' ||
         u.name.toLowerCase().includes(search.toLowerCase()) ||
         u.userName.toLowerCase().includes(search.toLowerCase()) ||
-        u.role.toLowerCase().includes(search.toLowerCase()) ||
-        u.contactNo.includes(search))
+        u.emailId.toLowerCase().includes(search.toLowerCase()))
   );
 
 
@@ -191,10 +217,12 @@ export default function UserView() {
   const [editEmailId, setEditEmailId] = useState('');
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [editContactError, setEditContactError] = useState<string | null>(null);
 
   const openEditPopup = (row: UserRow) => {
     setEditingUser(row);
     setEditError(null);
+    setEditContactError(null);
     setEditFullName(row.name);
     setEditContactNo(row.contactNo);
     setEditRole(row.role || '');
@@ -208,14 +236,32 @@ export default function UserView() {
       setEditRole(editingUser.role || '');
       setEditEmailId(editingUser.emailId || '');
     }
+    setEditContactError(null);
   };
 
   const handleUpdateAndClose = () => {
-    if (!editingUser || !editFullName.trim() || !editContactNo.trim()) {
+    const trimmedEditFullName = editFullName.trim();
+    const trimmedEditContactNo = editContactNo.trim();
+
+    setEditError(null);
+
+    // Field-specific validation for Contact No (runs even if Full Name is valid)
+    if (!trimmedEditContactNo) {
+      setEditContactError('Contact No is required');
+      return;
+    }
+    if (!isValidContactNo(trimmedEditContactNo)) {
+      setEditContactError('Please enter a vaild number');
       return;
     }
 
-    setEditError(null);
+    // Other required fields (keep existing behavior)
+    if (!editingUser || !trimmedEditFullName) {
+      setEditContactError(null);
+      return;
+    }
+
+    setEditContactError(null);
     setEditSubmitting(true);
 
     void (async () => {
@@ -344,7 +390,7 @@ export default function UserView() {
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <Input
-                placeholder="Smart Search"
+                placeholder="Search by Username / Email / Name"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 w-[200px] h-9"
@@ -406,10 +452,19 @@ export default function UserView() {
                 <Input
                   id="contactNo"
                   value={contactNo}
-                  onChange={(e) => setContactNo(e.target.value)}
+                  onChange={(e) => {
+                    const next = sanitizeContactNo(e.target.value);
+                    setContactNo(next);
+                    if (userContactError && next.trim()) setUserContactError(null);
+                  }}
                   placeholder="Contact No."
                   className="h-9 border-slate-200"
                 />
+                {userContactError && (
+                  <p className="text-sm text-red-600" role="alert">
+                    {userContactError}
+                  </p>
+                )}
               </div>
               <div className="grid gap-2">
                 <Label className="text-sm font-medium text-slate-700">Roles*</Label>
@@ -425,33 +480,18 @@ export default function UserView() {
                 </Select>
               </div>
             </div>
-            {/* Row 2: User Name | Password */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-              <div className="grid gap-2">
-                <Label htmlFor="userName" className="text-sm font-medium text-slate-700 flex items-center gap-1.5">
-                  User Name*
-                  <Info className="w-3.5 h-3.5 text-blue-500 shrink-0" aria-hidden />
-                </Label>
-                <Input
-                  id="userName"
-                  value={userName}
-                  onChange={(e) => setUserName(e.target.value)}
-                  placeholder="User Name"
-                  className="h-9 border-slate-200"
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="password" className="text-sm font-medium text-slate-700">Password*</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password"
-                  className="h-9 border-slate-200"
-                  autoComplete="new-password"
-                />
-              </div>
+            {/* Row 2: Password */}
+            <div className="grid gap-2 mb-4">
+              <Label htmlFor="password" className="text-sm font-medium text-slate-700">Password*</Label>
+              <Input
+                id="password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password"
+                className="h-9 border-slate-200"
+                autoComplete="new-password"
+              />
             </div>
             {/* Row 3: Email Id (full width) */}
             <div className="grid gap-2">
@@ -512,10 +552,19 @@ export default function UserView() {
                 <Input
                   id="editContactNo"
                   value={editContactNo}
-                  onChange={(e) => setEditContactNo(e.target.value)}
+                  onChange={(e) => {
+                    const next = sanitizeContactNo(e.target.value);
+                    setEditContactNo(next);
+                    if (editContactError && next.trim()) setEditContactError(null);
+                  }}
                   placeholder="Contact No."
                   className="h-9 border-slate-200"
                 />
+                {editContactError && (
+                  <p className="text-sm text-red-600" role="alert">
+                    {editContactError}
+                  </p>
+                )}
               </div>
               <div className="grid gap-2">
                 <Label className="text-sm font-medium text-slate-700">Role</Label>

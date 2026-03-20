@@ -72,6 +72,12 @@ export default function Qaqcforms({
   const [parcelApiRows, setParcelApiRows] = useState<Feature[]>([]);
   const [buildingApiRows, setBuildingApiRows] = useState<Feature[]>([]);
   const [portionApiRows, setPortionApiRows] = useState<Feature[]>([]);
+  const [parcelLoading, setParcelLoading] = useState<boolean>(true);
+  const [buildingLoading, setBuildingLoading] = useState<boolean>(true);
+  const [portionLoading, setPortionLoading] = useState<boolean>(true);
+  const [parcelError, setParcelError] = useState<string | null>(null);
+  const [buildingError, setBuildingError] = useState<string | null>(null);
+  const [portionError, setPortionError] = useState<string | null>(null);
   const [updatingParcelId, setUpdatingParcelId] = useState<string | null>(null);
   const [updatingBuildingId, setUpdatingBuildingId] = useState<string | null>(null);
   const [updatingPortionId, setUpdatingPortionId] = useState<string | null>(null);
@@ -94,33 +100,51 @@ export default function Qaqcforms({
 
   useEffect(() => {
     let cancelled = false;
-    getQaqcParcelsByStatus(apiStatus)
+    setParcelError(null);
+    setParcelLoading(true);
+    const request = getQaqcParcelsByStatus(apiStatus)
       .then((rows) => {
         if (!cancelled) setParcelApiRows(rows);
       })
       .catch((err) => {
         console.error('Failed to load QA/QC parcels', err);
-        if (!cancelled) setParcelApiRows([]);
+        if (!cancelled) {
+          setParcelApiRows([]);
+          setParcelError('Something went wrong. Please try again later.');
+        }
       });
+    request.finally(() => {
+      if (!cancelled) setParcelLoading(false);
+    });
     return () => { cancelled = true; };
   }, [apiStatus]);
 
   useEffect(() => {
     let cancelled = false;
-    getQaqcBuildingsByStatus(apiStatus)
+    setBuildingError(null);
+    setBuildingLoading(true);
+    const request = getQaqcBuildingsByStatus(apiStatus)
       .then((rows) => {
         if (!cancelled) setBuildingApiRows(rows);
       })
       .catch((err) => {
         console.error('Failed to load QA/QC buildings', err);
-        if (!cancelled) setBuildingApiRows([]);
+        if (!cancelled) {
+          setBuildingApiRows([]);
+          setBuildingError('Something went wrong. Please try again later.');
+        }
       });
+    request.finally(() => {
+      if (!cancelled) setBuildingLoading(false);
+    });
     return () => { cancelled = true; };
   }, [apiStatus]);
 
   useEffect(() => {
     let cancelled = false;
-    getPortionsByStatus(portionStatus)
+    setPortionError(null);
+    setPortionLoading(true);
+    const request = getPortionsByStatus(portionStatus)
       .then((data) => {
         if (cancelled) return;
         const rows: Feature[] = data.map((p) => ({
@@ -133,8 +157,14 @@ export default function Qaqcforms({
       })
       .catch((err) => {
         console.error('Failed to load QA/QC portions', err);
-        if (!cancelled) setPortionApiRows([]);
+        if (!cancelled) {
+          setPortionApiRows([]);
+          setPortionError('Something went wrong. Please try again later.');
+        }
       });
+    request.finally(() => {
+      if (!cancelled) setPortionLoading(false);
+    });
     return () => { cancelled = true; };
   }, [portionStatus]);
 
@@ -479,7 +509,22 @@ export default function Qaqcforms({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.length === 0 ? (
+            {parcelLoading ? (
+              <TableRow>
+                <TableCell colSpan={29} className="text-center text-slate-500 py-8">
+                  <div className="flex items-center justify-center gap-3">
+                    <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+                    <span className="text-sm font-medium">Loading...</span>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : parcelError ? (
+              <TableRow>
+                <TableCell colSpan={29} className="text-center text-red-600 py-8 font-medium">
+                  {parcelError}
+                </TableCell>
+              </TableRow>
+            ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={29} className="text-center text-slate-500 py-8">
                   No parcel data.
@@ -624,7 +669,22 @@ export default function Qaqcforms({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.length === 0 ? (
+            {buildingLoading ? (
+              <TableRow>
+                <TableCell colSpan={28} className="text-center text-slate-500 py-8">
+                  <div className="flex items-center justify-center gap-3">
+                    <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+                    <span className="text-sm font-medium">Loading...</span>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : buildingError ? (
+              <TableRow>
+                <TableCell colSpan={28} className="text-center text-red-600 py-8 font-medium">
+                  {buildingError}
+                </TableCell>
+              </TableRow>
+            ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={28} className="text-center text-slate-500 py-8">
                   No building data.
@@ -781,7 +841,28 @@ export default function Qaqcforms({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.length === 0 ? (
+            {portionLoading ? (
+              <TableRow>
+                <TableCell
+                  colSpan={portionColumns.length + 1}
+                  className="text-center text-slate-500 py-8"
+                >
+                  <div className="flex items-center justify-center gap-3">
+                    <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+                    <span className="text-sm font-medium">Loading...</span>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : portionError ? (
+              <TableRow>
+                <TableCell
+                  colSpan={portionColumns.length + 1}
+                  className="text-center text-red-600 py-8 font-medium"
+                >
+                  {portionError}
+                </TableCell>
+              </TableRow>
+            ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={portionColumns.length + 1} className="text-center text-slate-500 py-8">
                   No ptin data.

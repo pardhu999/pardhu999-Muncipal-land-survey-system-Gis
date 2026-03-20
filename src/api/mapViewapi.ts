@@ -373,7 +373,7 @@ const convertGeoJSONFeatureToFeature = (geoFeature: GeoJSONFeature): Feature | n
     const isZoneBoundary = isZoneOrBoundaryName(featureId) || isZoneOrBoundaryName(featureName);
 
     // Determine feature type from properties or geometry
-    let featureType: string = 'parcel';
+    let featureType: Feature['type'] = 'parcel';
     const fileType = (rawProperties.fileType || '').toString().toLowerCase();
 
     // Check fileType first
@@ -477,6 +477,22 @@ const convertGeoJSONFeatureToFeature = (geoFeature: GeoJSONFeature): Feature | n
             }
           }
         }
+      } else if (geom.type === 'MultiLineString' && geom.coordinates) {
+        // Roads are sometimes returned as MultiLineString; convert by flattening
+        // all line coordinates into a single LineString polyline for display.
+        const combined: number[][] = [];
+        if (Array.isArray(geom.coordinates)) {
+          geom.coordinates.forEach((line: any) => {
+            const coords = extractCoordinates(line);
+            if (coords && coords.length > 0) {
+              combined.push(...coords);
+            }
+          });
+        }
+        if (combined.length > 0) {
+          geometry = convertGeoJSONToPoints(combined);
+          latLngSource = combined;
+        }
       }
     } else if (Array.isArray(geoFeature.geometry)) {
       // Geometry is directly coordinates (array format)
@@ -491,8 +507,25 @@ const convertGeoJSONFeatureToFeature = (geoFeature: GeoJSONFeature): Feature | n
       ? latLngSource
         .map((pair: number[]) => {
           if (!Array.isArray(pair) || pair.length < 2) return null;
-          let [lng, lat] = pair;
-          if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+          const a = pair[0];
+          const b = pair[1];
+          if (typeof a !== 'number' || typeof b !== 'number') return null;
+
+          // API sometimes returns coordinates as [lng, lat] (GeoJSON standard),
+          // but for some road datasets it can come as [lat, lng].
+          // Auto-detect using valid latitude/longitude ranges.
+          //
+          // If a looks like latitude (<= 90) and b looks like longitude (> 90),
+          // treat pair as [lat, lng]; otherwise default to [lng, lat].
+          let lat: number;
+          let lng: number;
+          if (Math.abs(a) <= 90 && Math.abs(b) > 90 && Math.abs(b) <= 180) {
+            lat = a;
+            lng = b;
+          } else {
+            lng = a;
+            lat = b;
+          }
           
           // Check if coordinates are in UTM format (large numbers > 180)
           if (Math.abs(lng) > 180 || Math.abs(lat) > 180) {
@@ -1116,7 +1149,10 @@ async function processWardFeaturesApiResponse(
           properties: {
             ...baseProps,
             // Preserve ward + file metadata from wrapper item
-            fileType: item.fileType || baseProps.fileType || type,
+            // Important: when caller requests a specific `type` (e.g. "road"),
+            // backend may return features with missing/incorrect fileType.
+            // Force `fileType` to the requested type so UI styling & filtering work reliably.
+            fileType: (type ?? item.fileType ?? baseProps.fileType) || '',
             wardNumber:
               item.wardNumber ||
               baseProps.wardNumber ||

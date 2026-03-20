@@ -68,6 +68,17 @@ export default function PortionDialog({
   const [formData, setFormData] = useState(createEmptyFormState);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [assessmentError, setAssessmentError] = useState<string | null>(null);
+  const [ownerNameError, setOwnerNameError] = useState<string | null>(null);
+  const [waterUsageError, setWaterUsageError] = useState<string | null>(null);
+  const [electricConnectionError, setElectricConnectionError] = useState<string | null>(null);
+  const [occupancyStatusError, setOccupancyStatusError] = useState<string | null>(null);
+  const [constructionTypeError, setConstructionTypeError] = useState<string | null>(null);
+  const [floorUsageError, setFloorUsageError] = useState<string | null>(null);
+  const [floorDetailsError, setFloorDetailsError] = useState<string | null>(null);
+  const [mobileNumberError, setMobileNumberError] = useState<string | null>(null);
+  const [portionImage1Error, setPortionImage1Error] = useState<string | null>(null);
+  const [portionImage2Error, setPortionImage2Error] = useState<string | null>(null);
   const [portionImage1, setPortionImage1] = useState<File | null>(null);
   const [portionImage2, setPortionImage2] = useState<File | null>(null);
   /** Set after first Save Portion (API response); then Portion Image 1/2 are shown and second save uploads images. */
@@ -129,37 +140,149 @@ export default function PortionDialog({
       setPortionImage2(null);
     }
     setError(null);
+    setAssessmentError(null);
+    setOwnerNameError(null);
+    setWaterUsageError(null);
+    setElectricConnectionError(null);
+    setOccupancyStatusError(null);
+    setConstructionTypeError(null);
+    setFloorUsageError(null);
+    setFloorDetailsError(null);
+    setMobileNumberError(null);
+    setPortionImage1Error(null);
+    setPortionImage2Error(null);
   }, [portionToEdit, isOpen, portionIdPreview, buildingId, parcelId]);
 
   const handleChange = (field: string, value: any) => {
     setFormData({ ...formData, [field]: value });
+    // Clear field errors once user starts filling valid values.
+    switch (field) {
+      case 'assessment_no':
+        if (String(value).trim()) setAssessmentError(null);
+        break;
+      case 'owner_name':
+        if (String(value).trim()) setOwnerNameError(null);
+        break;
+      case 'water_usage':
+        if (String(value).trim()) setWaterUsageError(null);
+        break;
+      case 'electric_connection_number':
+        if (String(value).trim()) setElectricConnectionError(null);
+        break;
+      case 'occupancy_status':
+        if (String(value).trim()) setOccupancyStatusError(null);
+        break;
+      case 'construction_type':
+        if (String(value).trim()) setConstructionTypeError(null);
+        break;
+      case 'floor_usage':
+        if (String(value).trim()) setFloorUsageError(null);
+        break;
+      case 'floor_details':
+        if (String(value).trim()) setFloorDetailsError(null);
+        break;
+      case 'mobile_number':
+        if (String(value).trim()) setMobileNumberError(null);
+        break;
+      default:
+        break;
+    }
   };
 
   const handleSave = async () => {
     setIsSaving(true);
     setError(null);
+    setAssessmentError(null);
+    setOwnerNameError(null);
+    setWaterUsageError(null);
+    setElectricConnectionError(null);
+    setOccupancyStatusError(null);
+    setConstructionTypeError(null);
+    setFloorUsageError(null);
+    setFloorDetailsError(null);
+    setMobileNumberError(null);
+    setPortionImage1Error(null);
+    setPortionImage2Error(null);
 
     try {
       const timestamp = new Date().toISOString();
 
       if (!receivedPortionId) {
+        const assessmentNo = String(formData.assessment_no ?? '').trim();
+        const ownerName = String(formData.owner_name ?? '').trim();
+        const waterUsage = String(formData.water_usage ?? '').trim();
+        const electricConnNo = String(formData.electric_connection_number ?? '').trim();
+        const occupancyStatus = String(formData.occupancy_status ?? '').trim();
+        const constructionType = String(formData.construction_type ?? '').trim();
+        const floorUsage = String(formData.floor_usage ?? '').trim();
+        const floorDetails = String(formData.floor_details ?? '').trim();
+        const mobileNumber = String(formData.mobile_number ?? '').trim().replace(/\D/g, '').slice(0, 10);
+
+        const isValidMobile = /^\d{10}$/.test(mobileNumber);
+
+        if (!assessmentNo) {
+          setAssessmentError('Assessment No is required');
+          return;
+        }
+        if (!ownerName) {
+          setOwnerNameError('Owner Name is required');
+          return;
+        }
+        if (!waterUsage) {
+          setWaterUsageError('Water Usage is required');
+          return;
+        }
+        if (!electricConnNo) {
+          setElectricConnectionError('Electric Connection Number is required');
+          return;
+        }
+        if (!occupancyStatus) {
+          setOccupancyStatusError('Occupancy Status is required');
+          return;
+        }
+        if (!constructionType) {
+          setConstructionTypeError('Construction Type is required');
+          return;
+        }
+        if (!floorUsage) {
+          setFloorUsageError('Floor Usage is required');
+          return;
+        }
+        if (!floorDetails) {
+          setFloorDetailsError('Floor Details is required');
+          return;
+        }
+        if (!mobileNumber) {
+          setMobileNumberError('Mobile Number is required');
+          return;
+        }
+        if (!isValidMobile) {
+          setMobileNumberError('Please enter a valid mobile number');
+          return;
+        }
+
+        // Keep sanitized mobile number in state for payload.
+        if (mobileNumber !== formData.mobile_number) {
+          setFormData(prev => ({ ...prev, mobile_number: mobileNumber }));
+        }
+
         // First save: POST portion data, get portion_id from response, show in card and reveal image fields
         const payload: PortionPayload = {
           pclId: formData.parcel_id || '',
           bldId: buildingId,
-          assmNo: formData.assessment_no || undefined,
-          ownName: formData.owner_name || undefined,
-          waterUsg: formData.water_usage || undefined,
+          assmNo: assessmentNo || undefined,
+          ownName: ownerName || undefined,
+          waterUsg: waterUsage || undefined,
           wcnType: formData.water_connection_type || undefined,
           wcnTapNo: formData.water_connection_number || undefined,
-          elcNo: formData.electric_connection_number || undefined,
+          elcNo: electricConnNo || undefined,
           floorNo: formData.floor_no || undefined,
-          occSt: formData.occupancy_status || undefined,
-          consType: formData.construction_type || undefined,
-          flUse: formData.floor_usage || undefined,
-          flDet: formData.floor_details || undefined,
+          occSt: occupancyStatus || undefined,
+          consType: constructionType || undefined,
+          flUse: floorUsage || undefined,
+          flDet: floorDetails || undefined,
           floorAr: formData.floor_area || undefined,
-          mobNo: formData.mobile_number || undefined,
+          mobNo: mobileNumber || undefined,
           gisId: undefined,
           guardian: formData.guardian || undefined,
           gender: formData.gender || undefined,
@@ -195,6 +318,15 @@ export default function PortionDialog({
         window.dispatchEvent(new CustomEvent('dashboardRefresh'));
       } else {
         // Second save: upload portion images with portion_id, then close
+        if (!portionImage1) {
+          setPortionImage1Error('Portion Image 1 is required');
+          return;
+        }
+        if (!portionImage2) {
+          setPortionImage2Error('Portion Image 2 is required');
+          return;
+        }
+
         await uploadPortionAttachments(receivedPortionId, { propertyImage1: portionImage1, propertyImage2: portionImage2 });
         onClose();
       }
@@ -232,17 +364,29 @@ export default function PortionDialog({
               </div>
 
               <div className="space-y-2">
-                <Label>Assessment No</Label>
+                <Label>
+                  Assessment No <span className="text-red-600">*</span>
+                </Label>
                 <Input value={formData.assessment_no} onChange={(e) => handleChange('assessment_no', e.target.value)} placeholder="Existing or NEW" />
+                {assessmentError && (
+                  <p className="text-red-600 text-xs font-medium -mt-1">{assessmentError}</p>
+                )}
               </div>
 
               <div className="space-y-2 col-span-2">
-                <Label>Owner Name</Label>
+                <Label>
+                  Owner Name <span className="text-red-600">*</span>
+                </Label>
                 <Input value={formData.owner_name} onChange={(e) => handleChange('owner_name', e.target.value)} />
+                {ownerNameError && (
+                  <p className="text-red-600 text-xs font-medium -mt-1">{ownerNameError}</p>
+                )}
               </div>
 
               <div className="space-y-2">
-                <Label>Water Usage</Label>
+                <Label>
+                  Water Usage <span className="text-red-600">*</span>
+                </Label>
                 <Select value={formData.water_usage} onValueChange={(value) => handleChange('water_usage', value)}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select usage" />
@@ -253,6 +397,9 @@ export default function PortionDialog({
                     <SelectItem value="Industries">Industries</SelectItem>
                   </SelectContent>
                 </Select>
+                {waterUsageError && (
+                  <p className="text-red-600 text-xs font-medium -mt-1">{waterUsageError}</p>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -274,8 +421,13 @@ export default function PortionDialog({
               </div>
 
               <div className="space-y-2">
-                <Label>Electric Connection Number</Label>
+                <Label>
+                  Electric Connection Number <span className="text-red-600">*</span>
+                </Label>
                 <Input value={formData.electric_connection_number} onChange={(e) => handleChange('electric_connection_number', e.target.value)} />
+                {electricConnectionError && (
+                  <p className="text-red-600 text-xs font-medium -mt-1">{electricConnectionError}</p>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -284,7 +436,9 @@ export default function PortionDialog({
               </div>
 
               <div className="space-y-2">
-                <Label>Occupancy Status</Label>
+                <Label>
+                  Occupancy Status <span className="text-red-600">*</span>
+                </Label>
                 <Select value={formData.occupancy_status} onValueChange={(value) => handleChange('occupancy_status', value)}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select status" />
@@ -294,10 +448,15 @@ export default function PortionDialog({
                     <SelectItem value="Rented">Rented</SelectItem>
                   </SelectContent>
                 </Select>
+                {occupancyStatusError && (
+                  <p className="text-red-600 text-xs font-medium -mt-1">{occupancyStatusError}</p>
+                )}
               </div>
 
               <div className="space-y-2 col-span-2">
-                <Label>Construction Type</Label>
+                <Label>
+                  Construction Type <span className="text-red-600">*</span>
+                </Label>
                 <Select value={formData.construction_type} onValueChange={(value) => handleChange('construction_type', value)}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select type" />
@@ -317,10 +476,15 @@ export default function PortionDialog({
                     <SelectItem value="Others">Others</SelectItem>
                   </SelectContent>
                 </Select>
+                {constructionTypeError && (
+                  <p className="text-red-600 text-xs font-medium -mt-1">{constructionTypeError}</p>
+                )}
               </div>
 
               <div className="space-y-2">
-                <Label>Floor Usage</Label>
+                <Label>
+                  Floor Usage <span className="text-red-600">*</span>
+                </Label>
                 <Select value={formData.floor_usage} onValueChange={(value) => handleChange('floor_usage', value)}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select usage" />
@@ -332,11 +496,19 @@ export default function PortionDialog({
                     <SelectItem value="OTHERS">OTHERS</SelectItem>
                   </SelectContent>
                 </Select>
+                {floorUsageError && (
+                  <p className="text-red-600 text-xs font-medium -mt-1">{floorUsageError}</p>
+                )}
               </div>
 
               <div className="space-y-2">
-                <Label>Floor Details</Label>
+                <Label>
+                  Floor Details <span className="text-red-600">*</span>
+                </Label>
                 <Input value={formData.floor_details} onChange={(e) => handleChange('floor_details', e.target.value)} placeholder="Required if NRESD or OTHERS" />
+                {floorDetailsError && (
+                  <p className="text-red-600 text-xs font-medium -mt-1">{floorDetailsError}</p>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -345,8 +517,21 @@ export default function PortionDialog({
               </div>
 
               <div className="space-y-2">
-                <Label>Mobile Number</Label>
-                <Input type="tel" value={formData.mobile_number} onChange={(e) => handleChange('mobile_number', e.target.value)} maxLength={10} />
+                <Label>
+                  Mobile Number <span className="text-red-600">*</span>
+                </Label>
+                <Input
+                  type="tel"
+                  value={formData.mobile_number}
+                  onChange={(e) => {
+                    const next = e.target.value.replace(/\D/g, '').slice(0, 10);
+                    handleChange('mobile_number', next);
+                  }}
+                  maxLength={10}
+                />
+                {mobileNumberError && (
+                  <p className="text-red-600 text-xs font-medium -mt-1">{mobileNumberError}</p>
+                )}
               </div>
 
               <div className="space-y-2 col-span-2">
@@ -407,21 +592,51 @@ export default function PortionDialog({
             {receivedPortionId && (
               <div className="grid grid-cols-2 gap-4 mt-4">
                 <div className="space-y-2">
-                  <Label>Portion Image 1</Label>
-                  <input type="file" accept="image/*" className="hidden" ref={portionImage1Ref} onChange={(e) => setPortionImage1(e.target.files?.[0] || null)} />
+                  <Label>
+                    Portion Image 1 <span className="text-red-600">*</span>
+                  </Label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    ref={portionImage1Ref}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      setPortionImage1(file);
+                      if (portionImage1Error && file) setPortionImage1Error(null);
+                    }}
+                  />
                   <Button type="button" variant="outline" className="w-full h-20 flex flex-col gap-2" onClick={() => portionImage1Ref.current?.click()}>
                     <Camera className="w-5 h-5 text-slate-400" />
                     <span className="text-xs text-slate-500">{portionImage1?.name || 'Upload'}</span>
                   </Button>
+                  {portionImage1Error && (
+                    <p className="text-red-600 text-xs font-medium -mt-1">{portionImage1Error}</p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Portion Image 2</Label>
-                  <input type="file" accept="image/*" className="hidden" ref={portionImage2Ref} onChange={(e) => setPortionImage2(e.target.files?.[0] || null)} />
+                  <Label>
+                    Portion Image 2 <span className="text-red-600">*</span>
+                  </Label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    ref={portionImage2Ref}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      setPortionImage2(file);
+                      if (portionImage2Error && file) setPortionImage2Error(null);
+                    }}
+                  />
                   <Button type="button" variant="outline" className="w-full h-20 flex flex-col gap-2" onClick={() => portionImage2Ref.current?.click()}>
                     <Camera className="w-5 h-5 text-slate-400" />
                     <span className="text-xs text-slate-500">{portionImage2?.name || 'Upload'}</span>
                   </Button>
+                  {portionImage2Error && (
+                    <p className="text-red-600 text-xs font-medium -mt-1">{portionImage2Error}</p>
+                  )}
                 </div>
               </div>
             )}

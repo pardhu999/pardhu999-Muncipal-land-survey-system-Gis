@@ -63,6 +63,11 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
     const [buildingPhotoFile, setBuildingPhotoFile] = useState<File | null>(null);
     const [permitPhotoFile, setPermitPhotoFile] = useState<File | null>(null);
     const [permitCertificateFile, setPermitCertificateFile] = useState<File | null>(null);
+    const [buildingTypeError, setBuildingTypeError] = useState<string | null>(null);
+    const [assessmentCountError, setAssessmentCountError] = useState<string | null>(null);
+    const [totalFloorsError, setTotalFloorsError] = useState<string | null>(null);
+    const [totalPlinthAreaError, setTotalPlinthAreaError] = useState<string | null>(null);
+    const [buildingPhotoError, setBuildingPhotoError] = useState<string | null>(null);
     const [isCollapsed, setIsCollapsed] = useState(true);
 
     const buildingPhotoInputRef = useRef<HTMLInputElement | null>(null);
@@ -261,6 +266,41 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
 
         // Phase 1: create building in backend (no ID yet)
         const needsBuildingCreate = !existingBuildingId || feature.properties.is_new_local;
+
+        // Field-level validation: required fields must be present before any API call.
+        // This prevents posting partial building data.
+        const buildingType = String(feature.properties.building_type ?? '').trim();
+        const assessmentCount = String(feature.properties.total_assessment_count ?? '').trim();
+        const totalFloors = String(feature.properties.total_floors ?? '').trim();
+        const totalPlinthArea = String(feature.properties.total_plinth_area ?? '').trim();
+
+        setBuildingTypeError(null);
+        setAssessmentCountError(null);
+        setTotalFloorsError(null);
+        setTotalPlinthAreaError(null);
+        setBuildingPhotoError(null);
+
+        if (!buildingType) {
+          setBuildingTypeError('Building Type is required');
+          return false;
+        }
+        if (!assessmentCount) {
+          setAssessmentCountError('Total Assessment Count is required');
+          return false;
+        }
+        if (!totalFloors) {
+          setTotalFloorsError('Total Floors is required');
+          return false;
+        }
+        if (!totalPlinthArea) {
+          setTotalPlinthAreaError('Total Plinth Area is required');
+          return false;
+        }
+        if (!buildingPhotoFile) {
+          setBuildingPhotoError('Building Photo is required');
+          return false;
+        }
+
         if (needsBuildingCreate) {
           if (!feature.geometry || feature.geometry.length === 0) {
             setApiError('Building geometry is missing. Draw the building before submitting.');
@@ -499,10 +539,15 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Building Type</Label>
+              <Label className="text-xs">
+                Building Type <span className="text-red-600">*</span>
+              </Label>
               <Select
                 value={feature.properties.building_type}
-                onValueChange={(value) => handleChange('building_type', value)}
+                onValueChange={(value) => {
+                  handleChange('building_type', value);
+                  if (buildingTypeError && value.trim()) setBuildingTypeError(null);
+                }}
               >
                 <SelectTrigger className="h-9 text-xs">
                   <SelectValue placeholder="Select type" />
@@ -517,6 +562,9 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
                   <SelectItem value="Under construction">Under construction</SelectItem>
                 </SelectContent>
               </Select>
+              {buildingTypeError && (
+                <p className="text-red-600 text-xs font-medium -mt-1">{buildingTypeError}</p>
+              )}
             </div>
 
            
@@ -535,24 +583,40 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Total Assessment Count</Label>
+              <Label className="text-xs">
+                Total Assessment Count <span className="text-red-600">*</span>
+              </Label>
               <Input
                 type="text"
                 value={feature.properties.total_assessment_count || ''}
-                onChange={(e) => handleChange('total_assessment_count', e.target.value)}
+                onChange={(e) => {
+                  handleChange('total_assessment_count', e.target.value);
+                  if (assessmentCountError && e.target.value.trim()) setAssessmentCountError(null);
+                }}
                 className="h-9 text-xs"
               />
+              {assessmentCountError && (
+                <p className="text-red-600 text-xs font-medium -mt-1">{assessmentCountError}</p>
+              )}
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Total Floors</Label>
+              <Label className="text-xs">
+                Total Floors <span className="text-red-600">*</span>
+              </Label>
               <Input
                 type="text"
                 value={feature.properties.total_floors || ''}
-                onChange={(e) => handleChange('total_floors', e.target.value)}
+                onChange={(e) => {
+                  handleChange('total_floors', e.target.value);
+                  if (totalFloorsError && e.target.value.trim()) setTotalFloorsError(null);
+                }}
                 className="h-9 text-xs"
                 placeholder="G for Ground, -1 for Basement, 1-99 for floors"
               />
+              {totalFloorsError && (
+                <p className="text-red-600 text-xs font-medium -mt-1">{totalFloorsError}</p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -622,13 +686,21 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
           <h3 className="text-sm text-slate-700 mb-3">Area Details</h3>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">Total Plinth Area (m²)</Label>
+              <Label className="text-xs">
+                Total Plinth Area (m²) <span className="text-red-600">*</span>
+              </Label>
               <Input
                 type="number"
                 value={feature.properties.total_plinth_area || ''}
-                onChange={(e) => handleChange('total_plinth_area', parseFloat(e.target.value) || 0)}
+                onChange={(e) => {
+                  handleChange('total_plinth_area', parseFloat(e.target.value) || 0);
+                  if (totalPlinthAreaError && e.target.value.toString().trim()) setTotalPlinthAreaError(null);
+                }}
                 className="h-9 text-xs"
               />
+              {totalPlinthAreaError && (
+                <p className="text-red-600 text-xs font-medium -mt-1">{totalPlinthAreaError}</p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -792,13 +864,18 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
           <div>
             <h3 className="text-sm text-slate-700 mb-3">Photos</h3>
             <div className="space-y-2">
-              <Label className="text-xs">Building Photo</Label>
+              <Label className="text-xs">
+                Building Photo <span className="text-red-600">*</span>
+              </Label>
               <input
                 type="file"
                 accept="image/*"
                 className="hidden"
                 ref={buildingPhotoInputRef}
-                onChange={(e) => setBuildingPhotoFile(e.target.files?.[0] ?? null)}
+                onChange={(e) => {
+                  setBuildingPhotoFile(e.target.files?.[0] ?? null);
+                  if (buildingPhotoError && (e.target.files?.[0] ?? null)) setBuildingPhotoError(null);
+                }}
                 disabled={readOnly}
               />
               <Button
@@ -813,6 +890,11 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
                   {buildingPhotoFile?.name || 'Upload'}
                 </span>
               </Button>
+              {buildingPhotoError && (
+                <p className="text-red-600 text-xs font-medium" role="alert">
+                  {buildingPhotoError}
+                </p>
+              )}
             </div>
           </div>
         )}

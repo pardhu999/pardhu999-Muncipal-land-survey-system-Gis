@@ -52,6 +52,34 @@ export function GISMap({ onNavigate }: GISMapProps) {
   const mapRef = useRef<L.Map | null>(null);
   const GEOJSON_PANE = 'geojson-overlay';
 
+  const normalizeRoadMultiLineToLineString = (fc: FeatureCollection): FeatureCollection => {
+    return {
+      ...fc,
+      features: (fc.features || []).map((f: any) => {
+        const geom = f?.geometry;
+        if (!geom) return f;
+
+        // Leaflet renders MultiLineString as separate segments.
+        // Requirement: flatten to a single LineString for roads.
+        if (geom.type === 'MultiLineString' && Array.isArray(geom.coordinates)) {
+          const flattenedCoords = geom.coordinates
+            .flatMap((line: any) => (Array.isArray(line) ? line : []))
+            .filter((p: any) => Array.isArray(p) && p.length >= 2);
+
+          return {
+            ...f,
+            geometry: {
+              type: 'LineString',
+              coordinates: flattenedCoords,
+            },
+          };
+        }
+
+        return f;
+      }),
+    };
+  };
+
   const toggleWardType = (type: string) => {
     setWardTypeVisibility(prev => ({ ...prev, [type]: !prev[type] }));
   };
@@ -141,7 +169,12 @@ export function GISMap({ onNavigate }: GISMapProps) {
           features: collections.flatMap(fc => fc.features || []),
         };
 
-        nextWardGeoLayers[type] = merged;
+        // Normalize roads: convert MultiLineString to LineString
+        if (type === 'road') {
+          nextWardGeoLayers[type] = normalizeRoadMultiLineToLineString(merged);
+        } else {
+          nextWardGeoLayers[type] = merged;
+        }
       });
 
       setWardGeoLayers(nextWardGeoLayers);
@@ -386,19 +419,40 @@ export function GISMap({ onNavigate }: GISMapProps) {
             const styleConfig = {
               ward_boundary: { color: '#3B82F6', weight: 3, fillOpacity: 0.05, fillColor: '#3B82F6' },
               parcel: { color: '#EF4444', weight: 2, fillOpacity: 0.2, fillColor: '#EF4444' },
-              sector: { color: '#10B981', weight: 2, fillOpacity: 0.15, fillColor: '#10B981' },
+              sector: { color: '#93C5FD', weight: 2, fillOpacity: 0.15, fillColor: '#93C5FD' },
               building: { color: '#F97316', weight: 2, fillOpacity: 0.25, fillColor: '#F97316' },
-              road: { color: '#FBBF24', weight: 4, fillOpacity: 0, fillColor: '#FBBF24' }
+              road: { color: '#86EFAC', weight: 4, fillOpacity: 0, fillColor: '#86EFAC' }
             };
 
             const style = styleConfig[type as keyof typeof styleConfig];
+            const roadStyle = styleConfig.road;
+            const sectorStyle = styleConfig.sector;
 
             return (
               <LeafletGeoJSON
                 key={`WARD_${type}`}
                 data={data}
                 pane={GEOJSON_PANE}
-                style={() => ({ ...style, opacity: 1 })}
+                style={(feature: any) => {
+                  // Backend response sometimes mixes/mislabels feature types across
+                  // the requested `type` calls. Ensure road-like and sector-like
+                  // geometries always render with their intended colors.
+                  const props = feature?.properties || {};
+                  const fileType = (props.fileType || '').toString().toLowerCase();
+                  const geomType = feature?.geometry?.type;
+
+                  const looksLikeSector =
+                    fileType.includes('sector') || feature?.type === 'sector';
+
+                  const looksLikeRoad =
+                    geomType === 'LineString' ||
+                    geomType === 'MultiLineString' ||
+                    fileType.includes('road');
+
+                  if (looksLikeSector) return { ...sectorStyle, opacity: 1 };
+                  if (looksLikeRoad) return { ...roadStyle, opacity: 1 };
+                  return { ...style, opacity: 1 };
+                }}
               />
             );
           })}

@@ -16,14 +16,40 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [password, setPassword] = useState('admin123');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setEmailError(null);
+    setPasswordError(null);
     setIsSubmitting(true);
 
     try {
+      const trimmedEmail = email.trim();
+      const trimmedPassword = password.trim();
+
+      let hasValidationError = false;
+
+      // Prevent browser-native "Please fill out this field" by handling empty fields ourselves.
+      if (!trimmedEmail && !trimmedPassword) {
+        setError('Email and Password are required');
+        return;
+      }
+
+      if (!trimmedEmail) {
+        setEmailError('Email is required');
+        hasValidationError = true;
+      }
+      if (!trimmedPassword) {
+        setPasswordError('Password is required');
+        hasValidationError = true;
+      }
+
+      if (hasValidationError) return;
+
       const result: LoginResponse = await apiService.login({ email, password });
 
       if (result.token) {
@@ -84,17 +110,19 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
             Enter your credentials to access the system.
           </CardDescription>
         </CardHeader>
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <CardContent className="space-y-2 pt-0">
             {error && (
               <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
+                <AlertDescription className="text-red-700 font-medium">
+                  {error}
+                </AlertDescription>
               </Alert>
             )}
 
             <div className="space-y-2">
               <Label htmlFor="email" className="text-indigo-700 text-xs font-semibold">
-                Email Address
+                Email Address <span className="text-red-600">*</span>
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-indigo-500">
@@ -105,17 +133,23 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   type="email"
                   autoComplete="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setEmail(next);
+                    if (emailError && next.trim()) setEmailError(null);
+                  }}
                   className="pl-9 bg-gradient-to-br from-blue-50 to-indigo-50 border-indigo-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-indigo-500 focus-visible:ring-2 focus-visible:border-indigo-400 focus-visible:bg-white transition-all rounded-xl h-11"
                   placeholder="admin@system.com"
-                  required
                 />
               </div>
+              {emailError && (
+                <p className="text-red-600 text-xs font-medium -mt-1">{emailError}</p>
+              )}
             </div>
 
             <div className="space-y-1.5 mb-3">
               <Label htmlFor="password" className="text-indigo-700 text-xs font-semibold">
-                Password
+                Password <span className="text-red-600">*</span>
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-indigo-500">
@@ -126,10 +160,13 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setPassword(next);
+                    if (passwordError && next.trim()) setPasswordError(null);
+                  }}
                   className="pl-9 pr-10 bg-gradient-to-br from-blue-50 to-indigo-50 border-indigo-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-indigo-500 focus-visible:ring-2 focus-visible:border-indigo-400 focus-visible:bg-white transition-all rounded-xl h-11"
                   placeholder="••••••••"
-                  required
                 />
                 <button
                   type="button"
@@ -144,6 +181,9 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   )}
                 </button>
               </div>
+              {passwordError && (
+                <p className="text-red-600 text-xs font-medium -mt-1">{passwordError}</p>
+              )}
             </div>
           </CardContent>
           <CardFooter className="flex flex-col gap-3 mt-3 bg-gradient-to-b from-slate-50/50 to-white">

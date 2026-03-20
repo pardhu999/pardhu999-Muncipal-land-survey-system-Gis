@@ -637,7 +637,12 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     const raw =
       feature.properties?.wardNumber ||
       feature.properties?.ward ||
-      feature.properties?.Ward;
+      feature.properties?.Ward ||
+      feature.properties?.WRD_NO ||
+      feature.properties?.WRD_NAME ||
+      feature.properties?.WRD_ID ||
+      feature.properties?.WARD_NO ||
+      feature.properties?.WARD_NAME;
 
     if (!raw) return null;
 
@@ -683,7 +688,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     ...newBuildingFeatures,
   ];
 
-  const handleLoadWards = async () => {
+  const handleLoadWards = async (opts?: { autoSelectFirstWard?: boolean }) => {
+    const autoSelectFirstWard = opts?.autoSelectFirstWard ?? false;
     setIsLoadingWards(true);
     try {
       // 1. Get ward list (single API hit for ward numbers)
@@ -702,15 +708,22 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
 
       setAvailableWardNumbers(extractedWards);
       if (selectedWardNumbers.length === 0) {
+        if (!autoSelectFirstWard) {
+          alert('Please select at least one ward before clicking "Load wards".');
+          return;
+        }
+        // Initial/auto-load: pick the first ward so map has something to show.
         setSelectedWardNumbers([extractedWards[0]]);
       }
+
+      const wardsToLoad = selectedWardNumbers.length > 0 ? selectedWardNumbers : [extractedWards[0]];
 
       // 2. Fetch all layer types for all wards – only time layer API is hit; after this, layer/ward changes are client-side filter only
       const allTypes: Array<'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'> = [
         'ward_boundary', 'parcel', 'sector', 'building', 'road'
       ];
       setIsLoadingBoundaries(true);
-      const allFeatures = await fetchWardFeaturesByTypes(extractedWards, allTypes);
+      const allFeatures = await fetchWardFeaturesByTypes(wardsToLoad, allTypes);
       setWardBoundaryFeatures(allFeatures);
       onFeaturesChangeRef.current(allFeatures);
 
@@ -797,21 +810,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         // Building fetch failed; optional, no popup
       }
 
-      // Show all layers when load succeeds
-      setWardLayerVisibility({
-        ward_boundary: true,
-        parcel: true,
-        sector: true,
-        building: true,
-        road: true,
-      });
-      localStorage.setItem('wardLayerVisibility', JSON.stringify({
-        ward_boundary: true,
-        parcel: true,
-        sector: true,
-        building: true,
-        road: true,
-      }));
+      // Do NOT reset wardLayerVisibility here.
+      // User layer checkbox choices should persist across "Load wards" clicks.
     } catch {
       // Load wards failed; no popup so UX is not interrupted when server is unreachable
     } finally {
@@ -839,7 +839,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   useEffect(() => {
     if (hasAutoLoadedWardsRef.current) return;
     hasAutoLoadedWardsRef.current = true;
-    handleLoadWards();
+    handleLoadWards({ autoSelectFirstWard: true });
   }, []);
 
   // Handle programmatic feature selection from QA/QC view
@@ -1089,6 +1089,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
 
   const handleFeatureClick = async (feature: Feature) => {
     if (String(feature.type) === 'ward_boundary') return; // Don't open details panel for ward boundary
+    if (String(feature.type) === 'road') {
+      // Roads should be visible but not have a "road details" panel.
+      setIsFeaturePanelOpen(false);
+      setSelectedFeature(null);
+      setInfoPopupFeature(null);
+      return;
+    }
 
     // Building: when Info mode is ON, show the Building Info popup AND highlight the building.
     // When Info mode is OFF, just select the building (for highlight / label) without opening the right panel.
@@ -1740,7 +1747,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
                   <input
                     type="text"
-                    placeholder="Search anything..."
+                    placeholder="Search by Parcel / Building Number"
                     value={globalSearchQuery}
                     disabled={globalSearchLoading}
                     onChange={(e) => {
@@ -1810,7 +1817,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Search anything..."
+                placeholder="Search by Parcel / Building Number"
                 value={globalSearchQuery}
                 disabled={globalSearchLoading}
                 onChange={(e) => {
