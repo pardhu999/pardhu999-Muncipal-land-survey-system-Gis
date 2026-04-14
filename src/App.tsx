@@ -3,13 +3,14 @@ import MapView from './components/map/MapView';
 import Qaqcforms from './components/panels/forms/Qaqcforms';
 import Dashboard from './components/panels/forms/Dashboard';
 import { getDashboard, type DashboardQuery, type DashboardResponse } from './api/config/Dashboardapi';
-import { MapIcon, ClipboardCheck, Upload, LogOut, User, Users, LayoutDashboard } from 'lucide-react';
+import { MapIcon, ClipboardCheck, Upload, LogOut, User, Users, LayoutDashboard, Languages } from 'lucide-react';
 import { Feature } from './components/types';
 import { mergePortionFeatures } from './utils/portionFeatures';
 import LoginPage from './components/auth/LoginPage';
 import UserView from './components/user/UserView';
 import UploadView from './components/upload/UploadView';
 import { hasPrivilege } from './constants/api';
+import { logoutUser } from './api/config/logout';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,8 +30,20 @@ import {
   DropdownMenuTrigger
 } from './components/ui/dropdown-menu';
 import { Toaster } from './components/ui/sonner';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select';
 
 export default function App() {
+  type LoginNotice = {
+    title: string;
+    message: string;
+  };
+  type LanguageCode = 'en' | 'hi' | 'te';
+  const LANGUAGE_OPTIONS: { code: LanguageCode; label: string }[] = [
+    { code: 'en', label: 'English' },
+    { code: 'hi', label: 'Hindi' },
+    { code: 'te', label: 'Telugu' },
+  ];
+
   // When the app first loads, keep the user logged in if a valid auth token exists.
   // This shows the login page on first visit (no token), but on refresh during
   // an active session it restores the last tab (default map).
@@ -49,11 +62,22 @@ export default function App() {
     return saved && (VALID_TABS as readonly string[]).includes(saved) ? saved : 'map';
   });
   const [selectedFeatureIdForEdit, setSelectedFeatureIdForEdit] = useState<string | null>(null);
+  const [uiLanguage, setUiLanguage] = useState<LanguageCode>(() => {
+    if (typeof window === 'undefined') return 'en';
+    const savedLanguage = localStorage.getItem('gis_ui_language');
+    return savedLanguage === 'hi' || savedLanguage === 'te' || savedLanguage === 'en' ? savedLanguage : 'en';
+  });
 
   // Persist active tab so refresh keeps user on same page
   useEffect(() => {
     localStorage.setItem('gis_active_tab', activeTab);
   }, [activeTab]);
+  useEffect(() => {
+    localStorage.setItem('gis_ui_language', uiLanguage);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = uiLanguage;
+    }
+  }, [uiLanguage]);
 
   // If user had "data" saved previously, fall back to map.
   useEffect(() => {
@@ -66,6 +90,8 @@ export default function App() {
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
   const [dashboardData, setDashboardData] = useState<DashboardResponse | null>(null);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
+  const [loginNotice, setLoginNotice] = useState<LoginNotice | null>(null);
+  const [authMessage, setAuthMessage] = useState<string | null>(null);
   const [dashboardQuery, setDashboardQuery] = useState<DashboardQuery>(() => {
     if (typeof window === 'undefined') return {};
     try {
@@ -124,6 +150,13 @@ export default function App() {
     window.addEventListener('dashboardRefresh', onRefresh);
     return () => window.removeEventListener('dashboardRefresh', onRefresh);
   }, []);
+  useEffect(() => {
+    if (!loginNotice) return;
+    const timer = window.setTimeout(() => {
+      setLoginNotice(null);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [loginNotice]);
 
   const handleFeaturesChange = (newFeatures: Feature[]) => {
     setFeatures(newFeatures);
@@ -182,28 +215,51 @@ export default function App() {
 
   if (!isAuthenticated) {
     return (
-      <LoginPage
-        onLoginSuccess={(result, email) => {
-          // Allow backend to drive auth; we already stored token in LoginPage if present
-          if (result?.token) {
-            localStorage.setItem('auth_token', result.token);
-          }
-          if (email) {
-            localStorage.setItem('auth_email', email);
-            setUserEmail(email);
-          }
-          // Open map view after login (not dashboard)
-          setActiveTab('map');
-          localStorage.setItem('gis_active_tab', 'map');
-          setIsAuthenticated(true);
-        }}
-      />
+      <>
+        <Toaster position="top-right" />
+        <LoginPage
+          authMessage={authMessage}
+          onLoginSuccess={(result, email) => {
+            setAuthMessage(null);
+            // Allow backend to drive auth; we already stored token in LoginPage if present
+            if (result?.token) {
+              localStorage.setItem('auth_token', result.token);
+            }
+            if (result?.loginLogId != null) {
+              localStorage.setItem('auth_login_log_id', String(result.loginLogId));
+            }
+            if (email) {
+              localStorage.setItem('auth_email', email);
+              setUserEmail(email);
+            }
+            const deviceStatus = result?.deviceStatus || 'WEB_LOGIN';
+            setLoginNotice({
+              title: 'Welcome back!',
+              message: `You are signed in successfully. Device status: ${deviceStatus}.`,
+            });
+            // Open map view after login (not dashboard)
+            setActiveTab('map');
+            localStorage.setItem('gis_active_tab', 'map');
+            setIsAuthenticated(true);
+          }}
+        />
+      </>
     );
   }
 
   return (
     <div className="h-screen w-full overflow-x-hidden flex flex-col bg-slate-50">
-      <Toaster />
+      <Toaster position="top-right" />
+      {loginNotice && (
+        <div className="fixed right-4 top-4 z-[100] w-full max-w-sm rounded-xl border border-emerald-200 bg-white p-4 shadow-xl">
+          <div className="flex items-start gap-3">
+            <div>
+              <p className="text-sm font-semibold text-emerald-700">{loginNotice.title}</p>
+              <p className="mt-1 text-sm text-slate-700">{loginNotice.message}</p>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Portblair-style Header: dark blue, logo + title left, icon row right */}
       <header className="bg-[#1e3a5f] border-b border-[#16304a] px-4 py-2.5 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
@@ -264,6 +320,25 @@ export default function App() {
               </button>
             )}
           </>
+          <div className="flex items-center gap-2 ml-2 mr-1">
+            <Languages className="w-4 h-4 text-white/80" />
+            <Select value={uiLanguage} onValueChange={(value: LanguageCode) => setUiLanguage(value)}>
+              <SelectTrigger
+                size="sm"
+                className="w-[130px] h-9 bg-white/10 border-white/20 text-white data-[placeholder]:text-white/70 hover:bg-white/15"
+                aria-label="Select language"
+              >
+                <SelectValue placeholder="Language" />
+              </SelectTrigger>
+              <SelectContent>
+                {LANGUAGE_OPTIONS.map((language) => (
+                  <SelectItem key={language.code} value={language.code}>
+                    {language.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className="p-2.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors" title="Profile">
@@ -300,19 +375,33 @@ export default function App() {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={async () => {
-                const { apiService } = await import('./api/ApiService');
-                await apiService.logout();
+                let logoutMessage = 'You have been logged out successfully.';
+                try {
+                  const loginLogId = localStorage.getItem('auth_login_log_id');
+                  if (loginLogId) {
+                    const response = await logoutUser(loginLogId);
+                    logoutMessage = response.message || logoutMessage;
+                  } else {
+                    logoutMessage = 'You have been logged out successfully.';
+                  }
+                } catch {
+                  logoutMessage = 'You have been logged out locally. Please try again if needed.';
+                }
+
                 localStorage.removeItem('auth_token');
                 localStorage.removeItem('auth_email');
                 localStorage.removeItem('auth_username');
                 localStorage.removeItem('auth_role');
                 localStorage.removeItem('auth_privileges');
                 localStorage.removeItem('auth_assigned_areas');
+                localStorage.removeItem('auth_login_log_id');
                 localStorage.removeItem('gis_active_tab');
                 setUserEmail(null);
                 setDashboardData(null);
                 setDashboardError(null);
                 setActiveTab('dashboard');
+                setAuthMessage(logoutMessage);
+                setLogoutDialogOpen(false);
                 setIsAuthenticated(false);
               }}
               className="bg-red-600 hover:bg-red-700"

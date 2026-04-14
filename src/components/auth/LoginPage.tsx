@@ -1,17 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '../ui/card';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Button } from '../ui/button';
 import { Alert, AlertDescription } from '../ui/alert';
-import { apiService, type LoginResponse } from '../../api/ApiService';
+import { toast } from 'sonner';
+import { loginUser, type LoginApiResponse } from '../../api/config/loginapi';
+import { saveOfflineLoginRecord, tryOfflineLogin } from '../../utils/offlineAuth';
 import { Mail, Lock, FileText, Eye, EyeOff } from 'lucide-react';
 
 interface LoginPageProps {
   onLoginSuccess: (tokenOrUser: any, email: string) => void;
+  authMessage?: string | null;
 }
 
-export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
+export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProps) {
   const [email, setEmail] = useState('admin@system.com');
   const [password, setPassword] = useState('admin123');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -19,6 +22,13 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const mobileRegex = /^\d{10}$/;
+
+  useEffect(() => {
+    if (!authMessage) return;
+    toast.success(authMessage);
+  }, [authMessage]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,22 +36,24 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
     setEmailError(null);
     setPasswordError(null);
     setIsSubmitting(true);
+    const trimmedEmail = email.trim();
+    const trimmedPassword = password.trim();
 
     try {
-      const trimmedEmail = email.trim();
-      const trimmedPassword = password.trim();
-
       let hasValidationError = false;
 
-      // Prevent browser-native "Please fill out this field" by handling empty fields ourselves.
-      if (!trimmedEmail && !trimmedPassword) {
-        setError('Email and Password are required');
-        return;
-      }
-
       if (!trimmedEmail) {
-        setEmailError('Email is required');
+        setEmailError('Email or Mobile number is required');
         hasValidationError = true;
+      } else {
+        const isMobileInput = /^\d+$/.test(trimmedEmail);
+        if (isMobileInput && !mobileRegex.test(trimmedEmail)) {
+          setEmailError('Enter a valid mobile number');
+          hasValidationError = true;
+        } else if (!isMobileInput && !emailRegex.test(trimmedEmail)) {
+          setEmailError('Enter a valid email address');
+          hasValidationError = true;
+        }
       }
       if (!trimmedPassword) {
         setPasswordError('Password is required');
@@ -50,7 +62,12 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
 
       if (hasValidationError) return;
 
-      const result: LoginResponse = await apiService.login({ email, password });
+      const result: LoginApiResponse = await loginUser({
+        identifier: trimmedEmail,
+        password: trimmedPassword,
+        imeiNumber: null,
+      });
+      await saveOfflineLoginRecord(trimmedEmail, trimmedPassword, result);
 
       if (result.token) {
         localStorage.setItem('auth_token', result.token);
@@ -67,9 +84,45 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
       if (Array.isArray(result.assignedAreas)) {
         localStorage.setItem('auth_assigned_areas', JSON.stringify(result.assignedAreas));
       }
+      if (result.loginLogId != null) {
+        localStorage.setItem('auth_login_log_id', String(result.loginLogId));
+      }
 
       onLoginSuccess(result, result.username ?? email);
     } catch (err) {
+      const normalizedError =
+        err instanceof Error ? err.message.toLowerCase() : '';
+      const isConnectivityIssue =
+        !navigator.onLine ||
+        normalizedError.includes('unable to connect') ||
+        normalizedError.includes('failed to fetch') ||
+        normalizedError.includes('network');
+
+      if (isConnectivityIssue) {
+        const offlineResult = await tryOfflineLogin(trimmedEmail, trimmedPassword);
+        if (offlineResult?.token) {
+          if (offlineResult.username != null) {
+            localStorage.setItem('auth_username', offlineResult.username);
+          }
+          if (offlineResult.role != null) {
+            localStorage.setItem('auth_role', offlineResult.role);
+          }
+          if (Array.isArray(offlineResult.privileges)) {
+            localStorage.setItem('auth_privileges', JSON.stringify(offlineResult.privileges));
+          }
+          if (Array.isArray(offlineResult.assignedAreas)) {
+            localStorage.setItem('auth_assigned_areas', JSON.stringify(offlineResult.assignedAreas));
+          }
+          if (offlineResult.loginLogId != null) {
+            localStorage.setItem('auth_login_log_id', String(offlineResult.loginLogId));
+          }
+          localStorage.setItem('auth_token', offlineResult.token);
+          toast.success('Offline login successful');
+          onLoginSuccess(offlineResult, offlineResult.username ?? trimmedEmail);
+          return;
+        }
+      }
+
       setError(
         err instanceof Error
           ? err.message
@@ -122,7 +175,7 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
 
             <div className="space-y-2">
               <Label htmlFor="email" className="text-indigo-700 text-xs font-semibold">
-                Email Address <span className="text-red-600">*</span>
+                Email or Mobile Number <span className="text-red-600">*</span>
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-indigo-500">
@@ -130,7 +183,7 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
                 </span>
                 <Input
                   id="email"
-                  type="email"
+                  type="text"
                   autoComplete="email"
                   value={email}
                   onChange={(e) => {
@@ -139,7 +192,7 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
                     if (emailError && next.trim()) setEmailError(null);
                   }}
                   className="pl-9 bg-gradient-to-br from-blue-50 to-indigo-50 border-indigo-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-indigo-500 focus-visible:ring-2 focus-visible:border-indigo-400 focus-visible:bg-white transition-all rounded-xl h-11"
-                  placeholder="admin@system.com"
+                  placeholder="Enter email or mobile number"
                 />
               </div>
               {emailError && (

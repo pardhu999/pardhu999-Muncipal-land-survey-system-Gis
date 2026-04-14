@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
-import { Search, Plus, Pencil, Key, RotateCw, Info, Eye, EyeOff, Trash2 } from 'lucide-react';
+import { Search, Plus, Pencil, Key, RotateCw, Eye, EyeOff, Trash2, ClipboardList, LogIn, LogOut, Clock3, Download } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -39,7 +40,8 @@ import {
   TableHeader,
   TableRow,
 } from '../ui/table';
-import { createUser, getUsers, updateUserStatus, resetUserPassword, deleteUser, updateUser } from '../../api/config/Userapi';
+import { Card, CardContent } from '../ui/card';
+import { createUser, getUsers, updateUserStatus, resetUserPassword, deleteUser, updateUser, getUserLoginLogs, type UserLoginLogItem } from '../../api/config/Userapi';
 import { hasPrivilege, getFriendlyApiError } from '../../constants/api';
 
 export interface UserRow {
@@ -73,6 +75,11 @@ export default function UserView() {
   const [userContactError, setUserContactError] = useState<string | null>(null);
   const [usersLoading, setUsersLoading] = useState(true);
   const [usersError, setUsersError] = useState<string | null>(null);
+  const [exportingLogs, setExportingLogs] = useState(false);
+  const [selectedLogsUser, setSelectedLogsUser] = useState<UserRow | null>(null);
+  const [userLogs, setUserLogs] = useState<UserLoginLogItem[]>([]);
+  const [userLogsLoading, setUserLogsLoading] = useState(false);
+  const [userLogsError, setUserLogsError] = useState<string | null>(null);
 
   const canReadUser = hasPrivilege('USER_READ');
   const canCreateUser = hasPrivilege('USER_CREATE');
@@ -81,6 +88,19 @@ export default function UserView() {
 
   const sanitizeContactNo = (value: string) => value.replace(/\D/g, '').slice(0, 10);
   const isValidContactNo = (value: string) => /^\d{10}$/.test(value.trim());
+  const formatLogDateTime = (value: string | null): string => {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+  };
 
   useEffect(() => {
     if (!canReadUser) return;
@@ -114,6 +134,38 @@ export default function UserView() {
     };
     loadUsers();
   }, [canReadUser]);
+
+  useEffect(() => {
+    if (!selectedLogsUser) {
+      setUserLogs([]);
+      setUserLogsError(null);
+      return;
+    }
+
+    let isCancelled = false;
+    setUserLogsLoading(true);
+    setUserLogsError(null);
+
+    getUserLoginLogs(selectedLogsUser.id)
+      .then((logs) => {
+        if (isCancelled) return;
+        setUserLogs(Array.isArray(logs) ? logs : []);
+      })
+      .catch((err) => {
+        if (isCancelled) return;
+        setUserLogs([]);
+        setUserLogsError(getFriendlyApiError(err, 'Unable to load user login logs.'));
+      })
+      .finally(() => {
+        if (!isCancelled) {
+          setUserLogsLoading(false);
+        }
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [selectedLogsUser]);
 
   const resetUserEntryForm = () => {
     setFullName('');
@@ -193,6 +245,83 @@ export default function UserView() {
         u.userName.toLowerCase().includes(search.toLowerCase()) ||
         u.emailId.toLowerCase().includes(search.toLowerCase()))
   );
+
+  const handleExportUsers = async () => {
+    if (users.length === 0) {
+      toast.error('No users available to export logs');
+      return;
+    }
+
+    setExportingLogs(true);
+    try {
+      const headers = [
+        'Name',
+        'Username',
+        'Device Status',
+        'IMEI Number',
+        'Login Time',
+        'Logout Time',
+      ];
+      const workbook = XLSX.utils.book_new();
+      const usedSheetNames = new Set<string>();
+      const toSheetName = (value: string): string => {
+        const cleaned = value.replace(/[:\\/?*\[\]]/g, '').trim() || 'User';
+        const base = cleaned.slice(0, 31);
+        let candidate = base;
+        let suffix = 1;
+        while (usedSheetNames.has(candidate)) {
+          const suffixText = `_${suffix}`;
+          candidate = `${base.slice(0, Math.max(0, 31 - suffixText.length))}${suffixText}`;
+          suffix += 1;
+        }
+        usedSheetNames.add(candidate);
+        return candidate;
+      };
+
+      let totalLogs = 0;
+      const results = await Promise.allSettled(
+        users.map(async (user) => {
+          const logs = await getUserLoginLogs(user.id);
+          return { user, logs };
+        })
+      );
+
+      results.forEach((result) => {
+        if (result.status !== 'fulfilled') return;
+        const { user, logs } = result.value;
+        const sheetRows = logs.map((log) => [
+            user.name || '—',
+            log.username || user.userName || '—',
+            log.deviceStatus || '—',
+            log.imeiNumber || 'N/A',
+            formatLogDateTime(log.loginTime),
+            log.logoutTime ? formatLogDateTime(log.logoutTime) : 'Not logged out yet',
+          ]);
+
+        if (sheetRows.length === 0) {
+          return;
+        }
+
+        totalLogs += sheetRows.length;
+        const worksheetData = [headers, ...sheetRows];
+        const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
+        XLSX.utils.book_append_sheet(workbook, worksheet, toSheetName(user.name || user.userName || `User_${user.id}`));
+      });
+
+      if (totalLogs === 0) {
+        toast.error('No login logs available to export');
+        return;
+      }
+
+      const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      XLSX.writeFile(workbook, `user-login-logs-${timestamp}.xlsx`);
+      toast.success('User login logs exported worksheet-wise');
+    } catch {
+      toast.error('Failed to export user login logs');
+    } finally {
+      setExportingLogs(false);
+    }
+  };
 
 
   // Status change: popup with No (false) and Yes (true), then PUT /api/users/{id}/status?isActive=
@@ -398,7 +527,17 @@ export default function UserView() {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-8 px-3 text-sm border-slate-300 text-slate-700 hover:bg-slate-50"
+            onClick={() => void handleExportUsers()}
+            disabled={exportingLogs}
+          >
+            <Download className="w-3.5 h-3.5 mr-1.5" />
+            {exportingLogs ? 'Exporting...' : 'Export'}
+          </Button>
           <div className="text-sm text-slate-700">
             <span className="font-medium">User</span>
           </div>
@@ -670,6 +809,112 @@ export default function UserView() {
         </DialogContent>
       </Dialog>
 
+      <Dialog
+        open={!!selectedLogsUser}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedLogsUser(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-2xl rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
+            <DialogTitle className="text-lg font-semibold text-slate-800">User Login Logs</DialogTitle>
+            {selectedLogsUser && (
+              <p className="text-sm text-slate-500">
+                {selectedLogsUser.name} ({selectedLogsUser.emailId || selectedLogsUser.userName})
+              </p>
+            )}
+          </DialogHeader>
+          <div className="px-6 py-5 max-h-[70vh] overflow-y-auto">
+            {userLogsLoading ? (
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-600">
+                Loading user login logs...
+              </div>
+            ) : userLogsError ? (
+              <div className="rounded-lg border border-red-200 bg-red-50 p-8 text-center text-sm text-red-600">
+                {userLogsError}
+              </div>
+            ) : userLogs.length > 0 ? (
+              <div className="grid gap-4">
+                {userLogs.map((log) => {
+                  const isLoggedOut = !!log.logoutTime;
+                  return (
+                    <Card key={log.id} className="border-slate-200 shadow-sm">
+                      <CardContent className="p-4">
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                          <div className="flex items-start gap-3">
+                            <div
+                              className={`mt-0.5 flex h-11 w-11 items-center justify-center rounded-full ${
+                                isLoggedOut ? 'bg-orange-50 text-orange-600' : 'bg-emerald-50 text-emerald-600'
+                              }`}
+                            >
+                              {isLoggedOut ? <LogOut className="h-5 w-5" /> : <LogIn className="h-5 w-5" />}
+                            </div>
+                            <div className="space-y-1">
+                              <p className="text-base font-semibold text-slate-800">Login Activity</p>
+                              <div className="grid gap-1 text-sm text-slate-700">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-medium text-slate-500">Name</span>
+                                  <span>{selectedLogsUser?.name || '—'}</span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-medium text-slate-500">Username</span>
+                                  <span>{log.username || '—'}</span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-medium text-slate-500">Device Status</span>
+                                  <span>{log.deviceStatus || '—'}</span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-medium text-slate-500">IMEI</span>
+                                  <span>{log.imeiNumber || 'N/A'}</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="grid gap-2 text-sm text-slate-700 sm:min-w-[260px]">
+                            <div className="flex items-center gap-2">
+                              <Clock3 className="h-4 w-4 text-slate-400" />
+                              <span className="text-xs font-medium text-slate-500">Login Time</span>
+                              <span>{formatLogDateTime(log.loginTime)}</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Clock3 className="h-4 w-4 text-slate-400" />
+                              <span className="text-xs font-medium text-slate-500">Logout Time</span>
+                              <span>{formatLogDateTime(log.logoutTime)}</span>
+                            </div>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
+                <ClipboardList className="mx-auto mb-3 h-10 w-10 text-slate-400" />
+                <p className="text-sm font-medium text-slate-700">No login logs available</p>
+                <p className="mt-1 text-sm text-slate-500">
+                  User login and logout records will be shown here in punch-in and punch-out style.
+                </p>
+              </div>
+            )}
+          </div>
+          <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50">
+            <Button
+              type="button"
+              variant="outline"
+              className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
+              onClick={() => setSelectedLogsUser(null)}
+            >
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Table */}
       <div className="flex-1 overflow-auto p-4">
         <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
@@ -737,6 +982,17 @@ export default function UserView() {
                           onClick={() => openEditPopup(row)}
                         >
                           <Pencil className="w-4 h-4" />
+                        </Button>
+                      )}
+                      {canReadUser && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-violet-600 hover:bg-violet-50"
+                          title="User Login Logs"
+                          onClick={() => setSelectedLogsUser(row)}
+                        >
+                          <ClipboardList className="w-4 h-4" />
                         </Button>
                       )}
                       {canUpdateUser && (
