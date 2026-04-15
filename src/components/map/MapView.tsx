@@ -242,6 +242,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [drawMode, setDrawMode] = useState<DrawMode>(null);
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [isFeaturePanelOpen, setIsFeaturePanelOpen] = useState(false);
+  // Default to OpenStreetMap so users see a standard street map on first load.
   const [baseMap, setBaseMap] = useState<'osm' | 'satellite' | 'streets'>('osm');
   const [showWelcome, setShowWelcome] = useState(() => {
     // Show welcome guide only on first visit
@@ -375,7 +376,15 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     const saved = localStorage.getItem('wardLayerVisibility');
     if (saved) {
       try {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved) as Partial<WardLayerVisibility>;
+        // Always start with ward boundary visible after refresh/login.
+        return {
+          ward_boundary: true,
+          parcel: Boolean(parsed.parcel),
+          sector: Boolean(parsed.sector),
+          building: Boolean(parsed.building),
+          road: Boolean(parsed.road),
+        };
       } catch {
         return {
           ward_boundary: true,
@@ -690,6 +699,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
 
   const handleLoadWards = async (opts?: { autoSelectFirstWard?: boolean }) => {
     const autoSelectFirstWard = opts?.autoSelectFirstWard ?? false;
+    if (autoSelectFirstWard) {
+      setWardLayerVisibility(prev => {
+        const updated = { ...prev, ward_boundary: true };
+        localStorage.setItem('wardLayerVisibility', JSON.stringify(updated));
+        return updated;
+      });
+    }
     setIsLoadingWards(true);
     try {
       // 1. Get ward list (single API hit for ward numbers)
