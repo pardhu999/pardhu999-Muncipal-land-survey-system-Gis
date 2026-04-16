@@ -34,6 +34,7 @@ const defaultWardLayerVisibility: WardLayerVisibility = {
   sector: true,
   building: false,
   road: false,
+  open_land: false,
 };
 
 const ICON_BTN =
@@ -356,6 +357,7 @@ export default function MapLeftToolbar({
                           { key: 'sector' as const, label: 'Sector' },
                           { key: 'building' as const, label: 'Building' },
                           { key: 'road' as const, label: 'Road' },
+                          { key: 'open_land' as const, label: 'Open land' },
                         ]).map(({ key, label }) => (
                           <label key={key} className="flex items-center gap-2 cursor-pointer text-sm text-slate-700">
                             <Checkbox

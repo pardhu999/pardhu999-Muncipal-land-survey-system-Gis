@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import LayerPanel from '../panels/LayerPanel';
 import MapLeftToolbar from './MapLeftToolbar';
 import { type WardLayerVisibility, type WardLayerKey } from './MapToolbar';
@@ -31,6 +31,7 @@ import {
   getParcelById,
   updateParcel,
   uploadParcelAttachments,
+  uploadParcelVideo,
   type ParcelResponse
 } from '../../api/config/parcelapi';
 import {
@@ -46,6 +47,7 @@ import {
 import { createAssignArea, getAssignAreas, getUsersByRole, assignAreaToUsers, deleteAssignArea, type AssignAreaRecord, type UserByRoleItem } from '../../api/config/Assignarea';
 import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } from '../../api/config/Gobalsearch';
 import { getPortionsByFloor, updatePortion, uploadPortionAttachments, type PortionDetailsResponse, type PortionPayload, type PortionUploadAttachmentsParams } from '../../api/config/Portionapi';
+import { getOpenLands, getOpenLandById, updateOpenLand, uploadOpenLandMedia, deleteOpenLand, type OpenLandData, type OpenLandRecord } from '../../api/config/openlandapi';
 import { getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 import { isPointInPolygonLatLng } from '../../utils/geometry';
 import { Input } from '../ui/input';
@@ -276,6 +278,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [photoPreviewError, setPhotoPreviewError] = useState<string | null>(null);
   const [photoPreviewLoading, setPhotoPreviewLoading] = useState(false);
   const photoObjectUrlRef = useRef<string | null>(null);
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
+  const [videoPreviewError, setVideoPreviewError] = useState<string | null>(null);
+  const [videoPreviewLoading, setVideoPreviewLoading] = useState(false);
+  const videoObjectUrlRef = useRef<string | null>(null);
+  const [openLandDeleteConfirmOpen, setOpenLandDeleteConfirmOpen] = useState(false);
+  const [openLandDeleteError, setOpenLandDeleteError] = useState<string | null>(null);
+  const [isOpenLandDeleting, setIsOpenLandDeleting] = useState(false);
   const [globalSearchQuery, setGlobalSearchQuery] = useState('');
   const [globalSearchLoading, setGlobalSearchLoading] = useState(false);
   const [globalSearchError, setGlobalSearchError] = useState<string | null>(null);
@@ -283,12 +292,26 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
 
   const openPhotoPreview = useCallback(async (url: string) => {
     if (!url) return;
+    const shouldUseAuthFetch = (() => {
+      try {
+        const target = new URL(url);
+        const api = new URL(API_BASE_URL);
+        return target.origin === api.origin;
+      } catch {
+        return false;
+      }
+    })();
     setPhotoPreviewError(null);
     setPhotoPreviewLoading(true);
     try {
       if (photoObjectUrlRef.current) {
         URL.revokeObjectURL(photoObjectUrlRef.current);
         photoObjectUrlRef.current = null;
+      }
+      // External URLs (e.g. Azure Blob) should be previewed directly without auth headers.
+      if (!shouldUseAuthFetch) {
+        setPhotoPreviewUrl(url);
+        return;
       }
       const response = await fetch(url, {
         method: 'GET',
@@ -306,9 +329,54 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       setPhotoPreviewUrl(objectUrl);
     } catch (err) {
       console.error('Failed to load preview image', err);
-      setPhotoPreviewError('Unable to load image. You can still open it in a new tab.');
+      setPhotoPreviewError('Unable to load image preview.');
     } finally {
       setPhotoPreviewLoading(false);
+    }
+  }, []);
+
+  const openVideoPreview = useCallback(async (url: string) => {
+    if (!url) return;
+    const shouldUseAuthFetch = (() => {
+      try {
+        const target = new URL(url);
+        const api = new URL(API_BASE_URL);
+        return target.origin === api.origin;
+      } catch {
+        return false;
+      }
+    })();
+    setVideoPreviewError(null);
+    setVideoPreviewLoading(true);
+    try {
+      if (videoObjectUrlRef.current) {
+        URL.revokeObjectURL(videoObjectUrlRef.current);
+        videoObjectUrlRef.current = null;
+      }
+      // External URLs (e.g. Azure Blob) should be previewed directly without auth headers.
+      if (!shouldUseAuthFetch) {
+        setVideoPreviewUrl(url);
+        return;
+      }
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          accept: '*/*',
+          ...getAuthHeaders(),
+        },
+      });
+      if (!response.ok) {
+        throw new Error('Failed to load video');
+      }
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      videoObjectUrlRef.current = objectUrl;
+      setVideoPreviewUrl(objectUrl);
+    } catch (err) {
+      console.error('Failed to load preview video', err);
+      setVideoPreviewError('Unable to load video preview.');
+    } finally {
+      setVideoPreviewLoading(false);
     }
   }, []);
 
@@ -363,6 +431,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       setParcelInfoDetails(null);
       setParcelInfoError(null);
       setIsParcelInfoLoading(false);
+      setOpenLandInfoDetails(null);
+      setOpenLandInfoError(null);
     }
   };
   const [isLoadingGeoJSON, setIsLoadingGeoJSON] = useState(false);
@@ -371,7 +441,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [tileLayerUrl, setTileLayerUrl] = useState<string | null>(null);
   const [tileLayerMaxZoom, setTileLayerMaxZoom] = useState<number | null>(null);
 
-  // Map Layers: ward boundary, parcel, sector, building, road (from /api/geojson)
+  // Map Layers: ward boundary, parcel, sector, building, road, open land (from /api/geojson)
   const [wardLayerVisibility, setWardLayerVisibility] = useState<WardLayerVisibility>(() => {
     const saved = localStorage.getItem('wardLayerVisibility');
     if (saved) {
@@ -384,6 +454,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           sector: Boolean(parsed.sector),
           building: Boolean(parsed.building),
           road: Boolean(parsed.road),
+          open_land: Boolean(parsed.open_land),
         };
       } catch {
         return {
@@ -392,6 +463,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           sector: false,
           building: false,
           road: false,
+          open_land: false,
         };
       }
     }
@@ -401,6 +473,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       sector: true,
       building: false,
       road: false,
+      open_land: false,
     };
   });
   const [selectedWardNumbers, setSelectedWardNumbers] = useState<number[]>([]);
@@ -410,6 +483,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [isLoadingBoundaries, setIsLoadingBoundaries] = useState(false);
   const [newParcelFeatures, setNewParcelFeatures] = useState<Feature[]>([]);
   const [newBuildingFeatures, setNewBuildingFeatures] = useState<Feature[]>([]);
+  const [openLandFeatures, setOpenLandFeatures] = useState<Feature[]>([]);
+  const [openLandInfoDetails, setOpenLandInfoDetails] = useState<OpenLandRecord | null>(null);
+  const [isOpenLandInfoLoading, setIsOpenLandInfoLoading] = useState(false);
+  const [openLandInfoError, setOpenLandInfoError] = useState<string | null>(null);
   const [buildingInfoDetails, setBuildingInfoDetails] = useState<BuildingDetailsResponse | null>(null);
   const [isBuildingInfoLoading, setIsBuildingInfoLoading] = useState(false);
   const [buildingInfoError, setBuildingInfoError] = useState<string | null>(null);
@@ -419,10 +496,16 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [showDetailsCard, setShowDetailsCard] = useState(false);
   const [editingBuildingDetails, setEditingBuildingDetails] = useState<BuildingDetailsResponse | null>(null);
   const [editingParcelDetails, setEditingParcelDetails] = useState<ParcelResponse | null>(null);
+  const [editingOpenLandDetails, setEditingOpenLandDetails] = useState<OpenLandData | null>(null);
   const [isDetailsUpdating, setIsDetailsUpdating] = useState(false);
   const [detailsUpdateError, setDetailsUpdateError] = useState<string | null>(null);
   const [isParcelPhotoUploading, setIsParcelPhotoUploading] = useState(false);
+  const [isParcelVideoUploading, setIsParcelVideoUploading] = useState(false);
   const [isBuildingPhotoUploading, setIsBuildingPhotoUploading] = useState(false);
+  const [isOpenLandMediaUploading, setIsOpenLandMediaUploading] = useState(false);
+  const [pendingParcelVideo, setPendingParcelVideo] = useState<File | null>(null);
+  const [pendingOpenLandPhoto, setPendingOpenLandPhoto] = useState<File | null>(null);
+  const [pendingOpenLandVideo, setPendingOpenLandVideo] = useState<File | null>(null);
   const [buildingPortions, setBuildingPortions] = useState<PortionByBuildingItem[]>([]);
   const [isBuildingPortionsLoading, setIsBuildingPortionsLoading] = useState(false);
   const [buildingPortionsError, setBuildingPortionsError] = useState<string | null>(null);
@@ -439,7 +522,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [portionDetailsUpdating, setPortionDetailsUpdating] = useState(false);
   const mapCanvasRef = useRef<MapCanvasRef>(null);
   const parcelPhotoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const parcelVideoFileInputRef = useRef<HTMLInputElement | null>(null);
   const buildingPhotoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const openLandPhotoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const openLandVideoFileInputRef = useRef<HTMLInputElement | null>(null);
   const [portionPhotoUploadingKey, setPortionPhotoUploadingKey] = useState<string | null>(null);
   const portionPhotoInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const onFeaturesChangeRef = useRef(onFeaturesChange);
@@ -458,16 +544,23 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       if (infoPopupFeature?.type === 'building' && buildingInfoDetails) {
         setEditingBuildingDetails({ ...buildingInfoDetails });
         setEditingParcelDetails(null);
+        setEditingOpenLandDetails(null);
       } else if (infoPopupFeature?.type === 'parcel' && parcelInfoDetails) {
         setEditingParcelDetails({ ...parcelInfoDetails });
         setEditingBuildingDetails(null);
+        setEditingOpenLandDetails(null);
+      } else if (String(infoPopupFeature?.type) === 'open_land' && openLandInfoDetails?.data) {
+        setEditingOpenLandDetails({ ...openLandInfoDetails.data });
+        setEditingBuildingDetails(null);
+        setEditingParcelDetails(null);
       }
     } else {
       setEditingBuildingDetails(null);
       setEditingParcelDetails(null);
+      setEditingOpenLandDetails(null);
       setDetailsUpdateError(null);
     }
-  }, [showDetailsCard, infoPopupFeature?.type, buildingInfoDetails, parcelInfoDetails]);
+  }, [showDetailsCard, infoPopupFeature?.type, buildingInfoDetails, parcelInfoDetails, openLandInfoDetails?.data]);
 
   // Load building portions for Property Details modal (bottom Portion List)
   useEffect(() => {
@@ -632,6 +725,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       localStorage.setItem('wardLayerVisibility', JSON.stringify(updated));
       return updated;
     });
+    // When open land is turned on, zoom the map to the first valid open land feature
+    if (layer === 'open_land' && visible && openLandFeatures.length > 0) {
+      const first = openLandFeatures.find(f => f.latLngGeometry && f.latLngGeometry.length > 0);
+      if (first?.latLngGeometry) {
+        mapCanvasRef.current?.flyToLatLng?.(first.latLngGeometry[0]);
+      }
+    }
   };
 
   const handleSelectedWardNumbersChange = (wards: number[]) => {
@@ -672,30 +772,48 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   };
 
   // Filter loaded ward features by selected wards and visible layer types (no API call – client-side only)
-  const visibleTypes: Array<'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'> = [];
-  if (wardLayerVisibility.ward_boundary) visibleTypes.push('ward_boundary');
-  if (wardLayerVisibility.parcel) visibleTypes.push('parcel');
-  if (wardLayerVisibility.sector) visibleTypes.push('sector');
-  if (wardLayerVisibility.building) visibleTypes.push('building');
-  if (wardLayerVisibility.road) visibleTypes.push('road');
+  // NOTE: memoize so opening Info (state-only render) doesn't rebuild Leaflet layers via new array references.
+  const filteredFeatures = useMemo(() => {
+    const visibleTypes: Array<'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road' | 'open_land'> = [];
+    if (wardLayerVisibility.ward_boundary) visibleTypes.push('ward_boundary');
+    if (wardLayerVisibility.parcel) visibleTypes.push('parcel');
+    if (wardLayerVisibility.sector) visibleTypes.push('sector');
+    if (wardLayerVisibility.building) visibleTypes.push('building');
+    if (wardLayerVisibility.road) visibleTypes.push('road');
+    if (wardLayerVisibility.open_land) visibleTypes.push('open_land');
 
-  const visibleWardFeatures = wardBoundaryFeatures.filter(f => {
-    const wardNum = getFeatureWardNumber(f);
-    if (wardNum === null || !selectedWardNumbers.includes(wardNum)) return false;
-    const fType = (f.properties?.fileType || f.type || '').toString().toLowerCase();
-    if (!fType) return false;
-    return visibleTypes.some(t => fType.includes(t) || t.includes(fType));
-  });
+    const visibleWardFeatures = wardBoundaryFeatures.filter(f => {
+      const wardNum = getFeatureWardNumber(f);
+      if (wardNum === null || !selectedWardNumbers.includes(wardNum)) return false;
+      const fType = (f.properties?.fileType || f.type || '').toString().toLowerCase();
+      if (!fType) return false;
+      return visibleTypes.some(t => fType.includes(t) || t.includes(fType));
+    });
 
-  const locallyDrawnFeatures = features.filter(f =>
-    !wardBoundaryFeatures.some(wf => wf.id === f.id)
-  );
-  const filteredFeatures = [
-    ...visibleWardFeatures,
-    ...locallyDrawnFeatures,
-    ...newParcelFeatures,
-    ...newBuildingFeatures,
-  ];
+    const wardIds = new Set(wardBoundaryFeatures.map(wf => String(wf.id)));
+    const locallyDrawnFeatures = features.filter(f => !wardIds.has(String(f.id)));
+
+    return [
+      ...visibleWardFeatures,
+      ...locallyDrawnFeatures,
+      ...newParcelFeatures,
+      ...newBuildingFeatures,
+      ...(wardLayerVisibility.open_land ? openLandFeatures : []),
+    ];
+  }, [
+    wardLayerVisibility.ward_boundary,
+    wardLayerVisibility.parcel,
+    wardLayerVisibility.sector,
+    wardLayerVisibility.building,
+    wardLayerVisibility.road,
+    wardLayerVisibility.open_land,
+    wardBoundaryFeatures,
+    selectedWardNumbers,
+    features,
+    newParcelFeatures,
+    newBuildingFeatures,
+    openLandFeatures,
+  ]);
 
   const handleLoadWards = async (opts?: { autoSelectFirstWard?: boolean }) => {
     const autoSelectFirstWard = opts?.autoSelectFirstWard ?? false;
@@ -826,6 +944,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         // Building fetch failed; optional, no popup
       }
 
+      // 5. Fetch open lands — handled by a dedicated useEffect below
+
       // Do NOT reset wardLayerVisibility here.
       // User layer checkbox choices should persist across "Load wards" clicks.
     } catch {
@@ -856,6 +976,59 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     if (hasAutoLoadedWardsRef.current) return;
     hasAutoLoadedWardsRef.current = true;
     handleLoadWards({ autoSelectFirstWard: true });
+  }, []);
+
+  // Fetch open land features independently — not tied to ward selection
+  useEffect(() => {
+    const buildOpenLandFeatures = async () => {
+      try {
+        const openLands = await getOpenLands();
+        const olFeatures: Feature[] = openLands
+          .filter(ol => ol.data?.geometry?.coordinates && Array.isArray(ol.data.geometry.coordinates))
+          .flatMap(ol => {
+            const geom = ol.data.geometry;
+            let rings: number[][][] = [];
+            if (geom.type === 'MultiPolygon') {
+              rings = (geom.coordinates as number[][][][]).flatMap(poly => poly);
+            } else {
+              rings = geom.coordinates as unknown as number[][][];
+            }
+            return rings.map((ring, ringIdx) => {
+              const validCoords = ring.filter(
+                (c): c is [number, number] =>
+                  Array.isArray(c) && c.length >= 2 &&
+                  c[0] != null && c[1] != null &&
+                  isFinite(c[0]) && isFinite(c[1]) &&
+                  c[0] >= -180 && c[0] <= 180 &&
+                  c[1] >= -90  && c[1] <= 90
+              );
+              const latLngGeometry: [number, number][] = validCoords.map(([lng, lat]) => [lat, lng]);
+              return {
+                id: ringIdx === 0 ? ol.data.openLandId : `${ol.data.openLandId}_${ringIdx}`,
+                type: 'open_land' as const,
+                geometry: validCoords.map(([lng, lat]) => ({ x: lng, y: lat })),
+                latLngGeometry,
+                area: 0,
+                properties: {
+                  open_land_id: ol.data.openLandId,
+                  plotNumber: ol.data.plotNumber,
+                  type: ol.data.type,
+                  description: ol.data.description,
+                  latLong: ol.data.latLong,
+                  remarks: ol.data.remarks,
+                  fileType: 'open_land',
+                },
+                status: 'approved' as const,
+                coordinateSystem: 'wgs84' as const,
+              };
+            }).filter(f => f.latLngGeometry.length >= 3);
+          });
+        setOpenLandFeatures(olFeatures);
+      } catch {
+        // silent — open land is optional
+      }
+    };
+    buildOpenLandFeatures();
   }, []);
 
   // Handle programmatic feature selection from QA/QC view
@@ -1044,6 +1217,12 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       }
       // Delete key to delete selected feature
       if (e.key === 'Delete' && selectedFeature) {
+        // Open land: use popup confirm (no browser confirm)
+        if (String(selectedFeature.type) === 'open_land') {
+          setOpenLandDeleteError(null);
+          setOpenLandDeleteConfirmOpen(true);
+          return;
+        }
         const featureName = selectedFeature.type === 'parcel' ? selectedFeature.properties.parcel_id :
           selectedFeature.type === 'building' ? selectedFeature.properties.building_id :
             'Portion';
@@ -1106,11 +1285,39 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const handleFeatureClick = async (feature: Feature) => {
     if (String(feature.type) === 'ward_boundary') return; // Don't open details panel for ward boundary
     if (String(feature.type) === 'road') {
-      // Roads should be visible but not have a "road details" panel.
+      // Roads should be visible but not have details panels.
       setIsFeaturePanelOpen(false);
       setSelectedFeature(null);
       setInfoPopupFeature(null);
       return;
+    }
+
+  // Open land: show info popup only when Info mode is ON (like parcel/building)
+    if (String(feature.type) === 'open_land') {
+    if (infoMode) {
+      setSelectedFeature(feature);
+      setIsFeaturePanelOpen(false);
+      setInfoPopupFeature(feature);
+      setOpenLandInfoDetails(null);
+      setOpenLandInfoError(null);
+      const olId = feature.properties?.openLandId || feature.properties?.open_land_id || feature.id;
+      if (olId) {
+        try {
+          setIsOpenLandInfoLoading(true);
+          const details = await getOpenLandById(String(olId));
+          setOpenLandInfoDetails(details);
+        } catch (error) {
+          setOpenLandInfoError(getFriendlyApiError(error, 'Unable to load open land details. Please try again.'));
+        } finally {
+          setIsOpenLandInfoLoading(false);
+        }
+      }
+    } else {
+      // Info OFF: just select open land for highlight, but keep panels closed
+      setSelectedFeature(feature);
+      setIsFeaturePanelOpen(false);
+    }
+    return;
     }
 
     // Building: when Info mode is ON, show the Building Info popup AND highlight the building.
@@ -1275,11 +1482,60 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       try {
         const { pclId, geometry, coordinates, ...payload } = editingParcelDetails as ParcelResponse & { geometry?: unknown; coordinates?: unknown };
         await updateParcel(editingParcelDetails.pclId, payload);
+
+        // If user selected a new parcel video, upload it after updating fields
+        if (pendingParcelVideo) {
+          setIsParcelVideoUploading(true);
+          try {
+            await uploadParcelVideo(editingParcelDetails.pclId, pendingParcelVideo);
+            setPendingParcelVideo(null);
+          } finally {
+            setIsParcelVideoUploading(false);
+          }
+        }
+
         const updated = await getParcelById(editingParcelDetails.pclId);
         setParcelInfoDetails(updated);
         setEditingParcelDetails(updated);
       } catch (err) {
         setDetailsUpdateError(err instanceof Error ? err.message : 'Failed to update parcel.');
+      } finally {
+        setIsDetailsUpdating(false);
+      }
+    } else if (String(infoPopupFeature?.type) === 'open_land' && editingOpenLandDetails?.openLandId) {
+      setIsDetailsUpdating(true);
+      try {
+        const { openLandId } = editingOpenLandDetails;
+        await updateOpenLand(openLandId, {
+          featureType: 'OPEN_LAND',
+          data: {
+            type: editingOpenLandDetails.type,
+            plotNumber: editingOpenLandDetails.plotNumber,
+            description: editingOpenLandDetails.description,
+            remarks: editingOpenLandDetails.remarks,
+          },
+        });
+
+        // If user selected new photo/video, upload them after updating fields
+        if (pendingOpenLandPhoto || pendingOpenLandVideo) {
+          setIsOpenLandMediaUploading(true);
+          try {
+            await uploadOpenLandMedia(openLandId, {
+              photo: pendingOpenLandPhoto,
+              video: pendingOpenLandVideo,
+            });
+            setPendingOpenLandPhoto(null);
+            setPendingOpenLandVideo(null);
+          } finally {
+            setIsOpenLandMediaUploading(false);
+          }
+        }
+
+        const updated = await getOpenLandById(openLandId);
+        setOpenLandInfoDetails(updated);
+        setEditingOpenLandDetails({ ...updated.data });
+      } catch (err) {
+        setDetailsUpdateError(err instanceof Error ? err.message : 'Failed to update open land.');
       } finally {
         setIsDetailsUpdating(false);
       }
@@ -1532,6 +1788,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const handleToolbarDelete = () => {
     if (!selectedFeature) return;
 
+    // Open land: use popup confirm (no browser alert/confirm)
+    if (String(selectedFeature.type) === 'open_land') {
+      setOpenLandDeleteError(null);
+      setOpenLandDeleteConfirmOpen(true);
+      return;
+    }
+
     const featureName = selectedFeature.type === 'parcel' ? selectedFeature.properties.parcel_id :
       selectedFeature.type === 'building' ? selectedFeature.properties.building_id :
         'Portion';
@@ -1722,6 +1985,63 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         </AlertDialogContent>
       </AlertDialog>
 
+      {/* Open land delete confirmation (popup, no alert/confirm) */}
+      <AlertDialog open={openLandDeleteConfirmOpen} onOpenChange={setOpenLandDeleteConfirmOpen}>
+        <AlertDialogContent className="sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete open land?</AlertDialogTitle>
+            <AlertDialogDescription className="mt-1">
+              {selectedFeature && String(selectedFeature.type) === 'open_land'
+                ? `This will delete Open Land "${selectedFeature.properties?.openLandId || selectedFeature.id}". This action cannot be undone.`
+                : 'This action cannot be undone.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {openLandDeleteError && (
+            <div className="mt-2 text-sm text-red-600">{openLandDeleteError}</div>
+          )}
+          <AlertDialogFooter className="flex-col sm:flex-row gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isOpenLandDeleting}
+              onClick={() => setOpenLandDeleteConfirmOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="bg-red-600 hover:bg-red-700 text-white"
+              disabled={isOpenLandDeleting || !selectedFeature || String(selectedFeature.type) !== 'open_land'}
+              onClick={async () => {
+                if (!selectedFeature || String(selectedFeature.type) !== 'open_land') return;
+                const id = String(selectedFeature.properties?.openLandId || selectedFeature.id);
+                setIsOpenLandDeleting(true);
+                setOpenLandDeleteError(null);
+                try {
+                  await deleteOpenLand(id);
+                  setOpenLandFeatures((prev) => prev.filter((f) => String(f.id) !== id));
+                  setSelectedFeature(null);
+                  setIsFeaturePanelOpen(false);
+                  setInfoPopupFeature(null);
+                  setOpenLandInfoDetails(null);
+                  setOpenLandInfoError(null);
+                  setShowDetailsCard(false);
+                  setOpenLandDeleteConfirmOpen(false);
+                } catch (err) {
+                  setOpenLandDeleteError(
+                    getFriendlyApiError(err, 'Unable to delete open land. Please try again.')
+                  );
+                } finally {
+                  setIsOpenLandDeleting(false);
+                }
+              }}
+            >
+              {isOpenLandDeleting ? 'Deleting…' : 'Delete'}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <div className="flex-1 flex relative overflow-hidden min-h-0">
         {/* Layer panel (collapsible, toggled from left toolbar) - in flow so map shifts when open */}
         <LayerPanel
@@ -1864,18 +2184,20 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 Double click inside the drawn polygon to save assign area.
               </div>
             )}
-            {/* Info popup card when user clicks parcel/building in info mode */}
-            {infoPopupFeature && (infoPopupFeature.type === 'parcel' || infoPopupFeature.type === 'building') && (
+            {/* Info popup card when user clicks parcel/building/open_land in info mode */}
+            {infoPopupFeature && (infoPopupFeature.type === 'parcel' || infoPopupFeature.type === 'building' || String(infoPopupFeature.type) === 'open_land') && (
               <div className="absolute top-4 left-12 z-30 w-80 max-h-[70vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
                   <h3 className="font-semibold text-white text-sm">
-                    {infoPopupFeature.type === 'parcel' ? 'Parcels Info' : 'Building Info'}
+                    {infoPopupFeature.type === 'parcel' ? 'Parcels Info' : infoPopupFeature.type === 'building' ? 'Building Info' : 'Open Land Info'}
                   </h3>
                   <button
                     type="button"
                     onClick={() => {
                     setInfoPopupFeature(null);
                     setShowDetailsCard(false);
+                    setOpenLandInfoDetails(null);
+                    setOpenLandInfoError(null);
                   }}
                     className="p-1 rounded hover:bg-white/20 text-white transition-colors"
                     aria-label="Close"
@@ -1884,7 +2206,70 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                   </button>
                 </div>
                 <div className="overflow-y-auto p-3 text-sm flex-1 min-h-0">
-                  {infoPopupFeature.type === 'building' ? (
+                  {String(infoPopupFeature.type) === 'open_land' ? (
+                    <>
+                      {isOpenLandInfoLoading && (
+                        <p className="text-xs text-slate-500">Loading open land details...</p>
+                      )}
+                      {openLandInfoError && (
+                        <p className="text-xs text-red-600">{openLandInfoError}</p>
+                      )}
+                      {openLandInfoDetails && !isOpenLandInfoLoading && !openLandInfoError && (
+                        <>
+                          {([
+                            ['Open Land ID', openLandInfoDetails.data.openLandId],
+                            ['Type', openLandInfoDetails.data.type],
+                            ['Plot Number', openLandInfoDetails.data.plotNumber],
+                            ['Description', openLandInfoDetails.data.description],
+                            ['Lat / Long', openLandInfoDetails.data.latLong],
+                            ['Remarks', openLandInfoDetails.data.remarks],
+                            ['Photo', openLandInfoDetails.data.photo],
+                            ['Video', openLandInfoDetails.data.video],
+                            ['Created At', openLandInfoDetails.createdAt],
+                            ['Updated At', openLandInfoDetails.updatedAt],
+                          ] as [string, string][]).map(([label, value]) => {
+                            const url = (value || '').toString();
+                            const isPhoto = label === 'Photo';
+                            const isVideo = label === 'Video';
+                            if (isPhoto || isVideo) {
+                              return (
+                                <div
+                                  key={label}
+                                  className="flex justify-between gap-2 py-1.5 border-b border-slate-100 last:border-0"
+                                >
+                                  <span className="text-slate-600 shrink-0">{label}:</span>
+                                  <div className="flex items-center justify-end gap-2 text-right">
+                                    {url ? (
+                                      <>
+                                        <button
+                                          type="button"
+                                          className="px-2 py-0.5 text-xs rounded border border-blue-500 text-blue-600 hover:bg-blue-50"
+                                          onClick={() => {
+                                            if (isPhoto) openPhotoPreview(url);
+                                            else openVideoPreview(url);
+                                          }}
+                                        >
+                                          Preview
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <span className="text-slate-800">—</span>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            }
+                            return (
+                              <div key={label} className="flex justify-between gap-2 py-1.5 border-b border-slate-100 last:border-0">
+                                <span className="text-slate-600 shrink-0">{label}:</span>
+                                <span className="text-slate-800 text-right break-all">{value || '—'}</span>
+                              </div>
+                            );
+                          })}
+                        </>
+                      )}
+                    </>
+                  ) : infoPopupFeature.type === 'building' ? (
                     <>
                       {isBuildingInfoLoading && (
                         <p className="text-xs text-slate-500">Loading building details...</p>
@@ -1991,6 +2376,33 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                   </div>
                                 );
                               }
+                              // Parcel video: show Preview button (in-app popup)
+                              if (key === 'video') {
+                                const url = typeof value === 'string' ? value : '';
+                                return (
+                                  <div
+                                    key={key}
+                                    className="flex justify-between gap-2 py-1.5 border-b border-slate-100 last:border-0"
+                                  >
+                                    <span className="text-slate-600 shrink-0">{label}:</span>
+                                    <div className="flex items-center justify-end gap-2 text-right">
+                                      {url ? (
+                                        <button
+                                          type="button"
+                                          className="px-2 py-0.5 text-xs rounded border border-blue-500 text-blue-600 hover:bg-blue-50"
+                                          onClick={() => {
+                                            openVideoPreview(url);
+                                          }}
+                                        >
+                                          Preview
+                                        </button>
+                                      ) : (
+                                        <span className="text-slate-800">—</span>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              }
                               const display =
                                 value === null || value === undefined
                                   ? '—'
@@ -2016,7 +2428,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 </div>
                 {/* View button - opens full details card */}
                 {((infoPopupFeature.type === 'building' && buildingInfoDetails) ||
-                  (infoPopupFeature.type === 'parcel' && parcelInfoDetails)) && (
+                  (infoPopupFeature.type === 'parcel' && parcelInfoDetails) ||
+                  (String(infoPopupFeature.type) === 'open_land' && openLandInfoDetails)) && (
                   <div className="shrink-0 p-3 pt-0 border-t border-slate-100">
                     <Button
                       type="button"
@@ -2044,6 +2457,148 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-700 text-sm">
                       {detailsUpdateError}
                     </div>
+                  )}
+                  {String(infoPopupFeature?.type) === 'open_land' && editingOpenLandDetails && (
+                    <>
+                      <h4 className="text-sm font-medium text-slate-700 mb-4">Open land info</h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 text-sm">
+                        <div className="flex flex-col gap-0.5">
+                          <Label className="text-slate-500 text-xs">Open Land ID</Label>
+                          <Input
+                            value={editingOpenLandDetails.openLandId || ''}
+                            disabled
+                            className="h-9 text-xs bg-white"
+                          />
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <Label className="text-slate-500 text-xs">Type</Label>
+                          <Input
+                            value={editingOpenLandDetails.type || ''}
+                            className="h-9 text-xs bg-white"
+                            onChange={(e) => setEditingOpenLandDetails(prev => prev ? { ...prev, type: e.target.value } : null)}
+                          />
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <Label className="text-slate-500 text-xs">Plot Number</Label>
+                          <Input
+                            value={editingOpenLandDetails.plotNumber || ''}
+                            className="h-9 text-xs bg-white"
+                            onChange={(e) => setEditingOpenLandDetails(prev => prev ? { ...prev, plotNumber: e.target.value } : null)}
+                          />
+                        </div>
+                        <div className="flex flex-col gap-0.5 sm:col-span-2 lg:col-span-3">
+                          <Label className="text-slate-500 text-xs">Description</Label>
+                          <Input
+                            value={editingOpenLandDetails.description || ''}
+                            className="h-9 text-xs bg-white"
+                            onChange={(e) => setEditingOpenLandDetails(prev => prev ? { ...prev, description: e.target.value } : null)}
+                          />
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <Label className="text-slate-500 text-xs">Lat / Long</Label>
+                          <Input
+                            value={editingOpenLandDetails.latLong || ''}
+                            className="h-9 text-xs bg-white"
+                            onChange={(e) => setEditingOpenLandDetails(prev => prev ? { ...prev, latLong: e.target.value } : null)}
+                          />
+                        </div>
+                        <div className="flex flex-col gap-0.5 sm:col-span-2 lg:col-span-2">
+                          <Label className="text-slate-500 text-xs">Remarks</Label>
+                          <Input
+                            value={editingOpenLandDetails.remarks || ''}
+                            className="h-9 text-xs bg-white"
+                            onChange={(e) => setEditingOpenLandDetails(prev => prev ? { ...prev, remarks: e.target.value } : null)}
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <span className="text-xs text-slate-500">Photo</span>
+                          <div className="flex gap-2 items-center">
+                            <Input
+                              value={editingOpenLandDetails.photo || ''}
+                              disabled
+                              className="h-9 text-xs bg-white flex-1"
+                              placeholder="—"
+                            />
+                            <input
+                              type="file"
+                              accept="image/*"
+                              ref={openLandPhotoFileInputRef}
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0] ?? null;
+                                if (!file) return;
+                                setDetailsUpdateError(null);
+                                setPendingOpenLandPhoto(file);
+                                // Keep input value so user can re-select same file after Update if needed
+                              }}
+                            />
+                            {editingOpenLandDetails.photo && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="text-xs"
+                                onClick={() => openPhotoPreview(editingOpenLandDetails.photo)}
+                              >
+                                Preview
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="text-xs"
+                              disabled={isDetailsUpdating || isOpenLandMediaUploading || !editingOpenLandDetails.openLandId}
+                              onClick={() => openLandPhotoFileInputRef.current?.click()}
+                            >
+                              {pendingOpenLandPhoto ? 'Selected' : 'Upload'}
+                            </Button>
+                          </div>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <span className="text-xs text-slate-500">Video</span>
+                          <div className="flex gap-2 items-center">
+                            <Input
+                              value={editingOpenLandDetails.video || ''}
+                              disabled
+                              className="h-9 text-xs bg-white flex-1"
+                              placeholder="—"
+                            />
+                            <input
+                              type="file"
+                              accept="video/*"
+                              ref={openLandVideoFileInputRef}
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0] ?? null;
+                                if (!file) return;
+                                setDetailsUpdateError(null);
+                                setPendingOpenLandVideo(file);
+                              }}
+                            />
+                            {editingOpenLandDetails.video && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="text-xs"
+                                onClick={() => openVideoPreview(editingOpenLandDetails.video)}
+                              >
+                                Preview
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="text-xs"
+                              disabled={isDetailsUpdating || isOpenLandMediaUploading || !editingOpenLandDetails.openLandId}
+                              onClick={() => openLandVideoFileInputRef.current?.click()}
+                            >
+                              {pendingOpenLandVideo ? 'Selected' : 'Upload'}
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    </>
                   )}
                   {infoPopupFeature?.type === 'building' && editingBuildingDetails && (
                     <>
@@ -2456,6 +3011,56 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                               );
                             }
 
+                            // Special case: Parcel Video – show URL + Preview + Upload button
+                            if (key === 'video') {
+                              const url = displayValue;
+                              return (
+                                <div key={key} className="flex flex-col gap-0.5">
+                                  <Label className="text-slate-500 text-xs">{label}</Label>
+                                  <div className="flex gap-2 items-center">
+                                    <Input
+                                      value={url}
+                                      disabled
+                                      placeholder={getPropertyDetailsPlaceholder(key)}
+                                      className="h-9 text-xs bg-white flex-1"
+                                    />
+                                    <input
+                                      type="file"
+                                      accept="video/*"
+                                      ref={parcelVideoFileInputRef}
+                                      className="hidden"
+                                      onChange={async (e) => {
+                                        const file = e.target.files?.[0] ?? null;
+                                        if (!file || !editingParcelDetails?.pclId) return;
+                                        setDetailsUpdateError(null);
+                                        setPendingParcelVideo(file);
+                                      }}
+                                    />
+                                    {url && (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="text-xs"
+                                        onClick={() => openVideoPreview(url)}
+                                      >
+                                        Preview
+                                      </Button>
+                                    )}
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      className="text-xs"
+                                      disabled={isDetailsUpdating || isParcelVideoUploading || !editingParcelDetails?.pclId}
+                                      onClick={() => parcelVideoFileInputRef.current?.click()}
+                                    >
+                                      {pendingParcelVideo ? 'Selected' : 'Upload'}
+                                    </Button>
+                                  </div>
+                                </div>
+                              );
+                            }
+
                             return (
                               <div key={key} className="flex flex-col gap-0.5">
                                 <Label className="text-slate-500 text-xs">{label}</Label>
@@ -2815,7 +3420,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     className="max-h-[60vh] max-w-full object-contain rounded-lg border border-slate-200"
                     onError={() =>
                       setPhotoPreviewError(
-                        'Unable to load image. You can still open it in a new tab.'
+                        'Unable to load image preview.'
                       )
                     }
                   />
@@ -2824,6 +3429,49 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     {photoPreviewError}
                   </div>
                 )}
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+
+        {/* Video preview dialog (Open land video) */}
+        <Dialog
+          open={!!videoPreviewUrl || videoPreviewLoading || !!videoPreviewError}
+          onOpenChange={(open) => {
+            if (!open) {
+              if (videoObjectUrlRef.current) {
+                URL.revokeObjectURL(videoObjectUrlRef.current);
+                videoObjectUrlRef.current = null;
+              }
+              setVideoPreviewUrl(null);
+              setVideoPreviewError(null);
+              setVideoPreviewLoading(false);
+            }
+          }}
+        >
+          <DialogContent className="sm:max-w-xl w-full p-0">
+            <DialogHeader>
+              <DialogTitle className="bg-[#1e3a5f] text-white px-4 py-3 rounded-t-lg">
+                Video Preview
+              </DialogTitle>
+            </DialogHeader>
+            {videoPreviewLoading && !videoPreviewUrl && !videoPreviewError && (
+              <div className="flex items-center justify-center px-4 pb-4">
+                <span className="text-sm text-slate-600">Loading video...</span>
+              </div>
+            )}
+            {videoPreviewError && (
+              <div className="text-sm text-red-600 text-center px-4 pb-4">
+                {videoPreviewError}
+              </div>
+            )}
+            {videoPreviewUrl && !videoPreviewError && (
+              <div className="flex flex-col items-center justify-center max-h-[70vh] gap-3 px-4 pb-4">
+                <video
+                  src={videoPreviewUrl}
+                  controls
+                  className="w-full max-h-[60vh] rounded-lg border border-slate-200 bg-black"
+                />
               </div>
             )}
           </DialogContent>

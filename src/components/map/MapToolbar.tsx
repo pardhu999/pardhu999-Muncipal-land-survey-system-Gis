@@ -33,7 +33,7 @@ import {
 } from '../ui/tooltip';
 import { cn } from '../ui/utils';
 
-export type WardLayerKey = 'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road';
+export type WardLayerKey = 'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road' | 'open_land';
 
 export interface WardLayerVisibility {
   ward_boundary: boolean;
@@ -41,6 +41,7 @@ export interface WardLayerVisibility {
   sector: boolean;
   building: boolean;
   road: boolean;
+  open_land: boolean;
 }
 
 interface MapToolbarProps {
@@ -67,6 +68,7 @@ const defaultWardLayerVisibility: WardLayerVisibility = {
   sector: true,
   building: false,
   road: false,
+  open_land: false,
 };
 
 export default function MapToolbar({
@@ -292,6 +294,7 @@ export default function MapToolbar({
                       { key: 'sector' as const, label: 'Sector' },
                       { key: 'building' as const, label: 'Building' },
                       { key: 'road' as const, label: 'Road' },
+                      { key: 'open_land' as const, label: 'Open land' },
                     ]).map(({ key, label }) => (
                       <label
                         key={key}
