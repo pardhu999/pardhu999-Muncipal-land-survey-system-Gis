@@ -41,7 +41,7 @@ import {
 import { Card, CardContent } from '../ui/card';
 import { createUser, getUsers, updateUserStatus, resetUserPassword, deleteUser, updateUser, getUserLoginLogs, type UserLoginLogItem } from '../../api/config/Userapi';
 import { hasPrivilege, getFriendlyApiError } from '../../constants/api';
-import { USER, USER_EXTENDED, COMMON, NOTIFICATIONS, TOOLTIPS, PLACEHOLDERS } from '../../constants/strings';
+import { USER, USER_EXTENDED, COMMON, NOTIFICATIONS, TOOLTIPS, PLACEHOLDERS, USER_VIEW, ROLES_LIST, ERRORS } from '../../constants/strings';
 
 export interface UserRow {
   id: string;
@@ -56,7 +56,7 @@ export interface UserRow {
   onlineStatus: string;
 }
 
-const ROLES = ['None', 'ADMIN', 'MANAGER', 'SUPERVISOR', 'FIELD_OFFICER'];
+const ROLES = [...ROLES_LIST];
 
 export default function UserView() {
   const [activeStatus, setActiveStatus] = useState<string>('all');
@@ -119,13 +119,7 @@ export default function UserView() {
           createdAt: item.createdAt
             ? new Date(item.createdAt).toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' })
             : '',
-          createdBy: 'Admin',
-          status: item.enabled ?? true,
-          onlineStatus: '',
-        }));
-        setUsers(rows);
-      } catch (err) {
-        setUsersError(getFriendlyApiError(err, 'Failed to load users.'));
+          createdBy: USER_VIEW.CREATED_BY_ADMIN,
         setUsers([]);
       } finally {
         setUsersLoading(false);
@@ -153,7 +147,7 @@ export default function UserView() {
       .catch((err) => {
         if (isCancelled) return;
         setUserLogs([]);
-        setUserLogsError(getFriendlyApiError(err, 'Unable to load user login logs.'));
+        setUserLogsError(getFriendlyApiError(err, ERRORS.UNABLE_TO_LOAD_USER_LOGS));
       })
       .finally(() => {
         if (!isCancelled) {
@@ -221,7 +215,7 @@ export default function UserView() {
           emailId: trimmedEmailId,
           contactNo: created.contactNo ?? contactNo.trim(),
           createdAt: created.createdAt ? new Date(created.createdAt).toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' }) : new Date().toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' }),
-          createdBy: 'Admin',
+          createdBy: USER_VIEW.CREATED_BY_ADMIN,
           status: created.enabled ?? true,
           onlineStatus: '',
         },
@@ -294,7 +288,7 @@ export default function UserView() {
             log.deviceStatus || '—',
             log.imeiNumber || USER_EXTENDED.N_A,
             formatLogDateTime(log.loginTime),
-            log.logoutTime ? formatLogDateTime(log.logoutTime) : 'Not logged out yet',
+            log.logoutTime ? formatLogDateTime(log.logoutTime) : USER_VIEW.NOT_LOGGED_OUT_YET,
           ]);
 
         if (sheetRows.length === 0) {
@@ -501,20 +495,20 @@ export default function UserView() {
       <div className="flex flex-wrap items-center justify-between gap-4 p-4 border-b border-slate-200 bg-white">
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-slate-600">Active Status</label>
+            <label className="text-xs font-medium text-slate-600">{USER_VIEW.ACTIVE_STATUS_LABEL}</label>
             <Select value={activeStatus} onValueChange={setActiveStatus}>
               <SelectTrigger className="w-[140px] h-9">
                 <SelectValue placeholder={PLACEHOLDERS.ALL} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="inactive">Inactive</SelectItem>
+                <SelectItem value="all">{USER_VIEW.ALL}</SelectItem>
+                <SelectItem value="active">{USER_VIEW.ACTIVE}</SelectItem>
+                <SelectItem value="inactive">{USER_VIEW.INACTIVE}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-slate-600">Smart Search</label>
+            <label className="text-xs font-medium text-slate-600">{USER_VIEW.SMART_SEARCH_LABEL}</label>
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <Input
@@ -570,13 +564,13 @@ export default function UserView() {
       >
         <DialogContent className="sm:max-w-lg rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
           <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
-            <DialogTitle className="text-lg font-semibold text-slate-800">User Entry</DialogTitle>
+          <DialogTitle className="text-lg font-semibold text-slate-800">{USER_VIEW.USER_ENTRY_TITLE}</DialogTitle>
           </DialogHeader>
           <div className="px-6 py-5">
             {/* Row 1: Full Name | Contact No. | Roles */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
               <div className="grid gap-2">
-                <Label htmlFor="fullName" className="text-sm font-medium text-slate-700">Full Name*</Label>
+                <Label htmlFor="fullName" className="text-sm font-medium text-slate-700">{USER_VIEW.FULL_NAME_LABEL}</Label>
                 <Input
                   id="fullName"
                   value={fullName}
@@ -586,7 +580,7 @@ export default function UserView() {
                 />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="contactNo" className="text-sm font-medium text-slate-700">Contact No.*</Label>
+                <Label htmlFor="contactNo" className="text-sm font-medium text-slate-700">{USER_VIEW.CONTACT_NO_LABEL}</Label>
                 <Input
                   id="contactNo"
                   value={contactNo}
@@ -605,7 +599,7 @@ export default function UserView() {
                 )}
               </div>
               <div className="grid gap-2">
-                <Label className="text-sm font-medium text-slate-700">Roles*</Label>
+                <Label className="text-sm font-medium text-slate-700">{USER_VIEW.ROLES_LABEL}</Label>
                 <Select value={role} onValueChange={setRole}>
                   <SelectTrigger className="h-9 border-slate-200">
                     <SelectValue placeholder={PLACEHOLDERS.NONE} />
@@ -620,7 +614,7 @@ export default function UserView() {
             </div>
             {/* Row 2: Password */}
             <div className="grid gap-2 mb-4">
-              <Label htmlFor="password" className="text-sm font-medium text-slate-700">Password*</Label>
+              <Label htmlFor="password" className="text-sm font-medium text-slate-700">{USER_VIEW.PASSWORD_LABEL}</Label>
               <Input
                 id="password"
                 type="password"
@@ -633,7 +627,7 @@ export default function UserView() {
             </div>
             {/* Row 3: Email Id (full width) */}
             <div className="grid gap-2">
-              <Label htmlFor="emailId" className="text-sm font-medium text-slate-700">Email Id</Label>
+              <Label htmlFor="emailId" className="text-sm font-medium text-slate-700">{USER_VIEW.EMAIL_ID_LABEL}</Label>
               <Input
                 id="emailId"
                 type="email"
@@ -649,7 +643,7 @@ export default function UserView() {
           </div>
           <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex-row gap-2 justify-end">
             <Button type="button" variant="destructive" onClick={resetUserEntryForm} className="bg-red-600 hover:bg-red-700 text-white" disabled={userCreateLoading}>
-              Reset
+              {USER_VIEW.RESET}
             </Button>
             <Button
               type="button"
@@ -671,12 +665,12 @@ export default function UserView() {
       >
         <DialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
           <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
-            <DialogTitle className="text-lg font-semibold text-slate-800">User Edit</DialogTitle>
+            <DialogTitle className="text-lg font-semibold text-slate-800">{USER_VIEW.USER_EDIT_TITLE}</DialogTitle>
           </DialogHeader>
           <div className="px-6 py-5">
             <div className="grid gap-4">
               <div className="grid gap-2">
-                <Label htmlFor="editFullName" className="text-sm font-medium text-slate-700">Full Name*</Label>
+                <Label htmlFor="editFullName" className="text-sm font-medium text-slate-700">{USER_VIEW.FULL_NAME_LABEL}</Label>
                 <Input
                   id="editFullName"
                   value={editFullName}
@@ -686,7 +680,7 @@ export default function UserView() {
                 />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="editContactNo" className="text-sm font-medium text-slate-700">Contact No.*</Label>
+                <Label htmlFor="editContactNo" className="text-sm font-medium text-slate-700">{USER_VIEW.CONTACT_NO_LABEL}</Label>
                 <Input
                   id="editContactNo"
                   value={editContactNo}
@@ -705,20 +699,20 @@ export default function UserView() {
                 )}
               </div>
               <div className="grid gap-2">
-                <Label className="text-sm font-medium text-slate-700">Role</Label>
+                <Label className="text-sm font-medium text-slate-700">{USER_VIEW.ROLE_LABEL}</Label>
                 <Select value={editRole || undefined} onValueChange={(v) => setEditRole(v || '')}>
                   <SelectTrigger className="h-9 border-slate-200">
                     <SelectValue placeholder={PLACEHOLDERS.SELECT_ROLE} />
                   </SelectTrigger>
                   <SelectContent>
-                    {['ADMIN', 'MANAGER', 'SUPERVISOR', 'FIELD_OFFICER'].map((r) => (
+                    {[USER_VIEW.ROLE_ADMIN, USER_VIEW.ROLE_MANAGER, USER_VIEW.ROLE_SUPERVISOR, USER_VIEW.ROLE_FIELD_OFFICER].map((r) => (
                       <SelectItem key={r} value={r}>{r}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="editEmailId" className="text-sm font-medium text-slate-700">Email Id</Label>
+                <Label htmlFor="editEmailId" className="text-sm font-medium text-slate-700">{USER_VIEW.EMAIL_ID_LABEL}</Label>
                 <Input
                   id="editEmailId"
                   type="email"
@@ -735,7 +729,7 @@ export default function UserView() {
           </div>
           <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex-row gap-2 justify-end">
             <Button type="button" variant="destructive" onClick={resetEditForm} className="bg-red-600 hover:bg-red-700 text-white" disabled={editSubmitting}>
-              Reset
+              {USER_VIEW.RESET}
             </Button>
             <Button type="button" onClick={handleUpdateAndClose} className="bg-blue-600 hover:bg-blue-700 text-white" disabled={editSubmitting}>
               {editSubmitting ? COMMON.UPDATING : COMMON.UPDATE_AND_CLOSE}
@@ -751,12 +745,12 @@ export default function UserView() {
       >
         <DialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
           <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
-            <DialogTitle className="text-lg font-semibold text-slate-800">Change Password</DialogTitle>
+          <DialogTitle className="text-lg font-semibold text-slate-800">{USER_VIEW.CHANGE_PASSWORD_TITLE}</DialogTitle>
           </DialogHeader>
           <div className="px-6 py-5">
             <div className="grid gap-4">
               <div className="grid gap-2">
-                <Label htmlFor="newPassword" className="text-sm font-medium text-slate-700">New Password*</Label>
+                <Label htmlFor="newPassword" className="text-sm font-medium text-slate-700">{USER_VIEW.NEW_PASSWORD_LABEL}</Label>
                 <Input
                   id="newPassword"
                   type={showPassword ? 'text' : 'password'}
@@ -767,7 +761,7 @@ export default function UserView() {
                 />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="confirmPassword" className="text-sm font-medium text-slate-700">Confirm Password*</Label>
+                <Label htmlFor="confirmPassword" className="text-sm font-medium text-slate-700">{USER_VIEW.CONFIRM_PASSWORD_LABEL}</Label>
                 <Input
                   id="confirmPassword"
                   type={showPassword ? 'text' : 'password'}
@@ -794,7 +788,7 @@ export default function UserView() {
               {showPassword ? COMMON.HIDE_PASSWORD : COMMON.SHOW_PASSWORD_BTN}
             </Button>
             <Button type="button" variant="destructive" onClick={resetPasswordForm} className="bg-red-600 hover:bg-red-700 text-white" disabled={passwordSubmitLoading}>
-              Reset
+              {USER_VIEW.RESET}
             </Button>
             <Button
               type="button"
@@ -818,7 +812,7 @@ export default function UserView() {
       >
         <DialogContent className="sm:max-w-2xl rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
           <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
-            <DialogTitle className="text-lg font-semibold text-slate-800">User Login Logs</DialogTitle>
+            <DialogTitle className="text-lg font-semibold text-slate-800">{USER_EXTENDED.USER_LOGIN_LOGS}</DialogTitle>
             {selectedLogsUser && (
               <p className="text-sm text-slate-500">
                 {selectedLogsUser.name} ({selectedLogsUser.emailId || selectedLogsUser.userName})

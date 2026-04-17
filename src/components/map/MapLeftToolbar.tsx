@@ -30,6 +30,7 @@ import { cn } from '../ui/utils';
 import type { WardLayerVisibility, WardLayerKey } from './MapToolbar';
 import BasemapSwitcher from './BasemapSwitcher';
 import { hasPrivilege } from '../../constants/api';
+import { TOOLTIPS, UI_STATE, MAP_TOOLBAR } from '../../constants/strings';
 
 const defaultWardLayerVisibility: WardLayerVisibility = {
   ward_boundary: true,
@@ -166,14 +167,14 @@ export default function MapLeftToolbar({
                 type="button"
                 onClick={() => onInfoModeChange?.(!infoMode)}
                 className={cn(ICON_BTN, infoMode && 'bg-blue-500! hover:bg-blue-600!')}
-                title={infoMode ? 'Info On' : 'Info'}
+                title={infoMode ? MAP_TOOLBAR.INFO_ON : MAP_TOOLBAR.INFO_OFF}
               >
                 <Info className={ICON_SZ} />
               </button>
             </TooltipTrigger>
             <TooltipContent side="right">
-              <p>{infoMode ? 'Info On' : 'Info'}</p>
-              <p className="text-xs text-slate-400 mt-0.5">Click a parcel or building for details</p>
+              <p>{infoMode ? MAP_TOOLBAR.INFO_ON : MAP_TOOLBAR.INFO_OFF}</p>
+              <p className="text-xs text-slate-400 mt-0.5">{MAP_TOOLBAR.INFO_CLICK_HINT}</p>
             </TooltipContent>
           </Tooltip>
 
@@ -207,7 +208,7 @@ export default function MapLeftToolbar({
                   onClick={() => onSpecialFeatureModeToggle?.('point')}
                 >
                   <CircleDot className="w-3.5 h-3.5 shrink-0" />
-                  Point {specialFeatureModes.point ? '(On)' : '(Off)'}
+                  {specialFeatureModes.point ? MAP_TOOLBAR.POINT_ON : MAP_TOOLBAR.POINT_OFF}
                 </button>
                 <button
                   type="button"
@@ -215,7 +216,7 @@ export default function MapLeftToolbar({
                   onClick={() => onSpecialFeatureModeToggle?.('line')}
                 >
                   <Route className="w-3.5 h-3.5 shrink-0" />
-                  Line {specialFeatureModes.line ? '(On)' : '(Off)'}
+                  {specialFeatureModes.line ? MAP_TOOLBAR.LINE_ON : MAP_TOOLBAR.LINE_OFF}
                 </button>
                 <button
                   type="button"
@@ -223,7 +224,7 @@ export default function MapLeftToolbar({
                   onClick={() => onSpecialFeatureModeToggle?.('polygon')}
                 >
                   <Pentagon className="w-3.5 h-3.5 shrink-0" />
-                  Polygon {specialFeatureModes.polygon ? '(On)' : '(Off)'}
+                  {specialFeatureModes.polygon ? MAP_TOOLBAR.POLYGON_ON : MAP_TOOLBAR.POLYGON_OFF}
                 </button>
               </div>
             </DropdownMenuContent>
@@ -253,7 +254,7 @@ export default function MapLeftToolbar({
                       onClick={() => onDrawModeChange(drawMode === 'parcel' ? null : 'parcel')}
                     >
                       <Pentagon className="w-3.5 h-3.5 shrink-0" />
-                      Draw Parcel {drawMode === 'parcel' ? '(On)' : '(Off)'}
+                      {drawMode === 'parcel' ? MAP_TOOLBAR.DRAW_PARCEL_ON : MAP_TOOLBAR.DRAW_PARCEL_OFF}
                     </button>
                   )}
                   {canCreateBuilding && (
@@ -263,7 +264,7 @@ export default function MapLeftToolbar({
                       onClick={() => onDrawModeChange(drawMode === 'building' ? null : 'building')}
                     >
                       <Square className="w-3.5 h-3.5 shrink-0" />
-                      Draw Building {drawMode === 'building' ? '(On)' : '(Off)'}
+                      {drawMode === 'building' ? MAP_TOOLBAR.DRAW_BUILDING_ON : MAP_TOOLBAR.DRAW_BUILDING_OFF}
                     </button>
                   )}
                   {(canUpdateParcel || canUpdateBuilding) && (
@@ -274,7 +275,7 @@ export default function MapLeftToolbar({
                       onClick={() => onDrawModeChange(drawMode === 'edit' ? null : 'edit')}
                     >
                       <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                      Edit {drawMode === 'edit' ? '(On)' : '(Off)'}
+                      {drawMode === 'edit' ? MAP_TOOLBAR.EDIT_ON : MAP_TOOLBAR.EDIT_OFF}
                     </button>
                   )}
                 </div>
@@ -304,7 +305,7 @@ export default function MapLeftToolbar({
                     className="w-full text-left px-2 py-1 text-xs hover:bg-slate-100"
                     onClick={() => onOpenAssignAreas?.()}
                   >
-                    View assign areas {isAssignViewOn ? '(On)' : '(Off)'}
+                    {isAssignViewOn ? MAP_TOOLBAR.VIEW_ASSIGN_AREAS_ON : MAP_TOOLBAR.VIEW_ASSIGN_AREAS_OFF}
                   </button>
                   <button
                     type="button"
@@ -322,7 +323,7 @@ export default function MapLeftToolbar({
                     className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100"
                     onClick={() => onToggleAssignDelete?.()}
                   >
-                    Delete assign area {isAssignDeleteOn ? '(On)' : '(Off)'}
+                    {isAssignDeleteOn ? MAP_TOOLBAR.DELETE_ASSIGN_AREA_ON : MAP_TOOLBAR.DELETE_ASSIGN_AREA_OFF}
                   </button>
                 </div>
               </DropdownMenuContent>
@@ -345,7 +346,7 @@ export default function MapLeftToolbar({
 
                 {/* Ward Numbers - expandable like screenshot */}
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Ward Numbers</label>
+                  <label className="text-xs font-medium text-slate-600">{MAP_TOOLBAR.WARD_NUMBERS}</label>
                   <Collapsible open={wardNumbersOpen} onOpenChange={setWardNumbersOpen}>
                     <CollapsibleTrigger asChild>
                       <button
@@ -354,10 +355,10 @@ export default function MapLeftToolbar({
                       >
                         <span>
                           {selectedCount === 0
-                            ? 'No wards selected'
+                            ? MAP_TOOLBAR.NO_WARDS_SELECTED
                             : selectedCount === 1
-                              ? '1 ward selected'
-                              : `${selectedCount} wards selected`}
+                              ? MAP_TOOLBAR.ONE_WARD_SELECTED
+                              : `${selectedCount} ${MAP_TOOLBAR.WARDS_SELECTED_COUNT}`}
                         </span>
                         {wardNumbersOpen ? (
                           <ChevronUp className="w-4 h-4 opacity-50" />
@@ -370,7 +371,7 @@ export default function MapLeftToolbar({
                       <div className="mt-2 max-h-48 overflow-y-auto space-y-1.5 pr-1">
                         {availableWardNumbers.length === 0 ? (
                           <div className="text-xs text-slate-400 text-center py-4">
-                            No ward numbers available. Load data to see wards.
+                            {MAP_TOOLBAR.NO_WARDS_AVAILABLE}
                           </div>
                         ) : (
                           availableWardNumbers.map((wardNum) => (
@@ -395,15 +396,15 @@ export default function MapLeftToolbar({
                 {onWardLayerVisibilityChange && wardLayerVisibility && (
                   <>
                     <div className="space-y-2">
-                      <label className="text-xs font-medium text-slate-600">Layers</label>
+                      <label className="text-xs font-medium text-slate-600">{MAP_TOOLBAR.LAYERS_LABEL}</label>
                       <div className="space-y-2">
                         {([
-                          { key: 'ward_boundary' as const, label: 'Ward boundary' },
-                          { key: 'parcel' as const, label: 'Parcel' },
-                          { key: 'sector' as const, label: 'Sector' },
-                          { key: 'building' as const, label: 'Building' },
-                          { key: 'road' as const, label: 'Road' },
-                          { key: 'open_land' as const, label: 'Open land' },
+                          { key: 'ward_boundary' as const, label: MAP_TOOLBAR.WARD_BOUNDARY },
+                          { key: 'parcel' as const, label: MAP_TOOLBAR.PARCEL },
+                          { key: 'sector' as const, label: MAP_TOOLBAR.SECTOR },
+                          { key: 'building' as const, label: MAP_TOOLBAR.BUILDING },
+                          { key: 'road' as const, label: MAP_TOOLBAR.ROAD },
+                          { key: 'open_land' as const, label: MAP_TOOLBAR.OPEN_LAND },
                         ]).map(({ key, label }) => (
                           <label key={key} className="flex items-center gap-2 cursor-pointer text-sm text-slate-700">
                             <Checkbox
@@ -423,13 +424,13 @@ export default function MapLeftToolbar({
                         onClick={onLoadWards}
                         disabled={isLoadingWards}
                       >
-                        {isLoadingWards ? 'Loading…' : 'Load wards'}
+                        {isLoadingWards ? MAP_TOOLBAR.LOADING : MAP_TOOLBAR.LOAD_WARDS}
                       </Button>
                     )}
                   </>
                 )}
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">Base Map</label>
+                  <label className="text-xs font-medium text-slate-600">{MAP_TOOLBAR.BASE_MAP_LABEL}</label>
                   <BasemapSwitcher
                     value={baseMap === 'streets' ? 'osm' : baseMap}
                     onChange={(m) => onBaseMapChange(m)}
@@ -450,10 +451,10 @@ export default function MapLeftToolbar({
               <div className="p-4 space-y-3 text-sm">
                 <h4 className="font-medium">{TOOLTIPS.HELP}</h4>
                 <p className="text-slate-600 text-xs">
-                  Draw parcels and buildings on the map. Select a feature to edit or add portions.
+                  {MAP_TOOLBAR.HELP_DRAW_HINT}
                 </p>
                 <p className="text-slate-600 text-xs">
-                  <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border text-xs">Esc</kbd> deselect · <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border text-xs">Del</kbd> delete
+                  <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border text-xs">{MAP_TOOLBAR.HELP_KEYBOARD_ESC}</kbd> {MAP_TOOLBAR.HELP_KEYBOARD_HINT}<kbd className="px-1.5 py-0.5 bg-slate-100 rounded border text-xs">{MAP_TOOLBAR.HELP_KEYBOARD_DEL}</kbd> {MAP_TOOLBAR.HELP_KEYBOARD_DELETE_HINT}
                 </p>
               </div>
             </DropdownMenuContent>

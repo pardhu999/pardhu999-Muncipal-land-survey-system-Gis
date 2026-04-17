@@ -16,7 +16,7 @@ import {
   uploadBuildingAttachments
 } from '../../../api/config/Buildingapi';
 import { formatPolygonGeometry, type PositionInput } from '../../../utils/geometry';
-import { FORM, COMMON, FEATURE_PANEL, ERRORS } from '../../../constants/strings';
+import { FORM, COMMON, FEATURE_PANEL, ERRORS, BUILDING_FORM } from '../../../constants/strings';
 const toNumber = (value: unknown): number => {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : 0;
@@ -282,44 +282,42 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
         setBuildingPhotoError(null);
 
         if (!buildingType) {
-          setBuildingTypeError('Building Type is required');
+          setBuildingTypeError(BUILDING_FORM.BUILDING_TYPE_REQUIRED);
           return false;
         }
         if (!assessmentCount) {
-          setAssessmentCountError('Total Assessment Count is required');
+          setAssessmentCountError(BUILDING_FORM.ASSESSMENT_COUNT_REQUIRED);
           return false;
         }
         if (!totalFloors) {
-          setTotalFloorsError('Total Floors is required');
+          setTotalFloorsError(BUILDING_FORM.TOTAL_FLOORS_REQUIRED);
           return false;
         }
         if (!totalPlinthArea) {
-          setTotalPlinthAreaError('Total Plinth Area is required');
+          setTotalPlinthAreaError(BUILDING_FORM.TOTAL_PLINTH_AREA_REQUIRED);
           return false;
         }
         if (!buildingPhotoFile) {
-          setBuildingPhotoError('Building Photo is required');
+          setBuildingPhotoError(BUILDING_FORM.BUILDING_PHOTO_REQUIRED);
           return false;
         }
 
         if (needsBuildingCreate) {
           if (!feature.geometry || feature.geometry.length === 0) {
-            setApiError('Building geometry is missing. Draw the building before submitting.');
+            setApiError(BUILDING_FORM.GEOMETRY_MISSING);
             setApiSuccess(false);
             return false;
           }
 
           if (!feature.latLngGeometry || feature.latLngGeometry.length === 0) {
-            setApiError(
-              'Building coordinates are not in the correct format. Please redraw the building on the map.'
-            );
+            setApiError(BUILDING_FORM.COORDINATES_INVALID);
             setApiSuccess(false);
             return false;
           }
 
           const parcelId = determineParcelId();
           if (!parcelId) {
-            setApiError('Parent parcel ID is missing. Select a parcel before submitting.');
+            setApiError(BUILDING_FORM.PARENT_PARCEL_MISSING);
             setApiSuccess(false);
             return false;
           }
@@ -355,7 +353,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             setApiSuccess(true);
             return true;
           } catch (error) {
-            setApiError(error instanceof Error ? error.message : 'Failed to submit building.');
+            setApiError(error instanceof Error ? error.message : BUILDING_FORM.FAILED_TO_SUBMIT);
             setApiSuccess(false);
             return false;
           } finally {
@@ -366,14 +364,14 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
         // Phase 2: building already exists, upload attachments if any
         const finalBuildingId = existingBuildingId;
         if (!finalBuildingId) {
-          setApiError('Building ID is missing. Please save the building details first.');
+          setApiError(BUILDING_FORM.BUILDING_ID_MISSING);
           setApiSuccess(false);
           return false;
         }
 
         if (buildingPhotoFile || permitPhotoFile || permitCertificateFile) {
           if (!buildingPhotoFile) {
-            setApiError('Please select a building photo before submitting attachments.');
+            setApiError(BUILDING_FORM.SELECT_PHOTO_FIRST);
             setApiSuccess(false);
             return false;
           }
@@ -400,7 +398,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             setApiError(
               error instanceof Error
                 ? error.message
-                : 'Failed to upload building attachments.'
+                : BUILDING_FORM.FAILED_TO_UPLOAD_ATTACHMENTS
             );
             setApiSuccess(false);
             return false;
@@ -409,7 +407,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
           }
         }
 
-        setApiError('No new attachments selected. Please choose a file before submitting again.');
+        setApiError(BUILDING_FORM.NO_NEW_ATTACHMENTS);
         setApiSuccess(false);
         return false;
       },

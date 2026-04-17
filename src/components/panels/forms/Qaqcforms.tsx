@@ -29,7 +29,7 @@ import {
   type QaqcUpdateStatus,
 } from '../../../api/config/Qaqcapi';
 import { getPortionsByStatus, type PortionQaqcStatus } from '../../../api/config/Qaqcapi';
-import { QAQC_FORMS, COMMON, ERRORS, NOTIFICATIONS, DASHBOARD_CHARTS, A11Y } from '../../../constants/strings';
+import { QAQC_FORMS, COMMON, ERRORS, NOTIFICATIONS, DASHBOARD_CHARTS, A11Y, QAQC_TABLE } from '../../../constants/strings';
 
 export interface QaqcformsProps {
   features: Feature[];
@@ -109,7 +109,7 @@ export default function Qaqcforms({
         console.error('Failed to load QA/QC parcels', err);
         if (!cancelled) {
           setParcelApiRows([]);
-          setParcelError('Something went wrong. Please try again later.');
+          setParcelError(QAQC_TABLE.SOMETHING_WENT_WRONG);
         }
       });
     request.finally(() => {
@@ -130,7 +130,7 @@ export default function Qaqcforms({
         console.error('Failed to load QA/QC buildings', err);
         if (!cancelled) {
           setBuildingApiRows([]);
-          setBuildingError('Something went wrong. Please try again later.');
+          setBuildingError(QAQC_TABLE.SOMETHING_WENT_WRONG);
         }
       });
     request.finally(() => {
@@ -158,7 +158,7 @@ export default function Qaqcforms({
         console.error('Failed to load QA/QC portions', err);
         if (!cancelled) {
           setPortionApiRows([]);
-          setPortionError('Something went wrong. Please try again later.');
+          setPortionError(QAQC_TABLE.SOMETHING_WENT_WRONG);
         }
       });
     request.finally(() => {
@@ -479,32 +479,32 @@ export default function Qaqcforms({
                 />
               </TableHead>
               <TableHead>ID</TableHead>
-              <TableHead>Locality</TableHead>
-              <TableHead>Ward</TableHead>
-              <TableHead>Zone No</TableHead>
-              <TableHead>Land Type</TableHead>
-              <TableHead>Total Plot Area</TableHead>
-              <TableHead>Road Name</TableHead>
-              <TableHead>PIN Code</TableHead>
+              <TableHead>{QAQC_TABLE.LOCALITY}</TableHead>
+              <TableHead>{QAQC_TABLE.REVENUE_WARD}</TableHead>
+              <TableHead>{QAQC_TABLE.ZONE_NO}</TableHead>
+              <TableHead>{QAQC_TABLE.LAND_TYPE}</TableHead>
+              <TableHead>{QAQC_TABLE.TOTAL_PLOT_AREA}</TableHead>
+              <TableHead>{QAQC_TABLE.ROAD_NAME}</TableHead>
+              <TableHead>{QAQC_TABLE.PIN_CODE}</TableHead>
               <TableHead>Govt Type</TableHead>
               <TableHead>Dept Name</TableHead>
-              <TableHead>Landmark</TableHead>
-              <TableHead>Latitude</TableHead>
-              <TableHead>Longitude</TableHead>
-              <TableHead>ULB Code</TableHead>
-              <TableHead>Time Stamp</TableHead>
+              <TableHead>{QAQC_TABLE.LANDMARK}</TableHead>
+              <TableHead>{QAQC_TABLE.LATITUDE}</TableHead>
+              <TableHead>{QAQC_TABLE.LONGITUDE}</TableHead>
+              <TableHead>{QAQC_TABLE.ULB_CODE}</TableHead>
+              <TableHead>{QAQC_TABLE.TIME_STAMP}</TableHead>
               <TableHead>Land Sub-type</TableHead>
-              <TableHead>GIS Id</TableHead>
-              <TableHead>Property Usage</TableHead>
-              <TableHead>Survey No</TableHead>
+              <TableHead>{QAQC_TABLE.GIS_ID}</TableHead>
+              <TableHead>{QAQC_TABLE.PROPERTY_USAGE}</TableHead>
+              <TableHead>{QAQC_TABLE.SURVEY_NO}</TableHead>
               <TableHead>Elec Ward</TableHead>
               <TableHead>Old H.No</TableHead>
               <TableHead>New H.No</TableHead>
-              <TableHead>Plot No</TableHead>
+              <TableHead>{QAQC_TABLE.PLOT_NO}</TableHead>
               <TableHead>Unauth</TableHead>
               <TableHead>Other Dept</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Record Status</TableHead>
+              <TableHead>{QAQC_TABLE.STATUS}</TableHead>
+              <TableHead>{QAQC_TABLE.RECORD_STATUS}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -640,31 +640,31 @@ export default function Qaqcforms({
               </TableHead>
               <TableHead>ID</TableHead>
               <TableHead>Type</TableHead>
-              <TableHead>Total Plinth Area</TableHead>
-              <TableHead>Total Floors</TableHead>
-              <TableHead>Assessment Count</TableHead>
-              <TableHead>Lift</TableHead>
-              <TableHead>Parking</TableHead>
-              <TableHead>Parking Area</TableHead>
-              <TableHead>Fire Fighting</TableHead>
-              <TableHead>Rain Water Harvesting</TableHead>
-              <TableHead>Solar</TableHead>
-              <TableHead>Power Backup</TableHead>
-              <TableHead>Height</TableHead>
-              <TableHead>Age</TableHead>
-              <TableHead>Latitude</TableHead>
-              <TableHead>Longitude</TableHead>
-              <TableHead>ULB Code</TableHead>
-              <TableHead>Time Stamp</TableHead>
-              <TableHead>Ground Floor Plinth</TableHead>
-              <TableHead>Total Res Area</TableHead>
-              <TableHead>Total Non-Res Area</TableHead>
-              <TableHead>Sewerage</TableHead>
-              <TableHead>Sewer No</TableHead>
-              <TableHead>Total Self Res Area</TableHead>
-              <TableHead>Total Self Non-Res Area</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Record Status</TableHead>
+              <TableHead>{QAQC_TABLE.TOTAL_PLINTH_AREA}</TableHead>
+              <TableHead>{QAQC_TABLE.TOTAL_FLOORS}</TableHead>
+              <TableHead>{QAQC_TABLE.ASSESSMENT_COUNT}</TableHead>
+              <TableHead>{QAQC_TABLE.LIFT}</TableHead>
+              <TableHead>{QAQC_TABLE.PARKING}</TableHead>
+              <TableHead>{QAQC_TABLE.PARKING_AREA}</TableHead>
+              <TableHead>{QAQC_TABLE.FIRE_FIGHTING}</TableHead>
+              <TableHead>{QAQC_TABLE.RAIN_WATER_HARVESTING}</TableHead>
+              <TableHead>{QAQC_TABLE.SOLAR}</TableHead>
+              <TableHead>{QAQC_TABLE.POWER_BACKUP}</TableHead>
+              <TableHead>{QAQC_TABLE.HEIGHT}</TableHead>
+              <TableHead>{QAQC_TABLE.AGE}</TableHead>
+              <TableHead>{QAQC_TABLE.LATITUDE}</TableHead>
+              <TableHead>{QAQC_TABLE.LONGITUDE}</TableHead>
+              <TableHead>{QAQC_TABLE.ULB_CODE}</TableHead>
+              <TableHead>{QAQC_TABLE.TIME_STAMP}</TableHead>
+              <TableHead>{QAQC_TABLE.GROUND_FLOOR_PLINTH}</TableHead>
+              <TableHead>{QAQC_TABLE.TOTAL_RES_AREA}</TableHead>
+              <TableHead>{QAQC_TABLE.TOTAL_NON_RES_AREA}</TableHead>
+              <TableHead>{QAQC_TABLE.SEWERAGE}</TableHead>
+              <TableHead>{QAQC_TABLE.SEWER_NO}</TableHead>
+              <TableHead>{QAQC_TABLE.TOTAL_SELF_RES_AREA}</TableHead>
+              <TableHead>{QAQC_TABLE.TOTAL_SELF_NON_RES_AREA}</TableHead>
+              <TableHead>{QAQC_TABLE.STATUS}</TableHead>
+              <TableHead>{QAQC_TABLE.RECORD_STATUS}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

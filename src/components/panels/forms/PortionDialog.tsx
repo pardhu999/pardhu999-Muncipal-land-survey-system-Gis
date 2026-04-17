@@ -8,7 +8,7 @@ import { Button } from '../../ui/button';
 import { ScrollArea } from '../../ui/scroll-area';
 import { Camera } from 'lucide-react';
 import { createPortion, uploadPortionAttachments, type PortionPayload, type PortionResponse } from '../../../api/config/Portionapi';
-import { PORTION_DIALOG, FORM, COMMON } from '../../../constants/strings';
+import { PORTION_DIALOG, FORM, COMMON, PORTION_FORM } from '../../../constants/strings';
 
 export interface PortionDialogProps {
   isOpen: boolean;
@@ -222,43 +222,43 @@ export default function PortionDialog({
         const isValidMobile = /^\d{10}$/.test(mobileNumber);
 
         if (!assessmentNo) {
-          setAssessmentError('Assessment No is required');
+          setAssessmentError(PORTION_FORM.ASSESSMENT_NO_REQUIRED);
           return;
         }
         if (!ownerName) {
-          setOwnerNameError('Owner Name is required');
+          setOwnerNameError(PORTION_FORM.OWNER_NAME_REQUIRED);
           return;
         }
         if (!waterUsage) {
-          setWaterUsageError('Water Usage is required');
+          setWaterUsageError(PORTION_FORM.WATER_USAGE_REQUIRED);
           return;
         }
         if (!electricConnNo) {
-          setElectricConnectionError('Electric Connection Number is required');
+          setElectricConnectionError(PORTION_FORM.ELECTRIC_CONNECTION_REQUIRED);
           return;
         }
         if (!occupancyStatus) {
-          setOccupancyStatusError('Occupancy Status is required');
+          setOccupancyStatusError(PORTION_FORM.OCCUPANCY_STATUS_REQUIRED);
           return;
         }
         if (!constructionType) {
-          setConstructionTypeError('Construction Type is required');
+          setConstructionTypeError(PORTION_FORM.CONSTRUCTION_TYPE_REQUIRED);
           return;
         }
         if (!floorUsage) {
-          setFloorUsageError('Floor Usage is required');
+          setFloorUsageError(PORTION_FORM.FLOOR_USAGE_REQUIRED);
           return;
         }
         if (!floorDetails) {
-          setFloorDetailsError('Floor Details is required');
+          setFloorDetailsError(PORTION_FORM.FLOOR_DETAILS_REQUIRED);
           return;
         }
         if (!mobileNumber) {
-          setMobileNumberError('Mobile Number is required');
+          setMobileNumberError(PORTION_FORM.MOBILE_NUMBER_REQUIRED);
           return;
         }
         if (!isValidMobile) {
-          setMobileNumberError('Please enter a valid mobile number');
+          setMobileNumberError(PORTION_FORM.VALID_MOBILE);
           return;
         }
 
@@ -320,11 +320,11 @@ export default function PortionDialog({
       } else {
         // Second save: upload portion images with portion_id, then close
         if (!portionImage1) {
-          setPortionImage1Error('Portion Image 1 is required');
+          setPortionImage1Error(PORTION_FORM.PORTION_IMAGE_1_REQUIRED);
           return;
         }
         if (!portionImage2) {
-          setPortionImage2Error('Portion Image 2 is required');
+          setPortionImage2Error(PORTION_FORM.PORTION_IMAGE_2_REQUIRED);
           return;
         }
 
@@ -332,7 +332,7 @@ export default function PortionDialog({
         onClose();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save portion.');
+      setError(err instanceof Error ? err.message : PORTION_FORM.FAILED_TO_SAVE);
     } finally {
       setIsSaving(false);
     }
@@ -350,17 +350,17 @@ export default function PortionDialog({
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Parcel ID</Label>
+                <Label>{PORTION_FORM.PARCEL_ID_LABEL}</Label>
                 <Input value={formData.parcel_id} disabled className="bg-slate-50" />
               </div>
 
               <div className="space-y-2">
-                <Label>Building ID</Label>
+                <Label>{PORTION_FORM.BUILDING_ID_LABEL}</Label>
                 <Input value={formData.building_id} disabled className="bg-slate-50" />
               </div>
 
               <div className="space-y-2">
-                <Label>Portion ID</Label>
+                <Label>{PORTION_FORM.PORTION_ID_LABEL}</Label>
                 <Input value={formData.portion_id} disabled className="bg-slate-50" />
               </div>
 

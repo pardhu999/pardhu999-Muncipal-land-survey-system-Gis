@@ -20,7 +20,7 @@ import {
   uploadParcelAttachments
 } from '../../../api/config/parcelapi';
 import { formatPolygonGeometry, type PositionInput } from '../../../utils/geometry';
-import { FORM, COMMON, FEATURE_PANEL, ERRORS } from '../../../constants/strings';
+import { FORM, COMMON, FEATURE_PANEL, ERRORS, PARCEL_FORM } from '../../../constants/strings';
 interface ParcelFormProps {
   feature: Feature;
   onUpdate: (feature: Feature) => void;
@@ -154,7 +154,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
           }
 
           if (!feature.geometry || feature.geometry.length === 0) {
-            setApiError('Parcel geometry is missing. Draw the parcel before submitting.');
+            setApiError(PARCEL_FORM.GEOMETRY_MISSING);
             return false;
           }
 
@@ -214,7 +214,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             setApiSuccess(true);
             return true;
           } catch (error) {
-            setApiError(error instanceof Error ? error.message : 'Failed to upload parcel attachments.');
+            setApiError(error instanceof Error ? error.message : PARCEL_FORM.FAILED_TO_UPLOAD_ATTACHMENTS);
             return false;
           } finally {
             setIsSubmitting(false);
@@ -284,7 +284,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
 
             <div className="space-y-1.5">
               <Label className="text-xs">
-                Ward ID <span className="text-red-600">*</span>
+                {PARCEL_FORM.WARD_ID_LABEL} <span className="text-red-600">*</span>
               </Label>
               <Input
                 type="text"
@@ -302,7 +302,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Zone No</Label>
+              <Label className="text-xs">{PARCEL_FORM.ZONE_NO_LABEL}</Label>
               <Input
                 type="text"
                 value={feature.properties.zone_no || ''}
@@ -314,7 +314,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
 
             <div className="space-y-1.5">
               <Label className="text-xs">
-                Land Type <span className="text-red-600">*</span>
+                {PARCEL_FORM.LAND_TYPE_LABEL} <span className="text-red-600">*</span>
               </Label>
               <Input
                 type="text"
@@ -332,7 +332,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Total Plot Area</Label>
+              <Label className="text-xs">{PARCEL_FORM.TOTAL_PLOT_AREA_LABEL}</Label>
               <Input
                 type="number"
                 value={feature.properties.total_plot_area || feature.area?.toFixed(2) || '0'}
@@ -343,7 +343,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Road Name</Label>
+              <Label className="text-xs">{PARCEL_FORM.ROAD_NAME_LABEL}</Label>
               <Input
                 type="text"
                 value={feature.properties.road_name || ''}
@@ -354,7 +354,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">PIN Code</Label>
+              <Label className="text-xs">{PARCEL_FORM.PIN_CODE_LABEL}</Label>
               <Input
                 type="text"
                 value={feature.properties.pin_code || ''}
@@ -366,7 +366,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
 
             <div className="space-y-1.5">
               <Label className="text-xs">
-                Government Type <span className="text-red-600">*</span>
+                {PARCEL_FORM.GOVERNMENT_TYPE_LABEL} <span className="text-red-600">*</span>
               </Label>
               <Input
                 type="text"
@@ -384,7 +384,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Department Name</Label>
+              <Label className="text-xs">{PARCEL_FORM.DEPARTMENT_NAME_LABEL}</Label>
               <Input
                 type="text"
                 value={feature.properties.department_name || ''}
@@ -395,7 +395,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Landmark</Label>
+              <Label className="text-xs">{PARCEL_FORM.LANDMARK_LABEL}</Label>
               <Input
                 type="text"
                 value={feature.properties.landmark || ''}
@@ -406,7 +406,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Latitude</Label>
+              <Label className="text-xs">{PARCEL_FORM.LATITUDE_LABEL}</Label>
               <Input
                 type="text"
                 value={feature.properties.latitude || centroidFromGeometry?.lat || ''}
@@ -417,7 +417,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Longitude</Label>
+              <Label className="text-xs">{PARCEL_FORM.LONGITUDE_LABEL}</Label>
               <Input
                 type="text"
                 value={feature.properties.longitude || centroidFromGeometry?.lng || ''}
@@ -428,7 +428,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Time Stamp</Label>
+              <Label className="text-xs">{PARCEL_FORM.TIME_STAMP_LABEL}</Label>
               <Input
                 type="text"
                 value={feature.properties.time_st || ''}
@@ -445,14 +445,14 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                 className="flex items-center justify-between w-full text-left mb-2"
                 disabled={readOnly}
               >
-                <Label className="text-xs font-semibold cursor-pointer">Additional Fields</Label>
+                <Label className="text-xs font-semibold cursor-pointer">{FORM.ADDITIONAL_FIELDS}</Label>
                 {isCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
               </button>
               
               {!isCollapsed && (
                 <div className="space-y-3 mt-3">
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Property Usage</Label>
+                    <Label className="text-xs">{PARCEL_FORM.PROPERTY_USAGE_LABEL}</Label>
                     <Input
                       type="text"
                       value={feature.properties.property_usage || ''}
@@ -463,7 +463,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Survey Number</Label>
+                    <Label className="text-xs">{PARCEL_FORM.SURVEY_NUMBER_LABEL}</Label>
                     <Input
                       type="text"
                       value={feature.properties.survey_number || ''}
@@ -474,7 +474,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Election Ward No</Label>
+                    <Label className="text-xs">{PARCEL_FORM.ELECTION_WARD_NO_LABEL}</Label>
                     <Input
                       type="text"
                       value={feature.properties.election_ward_no || ''}
@@ -485,7 +485,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Existing House Number</Label>
+                    <Label className="text-xs">{PARCEL_FORM.EXISTING_HOUSE_NUMBER_LABEL}</Label>
                     <Input
                       type="text"
                       value={feature.properties.existing_house_number || ''}
@@ -496,7 +496,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">New House Number</Label>
+                    <Label className="text-xs">{PARCEL_FORM.NEW_HOUSE_NUMBER_LABEL}</Label>
                     <Input
                       type="text"
                       value={feature.properties.new_house_number || ''}
@@ -507,7 +507,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Unauthorised</Label>
+                    <Label className="text-xs">{PARCEL_FORM.UNAUTHORISED_LABEL}</Label>
                     <Input
                       type="text"
                       value={feature.properties.unauthorised || ''}
@@ -518,7 +518,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Other Department Name</Label>
+                    <Label className="text-xs">{PARCEL_FORM.OTHER_DEPARTMENT_NAME_LABEL}</Label>
                     <Input
                       type="text"
                       value={feature.properties.other_department_name || ''}
@@ -536,10 +536,10 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
         {/* Plot Picture */}
         {(feature.properties.parcel_id || createdParcelId) && (
           <div>
-            <h3 className="text-sm text-slate-700 mb-3">Attachments</h3>
+            <h3 className="text-sm text-slate-700 mb-3">{PARCEL_FORM.ATTACHMENTS_SECTION}</h3>
             <div className="space-y-2">
               <Label className="text-xs">
-                Plot Picture <span className="text-red-600">*</span>
+                {PARCEL_FORM.PLOT_PICTURE_LABEL} <span className="text-red-600">*</span>
               </Label>
               <input
                 type="file"
@@ -558,7 +558,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
               >
                 <Camera className="w-6 h-6 text-slate-400" />
                 <span className="text-xs text-slate-500">
-                  {plotPictureFile ? plotPictureFile.name : 'Upload Photo'}
+                  {plotPictureFile ? plotPictureFile.name : PARCEL_FORM.UPLOAD_PHOTO_LABEL}
                 </span>
               </Button>
               {photoError && (
@@ -583,7 +583,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
 
           {isSubmitting && (
             <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
-              Submitting parcel...
+              {PARCEL_FORM.SUBMITTING}
             </div>
           )}
         </div>

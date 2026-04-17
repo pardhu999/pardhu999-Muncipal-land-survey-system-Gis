@@ -11,7 +11,7 @@ import BuildingForm, { BuildingFormHandle } from './forms/BuildingForm';
 import PortionDialog from './forms/PortionDialog';
 import { deleteParcel } from '../../api/config/parcelapi';
 import { deleteBuilding } from '../../api/config/Buildingapi';
-import { FEATURE_PANEL, COMMON, TOOLTIPS, PORTION_DIALOG, CONFIRM, ERRORS } from '../../constants/strings';
+import { FEATURE_PANEL, COMMON, TOOLTIPS, PORTION_DIALOG, CONFIRM, ERRORS, PORTION_DETAILS } from '../../constants/strings';
 
 // Portion Details View Component
 function PortionDetailsView({ feature }: { feature: Feature }) {
@@ -21,30 +21,30 @@ function PortionDetailsView({ feature }: { feature: Feature }) {
     <div className="space-y-4">
       {/* Basic Info */}
       <div>
-        <h3 className="text-sm text-slate-700 mb-3">Basic Information</h3>
+        <h3 className="text-sm text-slate-700 mb-3">{PORTION_DETAILS.BASIC_INFORMATION}</h3>
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
-            <Label className="text-xs text-slate-500">Owner Name</Label>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.OWNER_NAME}</Label>
             <div className="text-slate-800 mt-1">{props.owner_name || 'N/A'}</div>
           </div>
           <div>
-            <Label className="text-xs text-slate-500">Door No.</Label>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.DOOR_NO}</Label>
             <div className="text-slate-800 mt-1">{props.door_no || 'N/A'}</div>
           </div>
           <div>
-            <Label className="text-xs text-slate-500">Floor Number</Label>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.FLOOR_NUMBER}</Label>
             <div className="text-slate-800 mt-1">{props.floor_number || 'N/A'}</div>
           </div>
           <div>
-            <Label className="text-xs text-slate-500">Category</Label>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.CATEGORY}</Label>
             <div className="text-slate-800 mt-1">{props.category || 'N/A'}</div>
           </div>
           <div>
-            <Label className="text-xs text-slate-500">PTIN</Label>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.PTIN}</Label>
             <div className="text-slate-800 mt-1">{props.ptin || 'N/A'}</div>
           </div>
           <div>
-            <Label className="text-xs text-slate-500">Locality</Label>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.LOCALITY}</Label>
             <div className="text-slate-800 mt-1">{props.locality_name || 'N/A'}</div>
           </div>
         </div>
@@ -54,19 +54,19 @@ function PortionDetailsView({ feature }: { feature: Feature }) {
 
       {/* Utilities */}
       <div>
-        <h3 className="text-sm text-slate-700 mb-3">Utilities</h3>
+        <h3 className="text-sm text-slate-700 mb-3">{PORTION_DETAILS.UTILITIES}</h3>
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
-            <span className="text-slate-600">Water Connection:</span>
+            <span className="text-slate-600">{PORTION_DETAILS.WATER_CONNECTION}</span>
             <span className="text-slate-800">{props.water_connection ? `Yes (${props.no_of_water_connections})` : 'No'}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-600">Electricity:</span>
+            <span className="text-slate-600">{PORTION_DETAILS.ELECTRICITY}</span>
             <span className="text-slate-800">{props.electricity_connection ? `Yes (${props.electricity_connection_category})` : 'No'}</span>
           </div>
           {props.water_connection && (
             <div className="flex justify-between">
-              <span className="text-slate-600">CAN Number:</span>
+              <span className="text-slate-600">{PORTION_DETAILS.CAN_NUMBER}</span>
               <span className="text-slate-800">{props.can_number || 'N/A'}</span>
             </div>
           )}
@@ -77,18 +77,18 @@ function PortionDetailsView({ feature }: { feature: Feature }) {
 
       {/* Areas */}
       <div>
-        <h3 className="text-sm text-slate-700 mb-3">Area Details</h3>
+        <h3 className="text-sm text-slate-700 mb-3">{PORTION_DETAILS.AREA_DETAILS}</h3>
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
-            <Label className="text-xs text-slate-500">Residential Area (sq.ft)</Label>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.RESIDENTIAL_AREA}</Label>
             <div className="text-slate-800 mt-1">{props.residential_area_sq_ft || 0}</div>
           </div>
           <div>
-            <Label className="text-xs text-slate-500">Non-Residential Area (sq.ft)</Label>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.NON_RESIDENTIAL_AREA}</Label>
             <div className="text-slate-800 mt-1">{props.non_residential_area_sq_ft || 0}</div>
           </div>
           <div>
-            <Label className="text-xs text-slate-500">Total Buildup Area (sq.ft)</Label>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.TOTAL_BUILDUP_AREA}</Label>
             <div className="text-slate-800 mt-1">{props.total_buildup_area_sq_ft || 0}</div>
           </div>
         </div>
@@ -98,18 +98,18 @@ function PortionDetailsView({ feature }: { feature: Feature }) {
 
       {/* Survey Info */}
       <div>
-        <h3 className="text-sm text-slate-700 mb-3">Survey Information</h3>
+        <h3 className="text-sm text-slate-700 mb-3">{PORTION_DETAILS.SURVEY_INFORMATION}</h3>
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
-            <span className="text-slate-600">Surveyor:</span>
+            <span className="text-slate-600">{PORTION_DETAILS.SURVEYOR}</span>
             <span className="text-slate-800">{props.surveyor_name || 'N/A'}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-600">Status:</span>
+            <span className="text-slate-600">{PORTION_DETAILS.STATUS}</span>
             <span className="text-slate-800 capitalize">{props.survey_status || 'Pending'}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-600">Start Date:</span>
+            <span className="text-slate-600">{PORTION_DETAILS.START_DATE}</span>
             <span className="text-slate-800">{props.survey_start_date || 'N/A'}</span>
           </div>
         </div>
@@ -125,29 +125,29 @@ function GenericFeatureView({ feature }: { feature: Feature }) {
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-sm text-slate-700 mb-3">Feature Information</h3>
+        <h3 className="text-sm text-slate-700 mb-3">{PORTION_DETAILS.FEATURE_INFORMATION}</h3>
         <div className="space-y-3 text-sm">
           {props.PCL_ID && (
             <div className="flex justify-between">
-              <span className="text-slate-600">PCL ID:</span>
+              <span className="text-slate-600">{PORTION_DETAILS.PCL_ID}</span>
               <span className="text-slate-800 font-medium">{props.PCL_ID}</span>
             </div>
           )}
           {props.name && (
             <div className="flex justify-between">
-              <span className="text-slate-600">Name:</span>
+              <span className="text-slate-600">{PORTION_DETAILS.NAME}</span>
               <span className="text-slate-800">{props.name}</span>
             </div>
           )}
           {props.wardNumber && (
             <div className="flex justify-between">
-              <span className="text-slate-600">Ward Number:</span>
+              <span className="text-slate-600">{PORTION_DETAILS.WARD_NUMBER}</span>
               <span className="text-slate-800">{props.wardNumber}</span>
             </div>
           )}
           {props.fileType && (
             <div className="flex justify-between">
-              <span className="text-slate-600">Type:</span>
+              <span className="text-slate-600">{PORTION_DETAILS.TYPE}</span>
               <span className="text-slate-800">{props.fileType}</span>
             </div>
           )}
@@ -301,28 +301,28 @@ export default function FeaturePanel({
         return (
           <Badge variant="outline" className="gap-1 bg-slate-50 text-slate-700 border-slate-300">
             <Clock className="w-3 h-3" />
-            Draft
+            {PORTION_DETAILS.STATUS_DRAFT}
           </Badge>
         );
       case 'pending_qaqc':
         return (
           <Badge variant="outline" className="gap-1 bg-yellow-50 text-yellow-700 border-yellow-300">
             <Clock className="w-3 h-3" />
-            Pending QA/QC
+            {PORTION_DETAILS.STATUS_PENDING_QAQC}
           </Badge>
         );
       case 'approved':
         return (
           <Badge variant="outline" className="gap-1 bg-green-50 text-green-700 border-green-300">
             <CheckCircle className="w-3 h-3" />
-            Approved
+            {PORTION_DETAILS.STATUS_APPROVED}
           </Badge>
         );
       case 'rejected':
         return (
           <Badge variant="outline" className="gap-1 bg-red-50 text-red-700 border-red-300">
             <XCircle className="w-3 h-3" />
-            Rejected
+            {PORTION_DETAILS.STATUS_REJECTED}
           </Badge>
         );
       default:

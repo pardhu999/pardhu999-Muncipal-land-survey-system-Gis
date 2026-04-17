@@ -31,7 +31,7 @@ import {
 } from './components/ui/dropdown-menu';
 import { Toaster } from './components/ui/sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select';
-import { A11Y, PLACEHOLDERS, TOOLTIPS, SUCCESS, ERRORS, LANGUAGES, UI_STATE } from './constants/strings';
+import { A11Y, PLACEHOLDERS, TOOLTIPS, SUCCESS, ERRORS, LANGUAGES, UI_STATE, APP, COMMON } from './constants/strings';
 
 export default function App() {
   type LoginNotice = {
@@ -268,7 +268,7 @@ export default function App() {
             <MapIcon className="w-5 h-5 text-white" />
           </div>
           <h1 className="text-white font-semibold text-lg tracking-tight">
-            Municipal Land Survey System
+            {APP.TITLE}
           </h1>
         </div>
         <div className="flex items-center gap-1">
@@ -348,7 +348,7 @@ export default function App() {
             </DropdownMenuTrigger>
             <DropdownMenuContent className="min-w-56 bg-slate-900 border-slate-700 text-slate-50" align="end">
               <DropdownMenuLabel className="flex flex-col gap-0.5">
-                <span className="text-sm font-semibold">{userEmail ? userEmail.split('@')[0] : 'User'}</span>
+                <span className="text-sm font-semibold">{userEmail ? userEmail.split('@')[0] : APP.USER_FALLBACK}</span>
                 <span className="text-xs text-slate-400">{userEmail ?? '—'}</span>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
@@ -357,7 +357,7 @@ export default function App() {
                 onSelect={(e) => { e.preventDefault(); setLogoutDialogOpen(true); }}
               >
                 <LogOut className="w-4 h-4 text-white" />
-                <span className="text-white">Logout</span>
+                <span className="text-white">{APP.LOGOUT_MENU_ITEM}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -367,13 +367,13 @@ export default function App() {
       <AlertDialog open={logoutDialogOpen} onOpenChange={setLogoutDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Log out?</AlertDialogTitle>
+            <AlertDialogTitle>{APP.LOGOUT_TITLE}</AlertDialogTitle>
             <AlertDialogDescription>
-              You&apos;ll be signed out of the Municipal Land Survey System and will need to log in again to continue.
+              {APP.LOGOUT_DESCRIPTION}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{COMMON.CANCEL}</AlertDialogCancel>
             <AlertDialogAction
               onClick={async () => {
                 let logoutMessage: string = SUCCESS.LOGGED_OUT;
@@ -407,7 +407,7 @@ export default function App() {
               }}
               className="bg-red-600 hover:bg-red-700"
             >
-              Log out
+              {APP.LOGOUT_CONFIRM_BTN}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

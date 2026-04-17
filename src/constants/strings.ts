@@ -941,3 +941,395 @@ export const UI_STATE = {
   WELCOME_BACK: 'Welcome back!',
   SIGNED_IN_SUCCESSFULLY: 'You are signed in successfully. Device status:',
 } as const;
+
+// Portion Details View (read-only display in FeaturePanel)
+export const PORTION_DETAILS = {
+  BASIC_INFORMATION: 'Basic Information',
+  UTILITIES: 'Utilities',
+  AREA_DETAILS: 'Area Details',
+  SURVEY_INFORMATION: 'Survey Information',
+  FEATURE_INFORMATION: 'Feature Information',
+
+  // Field labels
+  OWNER_NAME: 'Owner Name',
+  DOOR_NO: 'Door No.',
+  FLOOR_NUMBER: 'Floor Number',
+  CATEGORY: 'Category',
+  PTIN: 'PTIN',
+  LOCALITY: 'Locality',
+  WATER_CONNECTION: 'Water Connection:',
+  ELECTRICITY: 'Electricity:',
+  CAN_NUMBER: 'CAN Number:',
+  RESIDENTIAL_AREA: 'Residential Area (sq.ft)',
+  NON_RESIDENTIAL_AREA: 'Non-Residential Area (sq.ft)',
+  TOTAL_BUILDUP_AREA: 'Total Buildup Area (sq.ft)',
+  SURVEYOR: 'Surveyor:',
+  STATUS: 'Status:',
+  START_DATE: 'Start Date:',
+
+  // Generic feature labels
+  PCL_ID: 'PCL ID:',
+  NAME: 'Name:',
+  WARD_NUMBER: 'Ward Number:',
+  TYPE: 'Type:',
+
+  // Status badge text
+  STATUS_DRAFT: 'Draft',
+  STATUS_PENDING_QAQC: 'Pending QA/QC',
+  STATUS_APPROVED: 'Approved',
+  STATUS_REJECTED: 'Rejected',
+
+  // Feature type display
+  DETAILS_SUFFIX: 'Details',
+  NEW_PARCEL: 'New Parcel',
+  UNNAMED_BUILDING: 'Unnamed Building',
+  PORTION_FOR: 'Portion for',
+  UNKNOWN: 'Unknown',
+  WARD_BOUNDARY: 'Ward Boundary',
+  FEATURE: 'Feature',
+} as const;
+
+// Map Left Toolbar
+export const MAP_TOOLBAR = {
+  // Info mode
+  INFO_ON: 'Info On',
+  INFO_OFF: 'Info',
+  INFO_CLICK_HINT: 'Click a parcel or building for details',
+
+  // Ward selection
+  NO_WARDS_SELECTED: 'No wards selected',
+  ONE_WARD_SELECTED: '1 ward selected',
+  WARDS_SELECTED_COUNT: 'wards selected',
+  NO_WARDS_AVAILABLE: 'No ward numbers available. Load data to see wards.',
+  WARD_NUMBERS: 'Ward Numbers',
+  LAYERS_LABEL: 'Layers',
+  BASE_MAP_LABEL: 'Base Map',
+
+  // Layer labels
+  WARD_BOUNDARY: 'Ward boundary',
+  PARCEL: 'Parcel',
+  SECTOR: 'Sector',
+  BUILDING: 'Building',
+  ROAD: 'Road',
+  OPEN_LAND: 'Open land',
+
+  // Draw mode labels
+  DRAW_PARCEL_ON: 'Draw Parcel (On)',
+  DRAW_PARCEL_OFF: 'Draw Parcel (Off)',
+  DRAW_BUILDING_ON: 'Draw Building (On)',
+  DRAW_BUILDING_OFF: 'Draw Building (Off)',
+  EDIT_ON: 'Edit (On)',
+  EDIT_OFF: 'Edit (Off)',
+
+  // Spatial feature labels
+  POINT_ON: 'Point (On)',
+  POINT_OFF: 'Point (Off)',
+  LINE_ON: 'Line (On)',
+  LINE_OFF: 'Line (Off)',
+  POLYGON_ON: 'Polygon (On)',
+  POLYGON_OFF: 'Polygon (Off)',
+
+  // Assign area labels
+  VIEW_ASSIGN_AREAS_ON: 'View assign areas (On)',
+  VIEW_ASSIGN_AREAS_OFF: 'View assign areas (Off)',
+  DELETE_ASSIGN_AREA_ON: 'Delete assign area (On)',
+  DELETE_ASSIGN_AREA_OFF: 'Delete assign area (Off)',
+
+  // Help panel
+  HELP_DRAW_HINT: 'Draw parcels and buildings on the map. Select a feature to edit or add portions.',
+  HELP_KEYBOARD_ESC: 'Esc',
+  HELP_KEYBOARD_DEL: 'Del',
+  HELP_KEYBOARD_HINT: 'deselect · ',
+  HELP_KEYBOARD_DELETE_HINT: 'delete',
+
+  // Load wards button
+  LOADING: 'Loading…',
+  LOAD_WARDS: 'Load wards',
+} as const;
+
+// User View
+export const USER_VIEW = {
+  // Dialog titles
+  USER_ENTRY_TITLE: 'User Entry',
+  USER_EDIT_TITLE: 'User Edit',
+  CHANGE_PASSWORD_TITLE: 'Change Password',
+
+  // Form labels
+  FULL_NAME_LABEL: 'Full Name*',
+  CONTACT_NO_LABEL: 'Contact No.*',
+  ROLES_LABEL: 'Roles*',
+  PASSWORD_LABEL: 'Password*',
+  EMAIL_ID_LABEL: 'Email Id',
+  ROLE_LABEL: 'Role',
+  NEW_PASSWORD_LABEL: 'New Password*',
+  CONFIRM_PASSWORD_LABEL: 'Confirm Password*',
+
+  // Filter labels
+  ACTIVE_STATUS_LABEL: 'Active Status',
+  SMART_SEARCH_LABEL: 'Smart Search',
+
+  // Select options
+  ALL: 'All',
+  ACTIVE: 'Active',
+  INACTIVE: 'Inactive',
+
+  // Buttons
+  RESET: 'Reset',
+
+  // Hardcoded values
+  CREATED_BY_ADMIN: 'Admin',
+  NOT_LOGGED_OUT_YET: 'Not logged out yet',
+
+  // Role options
+  ROLE_NONE: 'None',
+  ROLE_ADMIN: 'ADMIN',
+  ROLE_MANAGER: 'MANAGER',
+  ROLE_SUPERVISOR: 'SUPERVISOR',
+  ROLE_FIELD_OFFICER: 'FIELD_OFFICER',
+} as const;
+
+// Role list (ordered for dropdowns)
+export const ROLES_LIST = ['None', 'ADMIN', 'MANAGER', 'SUPERVISOR', 'FIELD_OFFICER'] as const;
+
+// App-level strings (App.tsx)
+export const APP = {
+  TITLE: 'Municipal Land Survey System',
+  LOGOUT_TITLE: 'Log out?',
+  LOGOUT_DESCRIPTION: "You'll be signed out of the Municipal Land Survey System and will need to log in again to continue.",
+  LOGOUT_CONFIRM_BTN: 'Log out',
+  LOGOUT_MENU_ITEM: 'Logout',
+  USER_FALLBACK: 'User',
+} as const;
+
+// MapToolbar strings
+export const MAP_TOOLBAR_TOP = {
+  SELECT_FEATURE: 'Select Feature',
+  DRAW_PARCEL: 'Draw Parcel',
+  DRAW_PARCEL_TOOLTIP: 'Draw Parcel Polygon',
+  DRAW_PARCEL_HINT: 'Click to add points, double-click to finish',
+  DRAW_BUILDING: 'Draw Building',
+  DRAW_BUILDING_TOOLTIP: 'Draw Building Polygon',
+  DRAW_BUILDING_HINT: 'Draw inside a parcel',
+  EDIT_GEOMETRY: 'Edit Geometry',
+  DELETE_FEATURE: 'Delete Feature',
+  UPLOAD_PHOTO: 'Upload Photo',
+  SAVE: 'Save',
+  SAVE_TOOLTIP: 'Save Changes (Ctrl+S)',
+  SUBMIT: 'Submit',
+  SUBMIT_TOOLTIP: 'Submit All to QA/QC',
+  MAP_LAYERS: 'Map Layers',
+  WARD_NUMBERS: 'Ward Numbers',
+  NO_WARDS_SELECTED: 'No wards selected',
+  ONE_WARD_SELECTED: '1 ward selected',
+  WARDS_SELECTED_COUNT: 'wards selected',
+  LAYERS: 'Layers',
+  WARD_BOUNDARY: 'Ward boundary',
+  PARCEL: 'Parcel',
+  SECTOR: 'Sector',
+  BUILDING: 'Building',
+  ROAD: 'Road',
+  OPEN_LAND: 'Open land',
+  LOAD_WARDS: 'Load wards',
+  LOADING: 'Loading…',
+  HOW_TO_USE: 'How to Use',
+  DRAWING_FEATURES: 'Drawing Features:',
+  DRAWING_HELP_1: 'Click "Draw Parcel" and click on map to create points',
+  DRAWING_HELP_2: 'Double-click to complete the polygon',
+  DRAWING_HELP_3: 'Draw buildings inside parcels only',
+  ADDING_PORTIONS: 'Adding Portions:',
+  PORTIONS_HELP: 'Portions cannot be drawn. Select a building, then click "Add Portion" button in the right panel.',
+  EDITING_FEATURES: 'Editing Features:',
+  EDITING_HELP_1: 'Select a feature, click Edit (✏️), drag vertices',
+  EDITING_HELP_2: 'Buildings must stay inside their parent parcel',
+  EDITING_HELP_3: 'Blue dashed line = parcel boundary constraint',
+  EDITING_HELP_4: 'Red = constraint violation (edit prevented)',
+  KEYBOARD_SHORTCUTS: 'Keyboard Shortcuts',
+  CANCEL_DESELECT: 'Cancel / Deselect',
+  KEY_ESC: 'Esc',
+  DELETE_FEATURE_SHORTCUT: 'Delete Feature',
+  KEY_DEL: 'Del',
+  SAVE_ALL: 'Save All',
+  KEY_CTRL_S: 'Ctrl+S',
+  PAN_MAP: 'Pan Map',
+  KEY_SHIFT_DRAG: 'Shift+Drag',
+  BASEMAP_OSM: 'OpenStreetMap',
+  BASEMAP_SATELLITE: 'Satellite',
+  BASEMAP_STREETS: 'Streets',
+} as const;
+
+// GISMap strings
+export const GIS_MAP_UI = {
+  TITLE: 'GIS Map Module',
+  GO_BACK: 'Go back',
+  NO_PERMISSION: 'You do not have permission to view the GIS map.',
+  TIFF_TILES_PREFIX: 'TIFF Tiles - ',
+  UNABLE_TO_LOAD_WARDS: 'Unable to load wards.',
+  UNABLE_TO_LOAD_JOBS: 'Unable to load jobs.',
+  UNABLE_TO_LOAD_WARD_DATA: 'Unable to load ward data. Please retry.',
+  MAP_LAYERS: 'Map Layers',
+  WARD_NUMBERS: 'Ward Numbers',
+  SELECT_WARD: 'Select ward',
+  NO_WARDS_AVAILABLE: 'No wards available',
+  LAYERS: 'Layers',
+  WARD_BOUNDARY: 'Ward boundary',
+  PARCEL: 'Parcel',
+  SECTOR: 'Sector',
+  BUILDING: 'Building',
+  ROAD: 'Road',
+  LOAD_WARDS: 'Load wards',
+  LOADING_WARDS: 'Loading wards...',
+} as const;
+
+// ParcelForm strings
+export const PARCEL_FORM = {
+  GEOMETRY_MISSING: 'Parcel geometry is missing. Draw the parcel before submitting.',
+  FAILED_TO_UPLOAD_ATTACHMENTS: 'Failed to upload parcel attachments.',
+  SUBMITTING: 'Submitting parcel...',
+  ATTACHMENTS_SECTION: 'Attachments',
+  UPLOAD_PHOTO_LABEL: 'Upload Photo',
+  WARD_ID_LABEL: 'Ward ID',
+  ZONE_NO_LABEL: 'Zone No',
+  LAND_TYPE_LABEL: 'Land Type',
+  TOTAL_PLOT_AREA_LABEL: 'Total Plot Area',
+  ROAD_NAME_LABEL: 'Road Name',
+  PIN_CODE_LABEL: 'PIN Code',
+  GOVERNMENT_TYPE_LABEL: 'Government Type',
+  DEPARTMENT_NAME_LABEL: 'Department Name',
+  LANDMARK_LABEL: 'Landmark',
+  LATITUDE_LABEL: 'Latitude',
+  LONGITUDE_LABEL: 'Longitude',
+  TIME_STAMP_LABEL: 'Time Stamp',
+  PROPERTY_USAGE_LABEL: 'Property Usage',
+  SURVEY_NUMBER_LABEL: 'Survey Number',
+  ELECTION_WARD_NO_LABEL: 'Election Ward No',
+  EXISTING_HOUSE_NUMBER_LABEL: 'Existing House Number',
+  NEW_HOUSE_NUMBER_LABEL: 'New House Number',
+  UNAUTHORISED_LABEL: 'Unauthorised',
+  OTHER_DEPARTMENT_NAME_LABEL: 'Other Department Name',
+  PLOT_PICTURE_LABEL: 'Plot Picture',
+} as const;
+
+// BuildingForm validation & error strings
+export const BUILDING_FORM = {
+  BUILDING_TYPE_REQUIRED: 'Building Type is required',
+  ASSESSMENT_COUNT_REQUIRED: 'Total Assessment Count is required',
+  TOTAL_FLOORS_REQUIRED: 'Total Floors is required',
+  TOTAL_PLINTH_AREA_REQUIRED: 'Total Plinth Area is required',
+  BUILDING_PHOTO_REQUIRED: 'Building Photo is required',
+  GEOMETRY_MISSING: 'Building geometry is missing. Draw the building before submitting.',
+  COORDINATES_INVALID: 'Building coordinates are not in the correct format. Please redraw the building on the map.',
+  PARENT_PARCEL_MISSING: 'Parent parcel ID is missing. Select a parcel before submitting.',
+  FAILED_TO_SUBMIT: 'Failed to submit building.',
+  BUILDING_ID_MISSING: 'Building ID is missing. Please save the building details first.',
+  SELECT_PHOTO_FIRST: 'Please select a building photo before submitting attachments.',
+  FAILED_TO_UPLOAD_ATTACHMENTS: 'Failed to upload building attachments.',
+  NO_NEW_ATTACHMENTS: 'No new attachments selected. Please choose a file before submitting again.',
+  SUBMITTING: 'Submitting building...',
+} as const;
+
+// PortionDialog validation & label strings
+export const PORTION_FORM = {
+  ASSESSMENT_NO_REQUIRED: 'Assessment No is required',
+  OWNER_NAME_REQUIRED: 'Owner Name is required',
+  WATER_USAGE_REQUIRED: 'Water Usage is required',
+  ELECTRIC_CONNECTION_REQUIRED: 'Electric Connection Number is required',
+  OCCUPANCY_STATUS_REQUIRED: 'Occupancy Status is required',
+  CONSTRUCTION_TYPE_REQUIRED: 'Construction Type is required',
+  FLOOR_USAGE_REQUIRED: 'Floor Usage is required',
+  FLOOR_DETAILS_REQUIRED: 'Floor Details is required',
+  MOBILE_NUMBER_REQUIRED: 'Mobile Number is required',
+  VALID_MOBILE: 'Please enter a valid mobile number',
+  PORTION_IMAGE_1_REQUIRED: 'Portion Image 1 is required',
+  PORTION_IMAGE_2_REQUIRED: 'Portion Image 2 is required',
+  FAILED_TO_SAVE: 'Failed to save portion.',
+  PARCEL_ID_LABEL: 'Parcel ID',
+  BUILDING_ID_LABEL: 'Building ID',
+  PORTION_ID_LABEL: 'Portion ID',
+} as const;
+
+// QAQCView inline strings
+export const QAQC_VIEW = {
+  APPROVED_PREFIX: '✓ Approved: ',
+  REJECTED_PREFIX: '✗ Rejected: ',
+  RETURNED_TO_DRAFT_PREFIX: '✓ Returned to draft: ',
+  BOUNDARY_TYPE: 'Boundary',
+  ZONE_SECTOR_BOUNDARY: 'Zone / Sector Boundary',
+  ZONE_MUNICIPAL_BOUNDARY: 'Zone / Municipal Boundary',
+  PARCEL_TYPE_LABEL: 'Parcel Type',
+  COLONY_LABEL: 'Colony',
+  ZONE_LABEL: 'Zone',
+  WARD_LABEL: 'Ward',
+  BUILDING_NAME_LABEL: 'Building Name',
+  BUILDING_TYPE_LABEL: 'Building Type',
+  FLOORS_LABEL: 'Floors',
+  PROPERTIES_LABEL: 'Properties',
+  BOUNDARY_NAME_LABEL: 'Boundary Name',
+  IDENTIFIER_LABEL: 'Identifier',
+  VERTICES_LABEL: 'Vertices',
+  LAYER_TYPE_LABEL: 'Layer Type',
+  SUBMITTED_BY: 'Submitted by:',
+  SUBMITTED_AT: 'Submitted at:',
+  BY_PREFIX: 'By ',
+  ON_SEPARATOR: ' on ',
+  AREA_LABEL: 'Area:',
+  LAYER_LABEL: 'Layer:',
+  VERTICES_COLON: 'Vertices:',
+  NAME_LABEL: 'Name:',
+  UNNAMED: 'Unnamed',
+} as const;
+
+// Qaqcforms table column headers & error strings
+export const QAQC_TABLE = {
+  // Parcel columns
+  PARCEL_ID: 'Parcel ID',
+  LOCALITY: 'Locality',
+  REVENUE_WARD: 'Revenue Ward',
+  ZONE_NO: 'Zone No',
+  LAND_TYPE: 'Land Type',
+  TOTAL_PLOT_AREA: 'Total Plot Area',
+  ROAD_NAME: 'Road Name',
+  PIN_CODE: 'PIN Code',
+  GOVERNMENT_TYPE: 'Government Type',
+  DEPARTMENT_NAME: 'Department Name',
+  LANDMARK: 'Landmark',
+  LATITUDE: 'Latitude',
+  LONGITUDE: 'Longitude',
+  ULB_CODE: 'ULB Code',
+  TIME_STAMP: 'Time Stamp',
+  LAND_SUBTYPE: 'Land Subtype',
+  GIS_ID: 'GIS Id',
+  PROPERTY_USAGE: 'Property Usage',
+  SURVEY_NO: 'Survey No',
+  ELECTION_WARD: 'Election Ward',
+  OLD_HOUSE_NUMBER: 'Old House Number',
+  NEW_HOUSE_NUMBER: 'New House Number',
+  PLOT_NO: 'Plot No',
+  UNAUTHORISED: 'Unauthorised',
+  OTHER_DEPARTMENT: 'Other Department',
+  STATUS: 'Status',
+  RECORD_STATUS: 'Record Status',
+  // Building columns
+  BUILDING_ID: 'Building ID',
+  BUILDING_TYPE: 'Building Type',
+  TOTAL_PLINTH_AREA: 'Total Plinth Area',
+  TOTAL_FLOORS: 'Total Floors',
+  ASSESSMENT_COUNT: 'Assessment Count',
+  LIFT: 'Lift',
+  PARKING: 'Parking',
+  PARKING_AREA: 'Parking Area',
+  FIRE_FIGHTING: 'Fire Fighting',
+  RAIN_WATER_HARVESTING: 'Rain Water Harvesting',
+  SOLAR: 'Solar',
+  POWER_BACKUP: 'Power Backup',
+  HEIGHT: 'Height',
+  AGE: 'Age',
+  GROUND_FLOOR_PLINTH: 'Ground Floor Plinth',
+  TOTAL_RES_AREA: 'Total Res Area',
+  TOTAL_NON_RES_AREA: 'Total Non-Res Area',
+  SEWERAGE: 'Sewerage',
+  SEWER_NO: 'Sewer No',
+  TOTAL_SELF_RES_AREA: 'Total Self Res Area',
+  TOTAL_SELF_NON_RES_AREA: 'Total Self Non-Res Area',
+  // Error strings
+  SOMETHING_WENT_WRONG: 'Something went wrong. Please try again later.',
+} as const;
