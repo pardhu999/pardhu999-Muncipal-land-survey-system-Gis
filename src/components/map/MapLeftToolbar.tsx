@@ -37,6 +37,7 @@ const defaultWardLayerVisibility: WardLayerVisibility = {
   sector: true,
   building: false,
   road: false,
+  open_land: false,
 };
 
 const ICON_BTN =
@@ -279,24 +280,6 @@ export default function MapLeftToolbar({
             </DropdownMenu>
           )}
 
-          {/* Delete */}
-          { (canDeleteParcel || canDeleteBuilding) && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  disabled={!selectedFeature}
-                  onClick={onDelete}
-                  className={cn(ICON_BTN, 'disabled:opacity-50 disabled:pointer-events-none')}
-                  title="Delete"
-                >
-                  <Trash2 className={ICON_SZ} />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="right"><p>Delete</p></TooltipContent>
-            </Tooltip>
-          )}
-
           {/* Area Assign - menu with View & Draw */}
           {canAssignArea && (
             <DropdownMenu>
@@ -418,6 +401,7 @@ export default function MapLeftToolbar({
                           { key: 'sector' as const, label: 'Sector' },
                           { key: 'building' as const, label: 'Building' },
                           { key: 'road' as const, label: 'Road' },
+                          { key: 'open_land' as const, label: 'Open land' },
                         ]).map(({ key, label }) => (
                           <label key={key} className="flex items-center gap-2 cursor-pointer text-sm text-slate-700">
                             <Checkbox

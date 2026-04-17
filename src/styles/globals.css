@@ -212,3 +212,20 @@ html {
 .animation-delay-4000 {
   animation-delay: 4s;
 }
+
+/* Override Leaflet default grey-green container background */
+.leaflet-container {
+  background: #ffffff !important;
+}
+
+.leaflet-tile-pane {
+  background: #ffffff !important;
+}
+
+.leaflet-container .leaflet-tile-pane {
+  background: #ffffff !important;
+}
+
+.leaflet-container .leaflet-map-pane {
+  background: #ffffff !important;
+}

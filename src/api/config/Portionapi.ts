@@ -159,3 +159,33 @@ export const uploadPortionAttachments = async (
   return response;
 };
 
+
+/**
+ * POST /api/portions/{portionId}/upload-video
+ * Uploads a video for an existing portion.
+ */
+export const uploadPortionVideo = async (
+  portionId: string,
+  video: File
+): Promise<Response> => {
+  const id = String(portionId).trim();
+  const url = `${API_BASE_URL}/api/portions/${encodeURIComponent(id)}/upload-video`;
+
+  const formData = new FormData();
+  formData.append('video', video);
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error('Unable to upload portion video. Please try again.');
+  }
+
+  return response;
+};

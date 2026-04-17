@@ -145,13 +145,14 @@ export const updateParcel = async (
  */
 export const uploadParcelAttachments = async (
   parcelId: string,
-  plotPicture: File,
+  plotPicture: File | null,
   otherAttachments?: File | null
 ): Promise<Response> => {
   const url = `${API_BASE_URL}/api/parcels/${encodeURIComponent(parcelId)}/upload-attachments`;
 
   const formData = new FormData();
-  formData.append('plotPicture', plotPicture);
+  // Backend expects the field to exist even if empty
+  formData.append('plotPicture', plotPicture ?? '');
   // Backend expects the field to exist even if empty
   formData.append('otherAttachments', otherAttachments ?? '');
 
@@ -167,6 +168,41 @@ export const uploadParcelAttachments = async (
 
   if (!response.ok) {
     throw new Error('Unable to upload parcel attachments. Please try again.');
+  }
+
+  return response;
+};
+
+/**
+ * POST /api/parcels/{parcelId}/upload-video
+ * Uploads/updates parcel video.
+ */
+export const uploadParcelVideo = async (
+  parcelId: string,
+  video: File
+): Promise<Response> => {
+  const url = `${API_BASE_URL}/api/parcels/${encodeURIComponent(parcelId)}/upload-video`;
+
+  const formData = new FormData();
+  formData.append('video', video);
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        accept: '*/*',
+        // Important: do NOT set Content-Type here; the browser will set multipart boundary
+        ...getAuthHeaders(),
+      },
+      body: formData,
+    });
+  } catch (err) {
+    throw new Error(getFriendlyApiError(err, 'Unable to upload parcel video. Please try again.'));
+  }
+
+  if (!response.ok) {
+    throw new Error('Unable to upload parcel video. Please try again.');
   }
 
   return response;
