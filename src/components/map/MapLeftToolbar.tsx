@@ -181,19 +181,21 @@ export default function MapLeftToolbar({
           <DropdownMenu>
             <Tooltip>
               <TooltipTrigger asChild>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    className={cn(
-                      ICON_BTN,
-                      (specialFeatureModes.point || specialFeatureModes.line || specialFeatureModes.polygon) &&
-                        'bg-pink-500! hover:bg-pink-600!'
-                    )}
-                    title="Spatial Feature"
-                  >
-                    <Stars className={ICON_SZ} />
-                  </button>
-                </DropdownMenuTrigger>
+                <span>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      className={cn(
+                        ICON_BTN,
+                        (specialFeatureModes.point || specialFeatureModes.line || specialFeatureModes.polygon) &&
+                          'bg-pink-500! hover:bg-pink-600!'
+                      )}
+                      title="Spatial Feature"
+                    >
+                      <Stars className={ICON_SZ} />
+                    </button>
+                  </DropdownMenuTrigger>
+                </span>
               </TooltipTrigger>
               <TooltipContent side="right"><p>Spatial Feature</p></TooltipContent>
             </Tooltip>
