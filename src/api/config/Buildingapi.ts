@@ -215,3 +215,32 @@ export const getPortionsByBuildingId = async (buildingId: string): Promise<Porti
   return Array.isArray(data) ? (data as PortionByBuildingItem[]) : [];
 };
 
+
+/**
+ * POST /api/buildings/{bldId}/upload-video
+ * Uploads a video for an existing building.
+ */
+export const uploadBuildingVideo = async (
+  bldId: string,
+  video: File
+): Promise<Response> => {
+  const url = `${API_BASE_URL}/api/buildings/${encodeURIComponent(bldId)}/upload-video`;
+
+  const formData = new FormData();
+  formData.append('video', video);
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error('Unable to upload building video. Please try again.');
+  }
+
+  return response;
+};

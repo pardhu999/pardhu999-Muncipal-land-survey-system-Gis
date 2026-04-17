@@ -16,7 +16,7 @@ import {
   AlertDialogTitle
 } from '../ui/alert-dialog';
 import { Button } from '../ui/button';
-import { CheckCircle2, MapIcon, ClipboardCheckIcon, Search, Maximize2, X, Eye, ZoomIn, ZoomOut } from 'lucide-react';
+import { CheckCircle2, MapIcon, ClipboardCheckIcon, Search, Maximize2, X, Eye, ZoomIn, ZoomOut, Trash2 } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -30,6 +30,7 @@ import {
   getParcelsWithStatusNew,
   getParcelById,
   updateParcel,
+  deleteParcel,
   uploadParcelAttachments,
   uploadParcelVideo,
   type ParcelResponse
@@ -38,7 +39,9 @@ import {
   getBuildingsWithStatusNew,
   getBuildingById,
   updateBuilding,
+  deleteBuilding,
   uploadBuildingAttachments,
+  uploadBuildingVideo,
   type BuildingResponse,
   type BuildingDetailsResponse,
   getPortionsByBuildingId,
@@ -46,7 +49,7 @@ import {
 } from '../../api/config/Buildingapi';
 import { createAssignArea, getAssignAreas, getUsersByRole, assignAreaToUsers, deleteAssignArea, type AssignAreaRecord, type UserByRoleItem } from '../../api/config/Assignarea';
 import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } from '../../api/config/Gobalsearch';
-import { getPortionsByFloor, updatePortion, uploadPortionAttachments, type PortionDetailsResponse, type PortionPayload, type PortionUploadAttachmentsParams } from '../../api/config/Portionapi';
+import { getPortionsByFloor, updatePortion, uploadPortionAttachments, uploadPortionVideo, type PortionDetailsResponse, type PortionPayload, type PortionUploadAttachmentsParams } from '../../api/config/Portionapi';
 import { getOpenLands, getOpenLandById, updateOpenLand, uploadOpenLandMedia, deleteOpenLand, type OpenLandData, type OpenLandRecord } from '../../api/config/openlandapi';
 import { getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 import { isPointInPolygonLatLng } from '../../utils/geometry';
@@ -285,6 +288,12 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [openLandDeleteConfirmOpen, setOpenLandDeleteConfirmOpen] = useState(false);
   const [openLandDeleteError, setOpenLandDeleteError] = useState<string | null>(null);
   const [isOpenLandDeleting, setIsOpenLandDeleting] = useState(false);
+  const [parcelDeleteConfirmOpen, setParcelDeleteConfirmOpen] = useState(false);
+  const [parcelDeleteError, setParcelDeleteError] = useState<string | null>(null);
+  const [isParcelDeleting, setIsParcelDeleting] = useState(false);
+  const [buildingDeleteConfirmOpen, setBuildingDeleteConfirmOpen] = useState(false);
+  const [buildingDeleteError, setBuildingDeleteError] = useState<string | null>(null);
+  const [isBuildingDeleting, setIsBuildingDeleting] = useState(false);
   const [globalSearchQuery, setGlobalSearchQuery] = useState('');
   const [globalSearchLoading, setGlobalSearchLoading] = useState(false);
   const [globalSearchError, setGlobalSearchError] = useState<string | null>(null);
@@ -501,8 +510,15 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [detailsUpdateError, setDetailsUpdateError] = useState<string | null>(null);
   const [isParcelPhotoUploading, setIsParcelPhotoUploading] = useState(false);
   const [isParcelVideoUploading, setIsParcelVideoUploading] = useState(false);
+  const [parcelVideoSizeError, setParcelVideoSizeError] = useState<string | null>(null);
   const [isBuildingPhotoUploading, setIsBuildingPhotoUploading] = useState(false);
+  const [pendingBuildingPhoto, setPendingBuildingPhoto] = useState<File | null>(null);
+  const [buildingPhotoSizeError, setBuildingPhotoSizeError] = useState<string | null>(null);
+  const [isBuildingVideoUploading, setIsBuildingVideoUploading] = useState(false);
+  const [pendingBuildingVideo, setPendingBuildingVideo] = useState<File | null>(null);
+  const [buildingVideoSizeError, setBuildingVideoSizeError] = useState<string | null>(null);
   const [isOpenLandMediaUploading, setIsOpenLandMediaUploading] = useState(false);
+  const [openLandVideoSizeError, setOpenLandVideoSizeError] = useState<string | null>(null);
   const [pendingParcelVideo, setPendingParcelVideo] = useState<File | null>(null);
   const [pendingOpenLandPhoto, setPendingOpenLandPhoto] = useState<File | null>(null);
   const [pendingOpenLandVideo, setPendingOpenLandVideo] = useState<File | null>(null);
@@ -520,10 +536,16 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [portionDetailsError, setPortionDetailsError] = useState<string | null>(null);
   const [portionDetailsUpdateError, setPortionDetailsUpdateError] = useState<string | null>(null);
   const [portionDetailsUpdating, setPortionDetailsUpdating] = useState(false);
+  const [pendingPortionVideo, setPendingPortionVideo] = useState<File | null>(null);
+  const [isPortionVideoUploading, setIsPortionVideoUploading] = useState(false);
+  const [portionVideoSizeError, setPortionVideoSizeError] = useState<string | null>(null);
+  const [pendingPortionPhotos, setPendingPortionPhotos] = useState<Record<string, File>>({});
   const mapCanvasRef = useRef<MapCanvasRef>(null);
   const parcelPhotoFileInputRef = useRef<HTMLInputElement | null>(null);
   const parcelVideoFileInputRef = useRef<HTMLInputElement | null>(null);
   const buildingPhotoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const portionVideoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const buildingVideoFileInputRef = useRef<HTMLInputElement | null>(null);
   const openLandPhotoFileInputRef = useRef<HTMLInputElement | null>(null);
   const openLandVideoFileInputRef = useRef<HTMLInputElement | null>(null);
   const [portionPhotoUploadingKey, setPortionPhotoUploadingKey] = useState<string | null>(null);
@@ -712,6 +734,43 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       const fresh: PortionDetailsResponse = { ...editingPortionDetails, ...payload, portionId: selectedPortionId };
       setPortionDetails(fresh);
       setEditingPortionDetails({ ...fresh });
+
+      // Upload portion video if one was selected
+      if (pendingPortionVideo) {
+        setIsPortionVideoUploading(true);
+        try {
+          await uploadPortionVideo(selectedPortionId, pendingPortionVideo);
+          setPendingPortionVideo(null);
+          setPortionVideoSizeError(null);
+        } finally {
+          setIsPortionVideoUploading(false);
+        }
+      }
+
+      // Upload portion photos if any were selected
+      const photoEntries = Object.entries(pendingPortionPhotos);
+      if (photoEntries.length > 0) {
+        const apiFieldMap: Record<string, string> = {
+          photoId: 'propertyImage1',
+          photoId2: 'propertyImage2',
+          photoId3: 'surveyImage',
+          photoId4: 'parkingPhoto',
+        };
+        const attachmentPayload: Record<string, File> = {};
+        photoEntries.forEach(([key, file]) => {
+          const apiField = apiFieldMap[key];
+          if (apiField) attachmentPayload[apiField] = file;
+        });
+        if (Object.keys(attachmentPayload).length > 0) {
+          setPortionPhotoUploadingKey('uploading');
+          try {
+            await uploadPortionAttachments(selectedPortionId, attachmentPayload as any);
+            setPendingPortionPhotos({});
+          } finally {
+            setPortionPhotoUploadingKey(null);
+          }
+        }
+      }
     } catch (err) {
       setPortionDetailsUpdateError(err instanceof Error ? err.message : 'Failed to update portion.');
     } finally {
@@ -1421,6 +1480,34 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         setBuildingInfoDetails(updatedBuilding);
         setEditingBuildingDetails(updatedBuilding);
 
+        // Upload building video if one was selected
+        if (pendingBuildingVideo) {
+          setIsBuildingVideoUploading(true);
+          try {
+            await uploadBuildingVideo(editingBuildingDetails.bldId, pendingBuildingVideo);
+            setPendingBuildingVideo(null);
+            setBuildingVideoSizeError(null);
+          } finally {
+            setIsBuildingVideoUploading(false);
+          }
+        }
+
+        // Upload building photo if one was selected
+        if (pendingBuildingPhoto) {
+          setIsBuildingPhotoUploading(true);
+          try {
+            await uploadBuildingAttachments(editingBuildingDetails.bldId, pendingBuildingPhoto);
+            setPendingBuildingPhoto(null);
+            setBuildingPhotoSizeError(null);
+            // Refresh to get updated photoId URL
+            const refreshed = await getBuildingById(editingBuildingDetails.bldId);
+            setBuildingInfoDetails(refreshed);
+            setEditingBuildingDetails(refreshed);
+          } finally {
+            setIsBuildingPhotoUploading(false);
+          }
+        }
+
         // 2) If a portion is selected, update portion as well
         if (selectedPortionId && editingPortionDetails) {
           const payloadPortion: PortionPayload = {
@@ -1466,6 +1553,43 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             };
             setPortionDetails(fresh);
             setEditingPortionDetails({ ...fresh });
+
+            // Upload portion video if one was selected
+            if (pendingPortionVideo) {
+              setIsPortionVideoUploading(true);
+              try {
+                await uploadPortionVideo(selectedPortionId, pendingPortionVideo);
+                setPendingPortionVideo(null);
+                setPortionVideoSizeError(null);
+              } finally {
+                setIsPortionVideoUploading(false);
+              }
+            }
+
+            // Upload portion photos if any were selected
+            const photoEntries = Object.entries(pendingPortionPhotos);
+            if (photoEntries.length > 0) {
+              const apiFieldMap: Record<string, string> = {
+                photoId: 'propertyImage1',
+                photoId2: 'propertyImage2',
+                photoId3: 'surveyImage',
+                photoId4: 'parkingPhoto',
+              };
+              const attachmentPayload: Record<string, File> = {};
+              photoEntries.forEach(([key, file]) => {
+                const apiField = apiFieldMap[key];
+                if (apiField) attachmentPayload[apiField] = file;
+              });
+              if (Object.keys(attachmentPayload).length > 0) {
+                setPortionPhotoUploadingKey('uploading');
+                try {
+                  await uploadPortionAttachments(selectedPortionId, attachmentPayload as any);
+                  setPendingPortionPhotos({});
+                } finally {
+                  setPortionPhotoUploadingKey(null);
+                }
+              }
+            }
           } catch (err) {
             setPortionDetailsUpdateError(
               err instanceof Error ? err.message : 'Failed to update portion.'
@@ -2042,6 +2166,102 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         </AlertDialogContent>
       </AlertDialog>
 
+      {/* Parcel Delete Confirmation */}
+      <AlertDialog open={parcelDeleteConfirmOpen} onOpenChange={setParcelDeleteConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Parcel</AlertDialogTitle>
+            <AlertDialogDescription>
+              {infoPopupFeature?.type === 'parcel'
+                ? `This will permanently delete Parcel "${parcelInfoDetails?.pclId || infoPopupFeature.id}". This action cannot be undone.`
+                : 'This action cannot be undone.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {parcelDeleteError && (
+            <div className="mt-2 text-sm text-red-600">{parcelDeleteError}</div>
+          )}
+          <AlertDialogFooter className="flex-col sm:flex-row gap-2">
+            <Button type="button" variant="outline" disabled={isParcelDeleting} onClick={() => setParcelDeleteConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="bg-red-600 hover:bg-red-700 text-white"
+              disabled={isParcelDeleting || !infoPopupFeature || infoPopupFeature.type !== 'parcel'}
+              onClick={async () => {
+                const id = parcelInfoDetails?.pclId || infoPopupFeature?.id;
+                if (!id) return;
+                setIsParcelDeleting(true);
+                setParcelDeleteError(null);
+                try {
+                  await deleteParcel(String(id));
+                  setNewParcelFeatures(prev => prev.filter(f => f.id !== String(id)));
+                  setInfoPopupFeature(null);
+                  setParcelInfoDetails(null);
+                  setShowDetailsCard(false);
+                  setSelectedFeature(null);
+                  setParcelDeleteConfirmOpen(false);
+                } catch (err) {
+                  setParcelDeleteError(getFriendlyApiError(err, 'Unable to delete parcel. Please try again.'));
+                } finally {
+                  setIsParcelDeleting(false);
+                }
+              }}
+            >
+              {isParcelDeleting ? 'Deleting…' : 'Delete'}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Building Delete Confirmation */}
+      <AlertDialog open={buildingDeleteConfirmOpen} onOpenChange={setBuildingDeleteConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Building</AlertDialogTitle>
+            <AlertDialogDescription>
+              {infoPopupFeature?.type === 'building'
+                ? `This will permanently delete Building "${buildingInfoDetails?.bldId || infoPopupFeature.id}". This action cannot be undone.`
+                : 'This action cannot be undone.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {buildingDeleteError && (
+            <div className="mt-2 text-sm text-red-600">{buildingDeleteError}</div>
+          )}
+          <AlertDialogFooter className="flex-col sm:flex-row gap-2">
+            <Button type="button" variant="outline" disabled={isBuildingDeleting} onClick={() => setBuildingDeleteConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="bg-red-600 hover:bg-red-700 text-white"
+              disabled={isBuildingDeleting || !infoPopupFeature || infoPopupFeature.type !== 'building'}
+              onClick={async () => {
+                const id = buildingInfoDetails?.bldId || infoPopupFeature?.id;
+                if (!id) return;
+                setIsBuildingDeleting(true);
+                setBuildingDeleteError(null);
+                try {
+                  await deleteBuilding(String(id));
+                  setNewBuildingFeatures(prev => prev.filter(f => f.id !== String(id)));
+                  setInfoPopupFeature(null);
+                  setBuildingInfoDetails(null);
+                  setShowDetailsCard(false);
+                  setSelectedFeature(null);
+                  setBuildingDeleteConfirmOpen(false);
+                } catch (err) {
+                  setBuildingDeleteError(getFriendlyApiError(err, 'Unable to delete building. Please try again.'));
+                } finally {
+                  setIsBuildingDeleting(false);
+                }
+              }}
+            >
+              {isBuildingDeleting ? 'Deleting…' : 'Delete'}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <div className="flex-1 flex relative overflow-hidden min-h-0">
         {/* Layer panel (collapsible, toggled from left toolbar) - in flow so map shifts when open */}
         <LayerPanel
@@ -2188,22 +2408,24 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             {infoPopupFeature && (infoPopupFeature.type === 'parcel' || infoPopupFeature.type === 'building' || String(infoPopupFeature.type) === 'open_land') && (
               <div className="absolute top-4 left-12 z-30 w-80 max-h-[70vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
-                  <h3 className="font-semibold text-white text-sm">
+                  <h3 className="font-semibold text-white text-sm truncate mr-2">
                     {infoPopupFeature.type === 'parcel' ? 'Parcels Info' : infoPopupFeature.type === 'building' ? 'Building Info' : 'Open Land Info'}
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => {
-                    setInfoPopupFeature(null);
-                    setShowDetailsCard(false);
-                    setOpenLandInfoDetails(null);
-                    setOpenLandInfoError(null);
-                  }}
-                    className="p-1 rounded hover:bg-white/20 text-white transition-colors"
-                    aria-label="Close"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInfoPopupFeature(null);
+                        setShowDetailsCard(false);
+                        setOpenLandInfoDetails(null);
+                        setOpenLandInfoError(null);
+                      }}
+                      className="p-1 rounded hover:bg-white/20 text-white transition-colors"
+                      aria-label="Close"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
                 <div className="overflow-y-auto p-3 text-sm flex-1 min-h-0">
                   {String(infoPopupFeature.type) === 'open_land' ? (
@@ -2307,6 +2529,31 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                         >
                                           Preview
                                         </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              }
+                              // For building Video, show Preview button
+                              if (key === 'video') {
+                                const url = typeof value === 'string' ? value : '';
+                                return (
+                                  <div
+                                    key={key}
+                                    className="flex justify-between gap-2 py-1.5 border-b border-slate-100 last:border-0"
+                                  >
+                                    <span className="text-slate-600 shrink-0">{label}:</span>
+                                    <div className="flex items-center justify-end gap-2 text-right">
+                                      {url ? (
+                                        <button
+                                          type="button"
+                                          className="px-2 py-0.5 text-xs rounded border border-blue-500 text-blue-600 hover:bg-blue-50"
+                                          onClick={() => openVideoPreview(url)}
+                                        >
+                                          Preview
+                                        </button>
+                                      ) : (
+                                        <span className="text-slate-800">—</span>
                                       )}
                                     </div>
                                   </div>
@@ -2558,7 +2805,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                           <span className="text-xs text-slate-500">Video</span>
                           <div className="flex gap-2 items-center">
                             <Input
-                              value={editingOpenLandDetails.video || ''}
+                              value={pendingOpenLandVideo ? pendingOpenLandVideo.name : (editingOpenLandDetails.video || '')}
                               disabled
                               className="h-9 text-xs bg-white flex-1"
                               placeholder="—"
@@ -2570,32 +2817,32 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                               className="hidden"
                               onChange={async (e) => {
                                 const file = e.target.files?.[0] ?? null;
+                                e.target.value = '';
                                 if (!file) return;
-                                setDetailsUpdateError(null);
+                                if (file.size > 5 * 1024 * 1024) {
+                                  setOpenLandVideoSizeError('Video must be 5 MB or less.');
+                                  return;
+                                }
+                                setOpenLandVideoSizeError(null);
                                 setPendingOpenLandVideo(file);
                               }}
                             />
                             {editingOpenLandDetails.video && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                className="text-xs"
-                                onClick={() => openVideoPreview(editingOpenLandDetails.video)}
-                              >
+                              <Button type="button" size="sm" variant="outline" className="text-xs" onClick={() => openVideoPreview(editingOpenLandDetails.video)}>
                                 Preview
                               </Button>
                             )}
                             <Button
-                              type="button"
-                              size="sm"
-                              className="text-xs"
+                              type="button" size="sm" className="text-xs"
                               disabled={isDetailsUpdating || isOpenLandMediaUploading || !editingOpenLandDetails.openLandId}
                               onClick={() => openLandVideoFileInputRef.current?.click()}
                             >
                               {pendingOpenLandVideo ? 'Selected' : 'Upload'}
                             </Button>
                           </div>
+                          {openLandVideoSizeError && (
+                            <span className="text-xs text-red-500 mt-0.5">{openLandVideoSizeError}</span>
+                          )}
                         </div>
                       </div>
                     </>
@@ -2627,7 +2874,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                   <Label className="text-slate-500 text-xs">{label}</Label>
                                   <div className="flex gap-2">
                                     <Input
-                                      value={displayValue}
+                                      value={pendingBuildingPhoto ? pendingBuildingPhoto.name : displayValue}
                                       disabled
                                       placeholder={getPropertyDetailsPlaceholder(key)}
                                       className="h-9 text-xs bg-white flex-1"
@@ -2637,33 +2884,73 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                       accept="image/*"
                                       ref={buildingPhotoFileInputRef}
                                       className="hidden"
-                                      onChange={async (e) => {
-                                        const file = e.target.files?.[0];
-                                        if (!file || !editingBuildingDetails?.bldId) return;
-                                        try {
-                                          setIsBuildingPhotoUploading(true);
-                                          await uploadBuildingAttachments(editingBuildingDetails.bldId, file);
-                                          const updated = await getBuildingById(editingBuildingDetails.bldId);
-                                          setEditingBuildingDetails(updated);
-                                          setBuildingInfoDetails(updated);
-                                        } finally {
-                                          setIsBuildingPhotoUploading(false);
-                                          if (buildingPhotoFileInputRef.current) {
-                                            buildingPhotoFileInputRef.current.value = '';
-                                          }
-                                        }
+                                      onChange={(e) => {
+                                        const file = e.target.files?.[0] ?? null;
+                                        e.target.value = '';
+                                        if (!file) return;
+                                        setBuildingPhotoSizeError(null);
+                                        setPendingBuildingPhoto(file);
                                       }}
                                     />
                                     <Button
                                       type="button"
                                       size="sm"
                                       className="text-xs"
-                                      disabled={isBuildingPhotoUploading || !editingBuildingDetails?.bldId}
+                                      disabled={isDetailsUpdating || isBuildingPhotoUploading || !editingBuildingDetails?.bldId}
                                       onClick={() => buildingPhotoFileInputRef.current?.click()}
                                     >
-                                      {isBuildingPhotoUploading ? 'Uploading...' : 'Upload'}
+                                      {pendingBuildingPhoto ? 'Selected' : 'Upload'}
                                     </Button>
                                   </div>
+                                  {buildingPhotoSizeError && (
+                                    <span className="text-xs text-red-500 mt-0.5">{buildingPhotoSizeError}</span>
+                                  )}
+                                </div>
+                              );
+                            }
+
+                            // Special case: Building Video – show filename + Upload button
+                            if (key === 'video') {
+                              return (
+                                <div key={key} className="flex flex-col gap-0.5">
+                                  <Label className="text-slate-500 text-xs">{label}</Label>
+                                  <div className="flex gap-2">
+                                    <Input
+                                      value={pendingBuildingVideo ? pendingBuildingVideo.name : displayValue}
+                                      disabled
+                                      placeholder="Enter video"
+                                      className="h-9 text-xs bg-white flex-1"
+                                    />
+                                    <input
+                                      type="file"
+                                      accept="video/*"
+                                      ref={buildingVideoFileInputRef}
+                                      className="hidden"
+                                      onChange={(e) => {
+                                        const file = e.target.files?.[0] ?? null;
+                                        e.target.value = '';
+                                        if (!file) return;
+                                        if (file.size > 5 * 1024 * 1024) {
+                                          setBuildingVideoSizeError('Video must be 5 MB or less.');
+                                          return;
+                                        }
+                                        setBuildingVideoSizeError(null);
+                                        setPendingBuildingVideo(file);
+                                      }}
+                                    />
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      className="text-xs"
+                                      disabled={isDetailsUpdating || isBuildingVideoUploading || !editingBuildingDetails?.bldId}
+                                      onClick={() => buildingVideoFileInputRef.current?.click()}
+                                    >
+                                      {pendingBuildingVideo ? 'Selected' : 'Upload'}
+                                    </Button>
+                                  </div>
+                                  {buildingVideoSizeError && (
+                                    <span className="text-xs text-red-500 mt-0.5">{buildingVideoSizeError}</span>
+                                  )}
                                 </div>
                               );
                             }
@@ -2727,67 +3014,18 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                           );
                         })()}
 
-                        <h4 className="text-sm font-medium text-slate-700 mb-3">
-                          Portion List
-                          {selectedFloorLabel ? (
-                            <span className="ml-2 font-normal text-slate-500">
-                              (floor: {selectedFloorLabel})
-                            </span>
-                          ) : null}
-                        </h4>
-                        {selectedFloorLabel ? (
+                        {selectedFloorLabel && (
                           <>
                             {floorPortionsError && (
                               <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
                                 {floorPortionsError}
                               </div>
                             )}
-                            {floorPortionsLoading ? (
+                            {floorPortionsLoading && (
                               <div className="text-sm text-slate-500">Loading portions for {selectedFloorLabel}...</div>
-                            ) : floorPortions.length === 0 ? (
-                              <div className="text-sm text-slate-500">No portions found for {selectedFloorLabel}.</div>
-                            ) : null}
-                          </>
-                        ) : (
-                          <>
-                            {buildingPortionsError && (
-                              <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-                                {buildingPortionsError}
-                              </div>
                             )}
-                            {isBuildingPortionsLoading ? (
-                              <div className="text-sm text-slate-500">Loading portions...</div>
-                            ) : buildingPortions.length === 0 ? (
-                              <div className="text-sm text-slate-500">No portions found for this building.</div>
-                            ) : (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                {buildingPortions.map((p, idx) => {
-                                  const pid = (p.portionId ?? p.portion_id ?? p.id ?? `portion-${idx}`) as string;
-                                  const isSelected = selectedPortionId === String(pid);
-                                  return (
-                                    <button
-                                      key={String(pid)}
-                                      type="button"
-                                      onClick={() =>
-                                        handleOpenPortionDetails(
-                                          String(pid),
-                                          {
-                                            ...(p as any),
-                                            portionId: pid,
-                                          } as PortionDetailsResponse | null
-                                        )
-                                      }
-                                      className={`rounded-lg border p-3 text-sm text-left transition-colors ${
-                                        isSelected
-                                          ? 'border-blue-500 bg-blue-50'
-                                          : 'border-slate-200 bg-white hover:bg-slate-50'
-                                      }`}
-                                    >
-                                      <div className="font-medium text-slate-800">Portion</div>
-                                    </button>
-                                  );
-                                })}
-                              </div>
+                            {!floorPortionsLoading && floorPortions.length === 0 && (
+                              <div className="text-sm text-slate-500">No portions found for {selectedFloorLabel}.</div>
                             )}
                           </>
                         )}
@@ -2796,9 +3034,9 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                         {selectedPortionId && (
                           <div className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
                             <div className="flex items-center justify-between gap-2 mb-3">
-                              <h5 className="text-sm font-medium text-slate-800">
-                                Portion Details
-                              </h5>
+                              <h4 className="text-sm font-medium text-slate-700 mb-2">
+                                Portion Details{selectedFloorLabel ? ` — ${selectedFloorLabel}` : ''}
+                              </h4>
                               <Button
                                 type="button"
                                 variant="outline"
@@ -2832,6 +3070,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                             {portionDetailsLoading ? (
                               <div className="text-sm text-slate-500">Loading portion details...</div>
                             ) : editingPortionDetails ? (
+                              <>
                               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 text-sm">
                                 {Object.entries(editingPortionDetails)
                                   .filter(([key]) => {
@@ -2859,14 +3098,12 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                       photoId4: 'parkingPhoto',
                                     };
                                     if (isPhotoKey) {
-                                      const apiField = apiFieldMap[key];
-                                      const isUploading = portionPhotoUploadingKey === key;
                                       return (
                                         <div key={key} className="flex flex-col gap-0.5">
                                           <Label className="text-slate-500 text-xs">{label}</Label>
                                           <div className="flex gap-2 items-center">
                                             <Input
-                                              value={displayValue}
+                                              value={pendingPortionPhotos[key] ? pendingPortionPhotos[key].name : displayValue}
                                               disabled
                                               placeholder={getPropertyDetailsPlaceholder(key)}
                                               className="h-9 text-xs bg-white flex-1"
@@ -2876,42 +3113,69 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                               accept="image/*"
                                               className="hidden"
                                               ref={(el) => { portionPhotoInputRefs.current[key] = el; }}
-                                              onChange={async (e) => {
+                                              onChange={(e) => {
                                                 const f = e.target.files?.[0] ?? null;
-                                                if (!f || !selectedPortionId || !apiField) return;
-                                                const pid = selectedPortionId.trim();
-                                                if (!pid) return;
-                                                setPortionPhotoUploadingKey(key);
-                                                setPortionDetailsUpdateError(null);
-                                                try {
-                                                  await uploadPortionAttachments(pid, { [apiField]: f });
-                                                  if (portionPhotoInputRefs.current[key]) {
-                                                    portionPhotoInputRefs.current[key]!.value = '';
-                                                  }
-                                                  const updated: PortionDetailsResponse | null = portionDetails
-                                                    ? { ...portionDetails, [apiField]: f, portionId: pid }
-                                                    : null;
-                                                  if (updated) {
-                                                    setPortionDetails(updated);
-                                                    setEditingPortionDetails({ ...updated });
-                                                  }
-                                                } catch (err) {
-                                                  setPortionDetailsUpdateError(err instanceof Error ? err.message : 'Failed to upload photo.');
-                                                } finally {
-                                                  setPortionPhotoUploadingKey(null);
-                                                }
+                                                e.target.value = '';
+                                                if (!f) return;
+                                                setPendingPortionPhotos(prev => ({ ...prev, [key]: f }));
                                               }}
                                             />
                                             <Button
                                               type="button"
                                               size="sm"
                                               className="text-xs shrink-0"
-                                              disabled={isUploading || !selectedPortionId}
+                                              disabled={portionDetailsUpdating || !selectedPortionId}
                                               onClick={() => portionPhotoInputRefs.current[key]?.click()}
                                             >
-                                              {isUploading ? 'Uploading...' : 'Upload'}
+                                              {pendingPortionPhotos[key] ? 'Selected' : 'Upload'}
                                             </Button>
                                           </div>
+                                        </div>
+                                      );
+                                    }
+
+                                    // Video field: show filename when selected, Upload button
+                                    if (key === 'video') {
+                                      return (
+                                        <div key={key} className="flex flex-col gap-0.5">
+                                          <Label className="text-slate-500 text-xs">{label}</Label>
+                                          <div className="flex gap-2 items-center">
+                                            <Input
+                                              value={pendingPortionVideo ? pendingPortionVideo.name : displayValue}
+                                              disabled
+                                              placeholder="Enter video"
+                                              className="h-9 text-xs bg-white flex-1"
+                                            />
+                                            <input
+                                              type="file"
+                                              accept="video/*"
+                                              ref={portionVideoFileInputRef}
+                                              className="hidden"
+                                              onChange={(e) => {
+                                                const file = e.target.files?.[0] ?? null;
+                                                e.target.value = '';
+                                                if (!file) return;
+                                                if (file.size > 5 * 1024 * 1024) {
+                                                  setPortionVideoSizeError('Video must be 5 MB or less.');
+                                                  return;
+                                                }
+                                                setPortionVideoSizeError(null);
+                                                setPendingPortionVideo(file);
+                                              }}
+                                            />
+                                            <Button
+                                              type="button"
+                                              size="sm"
+                                              className="text-xs shrink-0"
+                                              disabled={portionDetailsUpdating || isPortionVideoUploading || !selectedPortionId}
+                                              onClick={() => portionVideoFileInputRef.current?.click()}
+                                            >
+                                              {pendingPortionVideo ? 'Selected' : 'Upload'}
+                                            </Button>
+                                          </div>
+                                          {portionVideoSizeError && (
+                                            <span className="text-xs text-red-500 mt-0.5">{portionVideoSizeError}</span>
+                                          )}
                                         </div>
                                       );
                                     }
@@ -2934,6 +3198,50 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                     );
                                   })}
                               </div>
+                              {/* Always show Video upload field for portions when video key not in API response */}
+                              {!Object.keys(editingPortionDetails).includes('video') && (
+                                <div className="flex flex-col gap-0.5 mt-3">
+                                  <Label className="text-slate-500 text-xs">Video</Label>
+                                  <div className="flex gap-2 items-center">
+                                    <Input
+                                      value={pendingPortionVideo ? pendingPortionVideo.name : ''}
+                                      disabled
+                                      placeholder="Enter video"
+                                      className="h-9 text-xs bg-white flex-1"
+                                    />
+                                    <input
+                                      type="file"
+                                      accept="video/*"
+                                      ref={portionVideoFileInputRef}
+                                      className="hidden"
+                                      onChange={(e) => {
+                                        const file = e.target.files?.[0] ?? null;
+                                        e.target.value = '';
+                                        if (!file) return;
+                                        if (file.size > 5 * 1024 * 1024) {
+                                          setPortionVideoSizeError('Video must be 5 MB or less.');
+                                          return;
+                                        }
+                                        setPortionVideoSizeError(null);
+                                        setPendingPortionVideo(file);
+                                      }}
+                                    />
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      className="text-xs shrink-0"
+                                      disabled={portionDetailsUpdating || isPortionVideoUploading || !selectedPortionId}
+                                      onClick={() => portionVideoFileInputRef.current?.click()}
+                                    >
+                                      {pendingPortionVideo ? 'Selected' : 'Upload'}
+                                    </Button>
+                                  </div>
+                                  {portionVideoSizeError && (
+                                    <span className="text-xs text-red-500 mt-0.5">{portionVideoSizeError}</span>
+                                  )}
+                                </div>
+                              )}
+                              </>
                             ) : (
                               <div className="text-sm text-slate-500">No data.</div>
                             )}
@@ -3019,7 +3327,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                   <Label className="text-slate-500 text-xs">{label}</Label>
                                   <div className="flex gap-2 items-center">
                                     <Input
-                                      value={url}
+                                      value={pendingParcelVideo ? pendingParcelVideo.name : url}
                                       disabled
                                       placeholder={getPropertyDetailsPlaceholder(key)}
                                       className="h-9 text-xs bg-white flex-1"
@@ -3031,32 +3339,32 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                       className="hidden"
                                       onChange={async (e) => {
                                         const file = e.target.files?.[0] ?? null;
+                                        e.target.value = '';
                                         if (!file || !editingParcelDetails?.pclId) return;
-                                        setDetailsUpdateError(null);
+                                        if (file.size > 5 * 1024 * 1024) {
+                                          setParcelVideoSizeError('Video must be 5 MB or less.');
+                                          return;
+                                        }
+                                        setParcelVideoSizeError(null);
                                         setPendingParcelVideo(file);
                                       }}
                                     />
                                     {url && (
-                                      <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        className="text-xs"
-                                        onClick={() => openVideoPreview(url)}
-                                      >
+                                      <Button type="button" size="sm" variant="outline" className="text-xs" onClick={() => openVideoPreview(url)}>
                                         Preview
                                       </Button>
                                     )}
                                     <Button
-                                      type="button"
-                                      size="sm"
-                                      className="text-xs"
+                                      type="button" size="sm" className="text-xs"
                                       disabled={isDetailsUpdating || isParcelVideoUploading || !editingParcelDetails?.pclId}
                                       onClick={() => parcelVideoFileInputRef.current?.click()}
                                     >
                                       {pendingParcelVideo ? 'Selected' : 'Upload'}
                                     </Button>
                                   </div>
+                                  {parcelVideoSizeError && (
+                                    <span className="text-xs text-red-500 mt-0.5">{parcelVideoSizeError}</span>
+                                  )}
                                 </div>
                               );
                             }
@@ -3082,7 +3390,20 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     </>
                   )}
                 </div>
-                <DialogFooter className="shrink-0 px-6 py-4 border-t border-slate-200 bg-slate-50 rounded-b-lg">
+                <DialogFooter className="shrink-0 px-6 py-4 border-t border-slate-200 bg-slate-50 rounded-b-lg flex items-center justify-between">
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={isDetailsUpdating || isParcelDeleting || isBuildingDeleting || isOpenLandDeleting}
+                    onClick={() => {
+                      if (infoPopupFeature?.type === 'parcel') setParcelDeleteConfirmOpen(true);
+                      else if (infoPopupFeature?.type === 'building') setBuildingDeleteConfirmOpen(true);
+                      else if (String(infoPopupFeature?.type) === 'open_land') setOpenLandDeleteConfirmOpen(true);
+                    }}
+                  >
+                    <Trash2 className="w-4 h-4 mr-1" />
+                    Delete
+                  </Button>
                   <Button
                     type="button"
                     disabled={isDetailsUpdating}

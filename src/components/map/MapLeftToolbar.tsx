@@ -218,24 +218,6 @@ export default function MapLeftToolbar({
             </DropdownMenu>
           )}
 
-          {/* Delete */}
-          { (canDeleteParcel || canDeleteBuilding) && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  disabled={!selectedFeature}
-                  onClick={onDelete}
-                  className={cn(ICON_BTN, 'disabled:opacity-50 disabled:pointer-events-none')}
-                  title="Delete"
-                >
-                  <Trash2 className={ICON_SZ} />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="right"><p>Delete</p></TooltipContent>
-            </Tooltip>
-          )}
-
           {/* Area Assign - menu with View & Draw */}
           {canAssignArea && (
             <DropdownMenu>
