@@ -8,6 +8,7 @@ import { Button } from '../../ui/button';
 import { ScrollArea } from '../../ui/scroll-area';
 import { Camera } from 'lucide-react';
 import { createPortion, uploadPortionAttachments, type PortionPayload, type PortionResponse } from '../../../api/config/Portionapi';
+import { PORTION_DIALOG, FORM, COMMON } from '../../../constants/strings';
 
 export interface PortionDialogProps {
   isOpen: boolean;
@@ -341,8 +342,8 @@ export default function PortionDialog({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:!max-w-5xl max-h-[90vh]">
         <DialogHeader>
-          <DialogTitle>{portionToEdit ? 'Edit Portion' : 'Add Portion'}</DialogTitle>
-          <p className="text-sm text-slate-500">Building: {buildingIdDisplay}</p>
+          <DialogTitle>{portionToEdit ? PORTION_DIALOG.EDIT_PORTION : PORTION_DIALOG.ADD_PORTION}</DialogTitle>
+          <p className="text-sm text-slate-500">{PORTION_DIALOG.BUILDING} {buildingIdDisplay}</p>
         </DialogHeader>
 
         <ScrollArea className="max-h-[60vh] pr-4">
@@ -365,9 +366,9 @@ export default function PortionDialog({
 
               <div className="space-y-2">
                 <Label>
-                  Assessment No <span className="text-red-600">*</span>
+                  {FORM.ASSESSMENT_NO} <span className="text-red-600">*</span>
                 </Label>
-                <Input value={formData.assessment_no} onChange={(e) => handleChange('assessment_no', e.target.value)} placeholder="Existing or NEW" />
+                <Input value={formData.assessment_no} onChange={(e) => handleChange('assessment_no', e.target.value)} placeholder={FORM.ASSESSMENT_NO_PLACEHOLDER} />
                 {assessmentError && (
                   <p className="text-red-600 text-xs font-medium -mt-1">{assessmentError}</p>
                 )}
@@ -375,7 +376,7 @@ export default function PortionDialog({
 
               <div className="space-y-2 col-span-2">
                 <Label>
-                  Owner Name <span className="text-red-600">*</span>
+                  {FORM.OWNER_NAME} <span className="text-red-600">*</span>
                 </Label>
                 <Input value={formData.owner_name} onChange={(e) => handleChange('owner_name', e.target.value)} />
                 {ownerNameError && (
@@ -385,16 +386,16 @@ export default function PortionDialog({
 
               <div className="space-y-2">
                 <Label>
-                  Water Usage <span className="text-red-600">*</span>
+                  {FORM.WATER_USAGE} <span className="text-red-600">*</span>
                 </Label>
                 <Select value={formData.water_usage} onValueChange={(value) => handleChange('water_usage', value)}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select usage" />
+                    <SelectValue placeholder={COMMON.SELECT} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Residential">Residential</SelectItem>
-                    <SelectItem value="Commercial">Commercial</SelectItem>
-                    <SelectItem value="Industries">Industries</SelectItem>
+                    <SelectItem value="Residential">{FORM.WATER_RESIDENTIAL}</SelectItem>
+                    <SelectItem value="Commercial">{FORM.WATER_COMMERCIAL}</SelectItem>
+                    <SelectItem value="Industries">{FORM.WATER_INDUSTRIES}</SelectItem>
                   </SelectContent>
                 </Select>
                 {waterUsageError && (
@@ -403,14 +404,14 @@ export default function PortionDialog({
               </div>
 
               <div className="space-y-2">
-                <Label>Water Connection Type</Label>
+                <Label>{FORM.WATER_CONNECTION_TYPE}</Label>
                 <Select value={formData.water_connection_type} onValueChange={(value) => handleChange('water_connection_type', value)}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select type" />
+                    <SelectValue placeholder={COMMON.SELECT} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Metered">Metered</SelectItem>
-                    <SelectItem value="Non-Metered">Non-Metered</SelectItem>
+                    <SelectItem value="Metered">{FORM.METERED}</SelectItem>
+                    <SelectItem value="Non-Metered">{FORM.NON_METERED}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -437,15 +438,15 @@ export default function PortionDialog({
 
               <div className="space-y-2">
                 <Label>
-                  Occupancy Status <span className="text-red-600">*</span>
+                  {FORM.OCCUPANCY_STATUS} <span className="text-red-600">*</span>
                 </Label>
                 <Select value={formData.occupancy_status} onValueChange={(value) => handleChange('occupancy_status', value)}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select status" />
+                    <SelectValue placeholder={COMMON.SELECT} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Self">Self</SelectItem>
-                    <SelectItem value="Rented">Rented</SelectItem>
+                    <SelectItem value="Self">{FORM.SELF}</SelectItem>
+                    <SelectItem value="Rented">{FORM.RENTED}</SelectItem>
                   </SelectContent>
                 </Select>
                 {occupancyStatusError && (
@@ -455,25 +456,25 @@ export default function PortionDialog({
 
               <div className="space-y-2 col-span-2">
                 <Label>
-                  Construction Type <span className="text-red-600">*</span>
+                  {FORM.CONSTRUCTION_TYPE} <span className="text-red-600">*</span>
                 </Label>
                 <Select value={formData.construction_type} onValueChange={(value) => handleChange('construction_type', value)}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select type" />
+                    <SelectValue placeholder={COMMON.SELECT} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="RCC Posh Building">RCC Posh Building</SelectItem>
-                    <SelectItem value="RCC Ordinary Building">RCC Ordinary Building</SelectItem>
-                    <SelectItem value="Madras Terraced">Madras Terraced</SelectItem>
-                    <SelectItem value="Jack Arch Roofed">Jack Arch Roofed</SelectItem>
-                    <SelectItem value="Stone Slabs">Stone Slabs</SelectItem>
-                    <SelectItem value="Slates Roofed Buildings">Slates Roofed Buildings</SelectItem>
-                    <SelectItem value="Mangalore Tiled Roofed">Mangalore Tiled Roofed</SelectItem>
-                    <SelectItem value="Asbestos Roofed">Asbestos Roofed</SelectItem>
-                    <SelectItem value="Zinc/ G.I Sheets">Zinc/ G.I Sheets</SelectItem>
-                    <SelectItem value="Country Tiled Building">Country Tiled Building</SelectItem>
-                    <SelectItem value="Huts">Huts</SelectItem>
-                    <SelectItem value="Others">Others</SelectItem>
+                    <SelectItem value="RCC Posh Building">{FORM.RCC_POSH}</SelectItem>
+                    <SelectItem value="RCC Ordinary Building">{FORM.RCC_ORDINARY}</SelectItem>
+                    <SelectItem value="Madras Terraced">{FORM.MADRAS_TERRACED}</SelectItem>
+                    <SelectItem value="Jack Arch Roofed">{FORM.JACK_ARCH}</SelectItem>
+                    <SelectItem value="Stone Slabs">{FORM.STONE_SLABS}</SelectItem>
+                    <SelectItem value="Slates Roofed Buildings">{FORM.SLATES_ROOFED}</SelectItem>
+                    <SelectItem value="Mangalore Tiled Roofed">{FORM.MANGALORE_TILED}</SelectItem>
+                    <SelectItem value="Asbestos Roofed">{FORM.ASBESTOS_ROOFED}</SelectItem>
+                    <SelectItem value="Zinc/ G.I Sheets">{FORM.ZINC_GI_SHEETS}</SelectItem>
+                    <SelectItem value="Country Tiled Building">{FORM.COUNTRY_TILED}</SelectItem>
+                    <SelectItem value="Huts">{FORM.HUTS}</SelectItem>
+                    <SelectItem value="Others">{FORM.OTHERS}</SelectItem>
                   </SelectContent>
                 </Select>
                 {constructionTypeError && (
@@ -483,17 +484,17 @@ export default function PortionDialog({
 
               <div className="space-y-2">
                 <Label>
-                  Floor Usage <span className="text-red-600">*</span>
+                  {FORM.FLOOR_USAGE} <span className="text-red-600">*</span>
                 </Label>
                 <Select value={formData.floor_usage} onValueChange={(value) => handleChange('floor_usage', value)}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select usage" />
+                    <SelectValue placeholder={COMMON.SELECT} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="RESD">RESD (Residential)</SelectItem>
-                    <SelectItem value="NRESD">NRESD (Non-Residential)</SelectItem>
-                    <SelectItem value="MIX">MIX (Mixed)</SelectItem>
-                    <SelectItem value="OTHERS">OTHERS</SelectItem>
+                    <SelectItem value="RESD">{FORM.RESD}</SelectItem>
+                    <SelectItem value="NRESD">{FORM.NRESD}</SelectItem>
+                    <SelectItem value="MIX">{FORM.MIX}</SelectItem>
+                    <SelectItem value="OTHERS">{FORM.OTHERS}</SelectItem>
                   </SelectContent>
                 </Select>
                 {floorUsageError && (
@@ -503,16 +504,16 @@ export default function PortionDialog({
 
               <div className="space-y-2">
                 <Label>
-                  Floor Details <span className="text-red-600">*</span>
+                  {FORM.FLOOR_DETAILS} <span className="text-red-600">*</span>
                 </Label>
-                <Input value={formData.floor_details} onChange={(e) => handleChange('floor_details', e.target.value)} placeholder="Required if NRESD or OTHERS" />
+                <Input value={formData.floor_details} onChange={(e) => handleChange('floor_details', e.target.value)} placeholder={FORM.FLOOR_DETAILS_PLACEHOLDER} />
                 {floorDetailsError && (
                   <p className="text-red-600 text-xs font-medium -mt-1">{floorDetailsError}</p>
                 )}
               </div>
 
               <div className="space-y-2">
-                <Label>Floor Area (m²)</Label>
+                <Label>{FORM.FLOOR_AREA}</Label>
                 <Input type="number" value={formData.floor_area} onChange={(e) => handleChange('floor_area', parseFloat(e.target.value) || 0)} />
               </div>
 
@@ -545,15 +546,15 @@ export default function PortionDialog({
               </div>
 
               <div className="space-y-2">
-                <Label>Gender</Label>
+                <Label>{FORM.GENDER}</Label>
                 <Select value={formData.gender} onValueChange={(value) => handleChange('gender', value)}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select gender" />
+                    <SelectValue placeholder={COMMON.SELECT} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Male">Male</SelectItem>
-                    <SelectItem value="Female">Female</SelectItem>
-                    <SelectItem value="Other">Other</SelectItem>
+                    <SelectItem value="Male">{FORM.MALE}</SelectItem>
+                    <SelectItem value="Female">{FORM.FEMALE}</SelectItem>
+                    <SelectItem value="Other">{FORM.OTHER}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -565,7 +566,7 @@ export default function PortionDialog({
 
               <div className="space-y-2">
                 <Label>Tenant Name</Label>
-                <Input value={formData.tenant_name} onChange={(e) => handleChange('tenant_name', e.target.value)} placeholder="If rented" />
+                <Input value={formData.tenant_name} onChange={(e) => handleChange('tenant_name', e.target.value)} placeholder={FORM.TENANT_NAME_PLACEHOLDER} />
               </div>
 
               <div className="space-y-2">
@@ -646,9 +647,9 @@ export default function PortionDialog({
         {error && <p className="text-sm text-red-500">{error}</p>}
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button variant="outline" onClick={onClose}>{COMMON.CANCEL}</Button>
           <Button onClick={handleSave} disabled={isSaving}>
-            {isSaving ? 'Saving...' : receivedPortionId ? 'Upload Images & Close' : portionToEdit ? 'Update Portion' : 'Save Portion'}
+            {isSaving ? COMMON.SAVING : receivedPortionId ? PORTION_DIALOG.UPLOAD_IMAGES_AND_CLOSE : portionToEdit ? PORTION_DIALOG.UPDATE_PORTION : PORTION_DIALOG.SAVE_PORTION}
           </Button>
         </DialogFooter>
       </DialogContent>

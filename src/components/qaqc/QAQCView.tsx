@@ -7,6 +7,7 @@ import { Label } from '../ui/label';
 import { ScrollArea } from '../ui/scroll-area';
 import { CheckCircle2, XCircle, Clock, MapPin, Building2, Home, Edit, RotateCcw, Shield, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
+import { QAQC, COMMON, FORM, TOOLTIPS, ERRORS } from '../../constants/strings';
 
 import { Feature } from '../types';
 
@@ -94,7 +95,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
     if (!selectedFeature) return;
 
     if (!reviewComment.trim()) {
-      alert('Please provide rejection comments');
+      alert(ERRORS.REJECTION_COMMENTS_REQUIRED);
       return;
     }
 
@@ -295,8 +296,8 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
         <div className="p-6 border-b border-slate-200 bg-linear-to-r from-slate-50 to-white">
           <div className="flex items-start justify-between mb-1">
             <div>
-              <h2 className="text-slate-800 mb-1">QA/QC Review Queue</h2>
-              <p className="text-sm text-slate-500">Review and approve submitted items</p>
+              <h2 className="text-slate-800 mb-1">{QAQC.TITLE}</h2>
+              <p className="text-sm text-slate-500">{QAQC.SUBTITLE}</p>
             </div>
             <Button
               variant="ghost"
@@ -304,7 +305,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
               onClick={handleRefresh}
               disabled={isLoading}
               className="h-8 w-8 p-0"
-              title="Refresh queue"
+              title={TOOLTIPS.REFRESH_QUEUE}
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             </Button>
@@ -316,20 +317,20 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
             <TabsList className={`w-full grid ${SHOW_BOUNDARY_TAB ? 'grid-cols-4' : 'grid-cols-3'}`}>
               <TabsTrigger value="pending" className="gap-2 text-xs">
                 <Clock className="w-3 h-3" />
-                Pending ({pendingItems.length})
+                {QAQC.PENDING} ({pendingItems.length})
               </TabsTrigger>
               <TabsTrigger value="approved" className="gap-2 text-xs">
                 <CheckCircle2 className="w-3 h-3" />
-                Approved ({approvedItems.length})
+                {QAQC.APPROVED} ({approvedItems.length})
               </TabsTrigger>
               <TabsTrigger value="rejected" className="gap-2 text-xs">
                 <XCircle className="w-3 h-3" />
-                Rejected ({rejectedItems.length})
+                {QAQC.REJECTED} ({rejectedItems.length})
               </TabsTrigger>
               {SHOW_BOUNDARY_TAB && (
                 <TabsTrigger value="boundaries" className="gap-2 text-xs">
                   <Shield className="w-3 h-3" />
-                  Boundaries ({boundaryItems.length})
+                  {QAQC.BOUNDARIES} ({boundaryItems.length})
                 </TabsTrigger>
               )}
             </TabsList>
@@ -338,7 +339,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
           {isLoading && (
             <div className="px-4 pb-2 text-xs text-slate-500 flex items-center gap-2">
               <Loader2 className="w-3 h-3 animate-spin" />
-              <span>Loading QA/QC queue...</span>
+              <span>{QAQC.LOADING_QUEUE}</span>
             </div>
           )}
           {loadError && (
@@ -355,7 +356,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
               <TabsContent value="pending" className="m-0 space-y-3">
                 {!isLoading && !loadError && pendingItems.length === 0 && (
                   <div className="text-center text-xs text-slate-500 py-6">
-                    No pending items.
+                    {QAQC.NO_PENDING}
                   </div>
                 )}
                 {pendingItems.map(item => (
@@ -366,7 +367,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
               <TabsContent value="approved" className="m-0 space-y-3">
                 {!isLoading && !loadError && approvedItems.length === 0 && (
                   <div className="text-center text-xs text-slate-500 py-6">
-                    No approved items yet.
+                    {QAQC.NO_APPROVED}
                   </div>
                 )}
                 {approvedItems.map(item => (
@@ -377,7 +378,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
               <TabsContent value="rejected" className="m-0 space-y-3">
                 {!isLoading && !loadError && rejectedItems.length === 0 && (
                   <div className="text-center text-xs text-slate-500 py-6">
-                    No rejected items.
+                    {QAQC.NO_REJECTED}
                   </div>
                 )}
                 {rejectedItems.map(item => (
@@ -451,13 +452,13 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                 {/* Item Details */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-base">Feature Details</CardTitle>
+                    <CardTitle className="text-base">{QAQC.FEATURE_DETAILS}</CardTitle>
                   </CardHeader>
                   <CardContent>
                     <div className="grid grid-cols-2 gap-4">
                       {selectedFeature.area && (
                         <div>
-                          <Label className="text-xs text-slate-500">Area</Label>
+                          <Label className="text-xs text-slate-500">{QAQC.AREA}</Label>
                           <div className="mt-1 text-sm text-slate-700">{selectedFeature.area.toFixed(2)} m²</div>
                         </div>
                       )}
@@ -535,15 +536,15 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                 {selectedFeature.status === 'pending_qaqc' && (
                   <Card>
                     <CardHeader>
-                      <CardTitle className="text-base">Review Comments</CardTitle>
+                      <CardTitle className="text-base">{QAQC.REVIEW_COMMENTS}</CardTitle>
                     </CardHeader>
                     <CardContent>
                       <div className="space-y-2">
-                        <Label>Comments {selectedFeature.status === 'pending_qaqc' ? '(Required for rejection)' : ''}</Label>
+                        <Label>{QAQC.COMMENTS_REQUIRED}</Label>
                         <Textarea
                           value={reviewComment}
                           onChange={(e) => setReviewComment(e.target.value)}
-                          placeholder="Add your review comments here..."
+                          placeholder={QAQC.COMMENTS_PLACEHOLDER}
                           className="min-h-[120px]"
                         />
                       </div>
@@ -555,7 +556,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                 {selectedFeature.qaqc_remarks && (
                   <Card>
                     <CardHeader>
-                      <CardTitle className="text-base">QA/QC Remarks</CardTitle>
+                      <CardTitle className="text-base">{QAQC.QAQC_REMARKS}</CardTitle>
                     </CardHeader>
                     <CardContent>
                       <p className="text-sm text-slate-700">{selectedFeature.qaqc_remarks}</p>
@@ -581,7 +582,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                     disabled={isActionInProgress}
                   >
                     <XCircle className="w-4 h-4" />
-                    Reject
+                    {QAQC.REJECT}
                   </Button>
                   <Button
                     className="flex-1 gap-2 bg-green-600 hover:bg-green-700"
@@ -589,7 +590,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                     disabled={isActionInProgress}
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    Approve
+                    {QAQC.APPROVE}
                   </Button>
                 </div>
               </div>
@@ -601,7 +602,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                 <div className="max-w-3xl">
                   <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-lg">
                     <p className="text-sm text-red-800">
-                      This feature was rejected and needs corrections. Edit it in Map View or return it to draft status.
+                      {QAQC.REJECTED_NEEDS_CORRECTION}
                     </p>
                   </div>
                   <div className="flex gap-3">
@@ -611,14 +612,14 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                       onClick={handleReturnToDraft}
                     >
                       <RotateCcw className="w-4 h-4" />
-                      Return to Draft
+                      {QAQC.RETURN_TO_DRAFT}
                     </Button>
                     <Button
                       className="flex-1 gap-2 bg-blue-600 hover:bg-blue-700"
                       onClick={handleEditFeature}
                     >
                       <Edit className="w-4 h-4" />
-                      Edit in Map View
+                      {QAQC.EDIT_IN_MAP_VIEW}
                     </Button>
                   </div>
                 </div>
@@ -631,7 +632,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                 <div className="max-w-3xl">
                   <div className="mb-3 p-3 bg-green-50 border border-green-200 rounded-lg">
                     <p className="text-sm text-green-800">
-                      ✓ This feature has been approved. If corrections are needed, you can edit it in Map View.
+                      {QAQC.APPROVED_CAN_EDIT_HINT}
                     </p>
                   </div>
                   <div className="flex gap-3">
@@ -641,7 +642,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                       onClick={handleEditFeature}
                     >
                       <Edit className="w-4 h-4" />
-                      Edit in Map View
+                      {QAQC.EDIT_IN_MAP_VIEW}
                     </Button>
                   </div>
                 </div>
@@ -653,13 +654,13 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
             {isLoading && (
               <div className="text-center text-slate-400">
                 <Loader2 className="w-12 h-12 mx-auto mb-3 animate-spin" />
-                <p className="text-sm">Loading QA/QC queue...</p>
+                <p className="text-sm">{QAQC.LOADING_QUEUE}</p>
               </div>
             )}
             {!isLoading && loadError && (
               <div className="text-center text-red-500 max-w-md px-4">
                 <AlertCircle className="w-12 h-12 mx-auto mb-3" />
-                <p className="text-sm font-medium">Unable to load QA/QC items</p>
+                <p className="text-sm font-medium">{QAQC.UNABLE_TO_LOAD}</p>
                 <p className="text-xs mt-1 text-red-400">{loadError}</p>
                 <Button
                   variant="outline"
@@ -668,14 +669,14 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                   className="mt-4"
                 >
                   <RefreshCw className="w-4 h-4 mr-2" />
-                  Try Again
+                  {QAQC.TRY_AGAIN}
                 </Button>
               </div>
             )}
             {!isLoading && !loadError && qaqcItems.length === 0 && (
               <div className="text-center text-slate-400">
                 <Clock className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                <p className="text-sm">No QA/QC submissions found.</p>
+                <p className="text-sm">{QAQC.NO_SUBMISSIONS}</p>
                 <Button
                   variant="outline"
                   size="sm"
@@ -683,14 +684,14 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                   className="mt-4"
                 >
                   <RefreshCw className="w-4 h-4 mr-2" />
-                  Refresh
+                  {COMMON.REFRESH}
                 </Button>
               </div>
             )}
             {!isLoading && !loadError && qaqcItems.length > 0 && (
               <div className="text-center text-slate-400">
                 <Clock className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                <p className="text-sm">Select an item to review</p>
+                <p className="text-sm">{QAQC.SELECT_ITEM} an item to review</p>
               </div>
             )}
           </div>

@@ -8,6 +8,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { apiService, Job } from '../../api/mapViewapi';
 import { hasPrivilege, getFriendlyApiError } from '../../constants/api';
+import { A11Y } from '../../constants/strings';
 
 
 interface GISMapProps {
@@ -379,7 +380,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
       <div className="absolute top-0 left-0 right-0 h-16 bg-white border-b border-[#E1E4E8] z-[1000] flex items-center px-6">
         <button
           onClick={() => onNavigate?.('dashboard')}
-          aria-label="Go back"
+          aria-label={A11Y.GO_BACK}
           className="flex items-center justify-center w-9 h-9 text-[#4E5D78] hover:text-[#1F2937] hover:bg-[#F5F7FA] rounded-lg transition-colors mr-4 relative z-[1001]"
         >
           <ArrowLeft className="w-5 h-5" />

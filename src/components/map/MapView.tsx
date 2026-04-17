@@ -52,6 +52,7 @@ import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } fro
 import { getPortionsByFloor, updatePortion, uploadPortionAttachments, uploadPortionVideo, type PortionDetailsResponse, type PortionPayload, type PortionUploadAttachmentsParams } from '../../api/config/Portionapi';
 import { getOpenLands, getOpenLandById, updateOpenLand, uploadOpenLandMedia, deleteOpenLand, type OpenLandData, type OpenLandRecord } from '../../api/config/openlandapi';
 import { getAuthHeaders, getFriendlyApiError } from '../../constants/api';
+import { A11Y, PLACEHOLDERS, TOOLTIPS, TOAST, UI_STATE, ALERT } from '../../constants/strings';
 import { isPointInPolygonLatLng } from '../../utils/geometry';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -357,7 +358,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       if (fallbackItem) {
         setClickedSpatialPoint(fallbackItem);
       }
-      toast.error(getFriendlyApiError(err, 'Unable to load point details.'));
+      toast.error(getFriendlyApiError(err, TOAST.UNABLE_TO_LOAD_POINT_DETAILS));
     } finally {
       setIsSpatialPointDetailsLoading(false);
     }
@@ -375,7 +376,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       if (fallbackItem) {
         setClickedSpatialLine(fallbackItem);
       }
-      toast.error(getFriendlyApiError(err, 'Unable to load line details.'));
+      toast.error(getFriendlyApiError(err, TOAST.UNABLE_TO_LOAD_LINE_DETAILS));
     } finally {
       setIsSpatialLineDetailsLoading(false);
     }
@@ -393,7 +394,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       if (fallbackItem) {
         setClickedSpatialPolygon(fallbackItem);
       }
-      toast.error(getFriendlyApiError(err, 'Unable to load polygon details.'));
+      toast.error(getFriendlyApiError(err, TOAST.UNABLE_TO_LOAD_POLYGON_DETAILS));
     } finally {
       setIsSpatialPolygonDetailsLoading(false);
     }
@@ -665,7 +666,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         if (lines) setSpecialLineItems(lines);
         if (polygons) setSpecialPolygonItems(polygons);
       } catch (err) {
-        if (!isCancelled) toast.error(getFriendlyApiError(err, 'Unable to load special features.'));
+        if (!isCancelled) toast.error(getFriendlyApiError(err, TOAST.UNABLE_TO_LOAD_SPECIAL_FEATURES));
       } finally {
         if (!isCancelled) {
           setSpatialFeatureLoading((p) => ({
@@ -1170,7 +1171,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       setAvailableWardNumbers(extractedWards);
       if (selectedWardNumbers.length === 0) {
         if (!autoSelectFirstWard) {
-          alert('Please select at least one ward before clicking "Load wards".');
+          alert(ERRORS.SELECT_WARD_BEFORE_LOAD);
           return;
         }
         // Initial/auto-load: pick the first ward so map has something to show.
@@ -2552,7 +2553,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     type="button"
                     onClick={() => mapCanvasRef.current?.zoomIn()}
                     className="flex items-center justify-center w-7 h-7 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition-colors"
-                    title="Zoom In"
+                    title={TOOLTIPS.ZOOM_IN}
                   >
                     <ZoomIn className="w-5 h-5" />
                   </button>
@@ -2560,7 +2561,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     type="button"
                     onClick={() => mapCanvasRef.current?.zoomOut()}
                     className="flex items-center justify-center w-7 h-7 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition-colors"
-                    title="Zoom Out"
+                    title={TOOLTIPS.ZOOM_OUT}
                   >
                     <ZoomOut className="w-5 h-5" />
                   </button>
@@ -2571,7 +2572,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
                   <input
                     type="text"
-                    placeholder="Search by Parcel / Building Number"
+                    placeholder={PLACEHOLDERS.SEARCH_PARCEL_BUILDING}
                     value={globalSearchQuery}
                     disabled={globalSearchLoading}
                     onChange={(e) => {
@@ -2643,7 +2644,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Search by Parcel / Building Number"
+                placeholder={PLACEHOLDERS.SEARCH_PARCEL_BUILDING}
                 value={globalSearchQuery}
                 disabled={globalSearchLoading}
                 onChange={(e) => {
@@ -2679,7 +2680,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               <div className="absolute top-4 left-12 z-30 w-80 max-h-[70vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
                   <h3 className="font-semibold text-white text-sm truncate mr-2">
-                    {infoPopupFeature.type === 'parcel' ? 'Parcels Info' : infoPopupFeature.type === 'building' ? 'Building Info' : 'Open Land Info'}
+                    {infoPopupFeature.type === 'parcel' ? UI_STATE.PARCELS_INFO : infoPopupFeature.type === 'building' ? UI_STATE.BUILDING_INFO : UI_STATE.OPEN_LAND_INFO}
                   </h3>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
@@ -2691,7 +2692,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                         setOpenLandInfoError(null);
                       }}
                       className="p-1 rounded hover:bg-white/20 text-white transition-colors"
-                      aria-label="Close"
+                      aria-label={A11Y.CLOSE}
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -2972,7 +2973,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     type="button"
                     onClick={() => setClickedSpatialPoint(null)}
                     className="p-1 rounded hover:bg-white/20 text-white transition-colors shrink-0"
-                    aria-label="Close"
+                    aria-label={A11Y.CLOSE}
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -3029,7 +3030,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     type="button"
                     onClick={() => setClickedSpatialLine(null)}
                     className="p-1 rounded hover:bg-white/20 text-white transition-colors shrink-0"
-                    aria-label="Close"
+                    aria-label={A11Y.CLOSE}
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -3073,7 +3074,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     type="button"
                     onClick={() => setClickedSpatialPolygon(null)}
                     className="p-1 rounded hover:bg-white/20 text-white transition-colors shrink-0"
-                    aria-label="Close"
+                    aria-label={A11Y.CLOSE}
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -3333,7 +3334,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                     <Input
                                       value={pendingBuildingVideo ? pendingBuildingVideo.name : displayValue}
                                       disabled
-                                      placeholder="Enter video"
+                                      placeholder={PLACEHOLDERS.ENTER_VIDEO}
                                       className="h-9 text-xs bg-white flex-1"
                                     />
                                     <input
@@ -3558,7 +3559,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                             <Input
                                               value={pendingPortionVideo ? pendingPortionVideo.name : displayValue}
                                               disabled
-                                              placeholder="Enter video"
+                                              placeholder={PLACEHOLDERS.ENTER_VIDEO}
                                               className="h-9 text-xs bg-white flex-1"
                                             />
                                             <input
@@ -3621,7 +3622,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                     <Input
                                       value={pendingPortionVideo ? pendingPortionVideo.name : ''}
                                       disabled
-                                      placeholder="Enter video"
+                                      placeholder={PLACEHOLDERS.ENTER_VIDEO}
                                       className="h-9 text-xs bg-white flex-1"
                                     />
                                     <input
@@ -4075,7 +4076,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     size="icon"
                     className="text-white hover:bg-white/20 h-8 w-8"
                     onClick={handleAssignUserListClose}
-                    aria-label="Close"
+                    aria-label={A11Y.CLOSE}
                   >
                     <X className="w-4 h-4" />
                   </Button>
@@ -4085,7 +4086,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             <div className="px-1 pb-2">
               <Input
                 type="text"
-                placeholder="Smart search"
+                placeholder={PLACEHOLDERS.SMART_SEARCH}
                 value={assignUserSearch}
                 onChange={(e) => setAssignUserSearch(e.target.value)}
                 className="w-full h-9 text-sm border-slate-200"
@@ -4178,7 +4179,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 {!photoPreviewError ? (
                   <img
                     src={photoPreviewUrl}
-                    alt="Parcel photo"
+                    alt={A11Y.PARCEL_PHOTO}
                     className="max-h-[60vh] max-w-full object-contain rounded-lg border border-slate-200"
                     onError={() =>
                       setPhotoPreviewError(

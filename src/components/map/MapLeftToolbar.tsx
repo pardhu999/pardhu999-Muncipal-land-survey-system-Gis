@@ -135,10 +135,10 @@ export default function MapLeftToolbar({
       <div className="flex flex-col w-12 shrink-0 py-1.5 bg-transparent gap-2">
         {/* Zoom */}
         <div className="flex flex-col items-center gap-2 mb-1">
-          <button type="button" onClick={onZoomIn} className={ICON_BTN} title="Zoom In">
+          <button type="button" onClick={onZoomIn} className={ICON_BTN} title={TOOLTIPS.ZOOM_IN}>
             <ZoomIn className={ICON_SZ} />
           </button>
-          <button type="button" onClick={onZoomOut} className={ICON_BTN} title="Zoom Out">
+          <button type="button" onClick={onZoomOut} className={ICON_BTN} title={TOOLTIPS.ZOOM_OUT}>
             <ZoomOut className={ICON_SZ} />
           </button>
         </div>
@@ -152,11 +152,11 @@ export default function MapLeftToolbar({
           {/* Layers */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <button type="button" onClick={onLayersToggle} className={ICON_BTN} title="Layers">
+              <button type="button" onClick={onLayersToggle} className={ICON_BTN} title={TOOLTIPS.LAYERS}>
                 <Layers className={ICON_SZ} />
               </button>
             </TooltipTrigger>
-            <TooltipContent side="right"><p>Layers</p></TooltipContent>
+            <TooltipContent side="right"><p>{TOOLTIPS.LAYERS}</p></TooltipContent>
           </Tooltip>
 
           {/* Info – click parcel/building to show details popup */}
@@ -190,14 +190,14 @@ export default function MapLeftToolbar({
                         (specialFeatureModes.point || specialFeatureModes.line || specialFeatureModes.polygon) &&
                           'bg-pink-500! hover:bg-pink-600!'
                       )}
-                      title="Spatial Feature"
+                      title={TOOLTIPS.SPATIAL_FEATURE}
                     >
                       <Stars className={ICON_SZ} />
                     </button>
                   </DropdownMenuTrigger>
                 </span>
               </TooltipTrigger>
-              <TooltipContent side="right"><p>Spatial Feature</p></TooltipContent>
+              <TooltipContent side="right"><p>{TOOLTIPS.SPATIAL_FEATURE}</p></TooltipContent>
             </Tooltip>
             <DropdownMenuContent side="right" align="start" className="w-40 p-0">
               <div className="py-2">
@@ -239,7 +239,7 @@ export default function MapLeftToolbar({
                     ICON_BTN,
                     (drawMode === 'parcel' || drawMode === 'building' || drawMode === 'edit') && 'bg-pink-500! hover:bg-pink-600!'
                   )}
-                  title="Draw & Edit"
+                  title={TOOLTIPS.DRAW_AND_EDIT}
                 >
                   <Pentagon className={ICON_SZ} />
                 </button>
@@ -292,7 +292,7 @@ export default function MapLeftToolbar({
                     ICON_BTN,
                     (isAssignViewOn || isAssignDrawOn || isAssignDeleteOn) && 'bg-pink-500! hover:bg-pink-600!'
                   )}
-                  title="Area Assign"
+                  title={TOOLTIPS.AREA_ASSIGN}
                 >
                   <UserMinus className={ICON_SZ} />
                 </button>
@@ -315,7 +315,7 @@ export default function MapLeftToolbar({
                       onDrawModeChange(nextMode);
                     }}
                   >
-                    {isAssignDrawOn ? 'Draw assign area (On)' : 'Draw assign area (Off)'}
+                    {isAssignDrawOn ? UI_STATE.DRAW_ASSIGN_AREA_ON : UI_STATE.DRAW_ASSIGN_AREA_OFF}
                   </button>
                   <button
                     type="button"
@@ -335,13 +335,13 @@ export default function MapLeftToolbar({
           <div className="flex flex-col items-center gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" className={ICON_BTN} title="Map Layers">
+              <button type="button" className={ICON_BTN} title={TOOLTIPS.MAP_LAYERS}>
                 <MapPinned className={ICON_SZ} />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent side="right" align="start" className="w-72 p-0">
               <div className="p-4 space-y-4">
-                <h4 className="font-medium text-slate-800">Map Layers</h4>
+                <h4 className="font-medium text-slate-800">{TOOLTIPS.MAP_LAYERS}</h4>
 
                 {/* Ward Numbers - expandable like screenshot */}
                 <div className="space-y-2">
@@ -442,13 +442,13 @@ export default function MapLeftToolbar({
           {/* Help */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" className={ICON_BTN} title="Help">
+              <button type="button" className={ICON_BTN} title={TOOLTIPS.HELP}>
                 <HelpCircle className={ICON_SZ} />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent side="right" align="start" className="w-80">
               <div className="p-4 space-y-3 text-sm">
-                <h4 className="font-medium">How to Use</h4>
+                <h4 className="font-medium">{TOOLTIPS.HELP}</h4>
                 <p className="text-slate-600 text-xs">
                   Draw parcels and buildings on the map. Select a feature to edit or add portions.
                 </p>

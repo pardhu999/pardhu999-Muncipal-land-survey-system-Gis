@@ -11,6 +11,7 @@ import BuildingForm, { BuildingFormHandle } from './forms/BuildingForm';
 import PortionDialog from './forms/PortionDialog';
 import { deleteParcel } from '../../api/config/parcelapi';
 import { deleteBuilding } from '../../api/config/Buildingapi';
+import { FEATURE_PANEL, COMMON, TOOLTIPS, PORTION_DIALOG, CONFIRM, ERRORS } from '../../constants/strings';
 
 // Portion Details View Component
 function PortionDetailsView({ feature }: { feature: Feature }) {
@@ -255,7 +256,7 @@ export default function FeaturePanel({
   };
 
   const handleDelete = async () => {
-    if (!confirm(`Are you sure you want to delete this ${feature.type}?`)) {
+    if (!confirm(`${CONFIRM.DELETE_FEATURE} ${feature.type}?`)) {
       return;
     }
 
@@ -284,8 +285,8 @@ export default function FeaturePanel({
     } catch (error) {
       const baseMessage =
         feature.type === 'building'
-          ? 'Failed to delete building.'
-          : 'Failed to delete parcel.';
+          ? ERRORS.FAILED_TO_DELETE_BUILDING
+          : ERRORS.FAILED_TO_DELETE_PARCEL;
       alert(error instanceof Error ? error.message || baseMessage : baseMessage);
     }
   };
@@ -363,7 +364,7 @@ export default function FeaturePanel({
             <button
               onClick={onClose}
               className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors"
-              title="Close Panel"
+              title={TOOLTIPS.CLOSE_PANEL}
             >
               <X className="w-5 h-5 text-slate-600" />
             </button>
@@ -374,14 +375,14 @@ export default function FeaturePanel({
             <div className="mt-3 p-2 bg-yellow-50 border border-yellow-200 rounded-lg">
               <p className="text-xs text-yellow-800 flex items-center gap-1">
                 <Lock className="w-3 h-3" />
-                This feature is locked for QA/QC review. Editing is disabled.
+                {FEATURE_PANEL.LOCKED_FOR_QAQC}
               </p>
             </div>
           )}
           
           {feature.status === 'rejected' && feature.qaqc_remarks && (
             <div className="mt-3 p-2 bg-red-50 border border-red-200 rounded-lg">
-              <p className="text-xs text-red-800 font-medium">Rejected by QA/QC:</p>
+              <p className="text-xs text-red-800 font-medium">{FEATURE_PANEL.REJECTED_BY_QAQC}</p>
               <p className="text-xs text-red-700 mt-1">{feature.qaqc_remarks}</p>
             </div>
           )}
@@ -390,7 +391,7 @@ export default function FeaturePanel({
             <div className="mt-3 p-2 bg-green-50 border border-green-200 rounded-lg">
               <p className="text-xs text-green-800 flex items-center gap-1">
                 <CheckCircle className="w-3 h-3" />
-                Approved {feature.qaqc_approved_by && `by ${feature.qaqc_approved_by}`}
+                {FEATURE_PANEL.APPROVED_BY} {feature.qaqc_approved_by && `by ${feature.qaqc_approved_by}`}
                 {feature.qaqc_approved_at && ` on ${new Date(feature.qaqc_approved_at).toLocaleString()}`}
               </p>
             </div>
@@ -401,7 +402,7 @@ export default function FeaturePanel({
         {feature.area && (
           <div className="px-4 py-3 bg-linear-to-r from-blue-50 to-indigo-50 border-b border-blue-100">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600">Calculated Area:</span>
+              <span className="text-slate-600">{FEATURE_PANEL.CALCULATED_AREA}</span>
               <span className="text-blue-900 font-medium">{feature.area.toFixed(2)} m²</span>
             </div>
           </div>
@@ -474,10 +475,10 @@ export default function FeaturePanel({
                 className="w-full gap-2 bg-linear-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800"
               >
                 <Plus className="w-4 h-4" />
-                Add Portion (Property Unit)
+                {PORTION_DIALOG.ADD_PORTION}
               </Button>
               <p className="text-xs text-slate-500 text-center">
-                Portions are property units within this building
+                {FEATURE_PANEL.PORTIONS_ARE_UNITS}
               </p>
             </>
           )}
@@ -492,11 +493,11 @@ export default function FeaturePanel({
                 <Save className="w-4 h-4" />
                 {isSaving
                   ? hasSaved
-                    ? 'Submitting...'
-                    : 'Saving...'
+                    ? COMMON.SUBMITTING
+                    : COMMON.SAVING
                   : hasSaved
-                    ? 'Submit'
-                    : 'Save'}
+                    ? COMMON.SUBMIT
+                    : COMMON.SAVE}
               </Button>
 
               <Button
@@ -505,15 +506,15 @@ export default function FeaturePanel({
                 className="w-full gap-2"
               >
                 <Trash2 className="w-4 h-4" />
-                Delete {feature.type}
+                {COMMON.DELETE} {feature.type}
               </Button>
             </>
           ) : feature.status === 'pending_qaqc' ? (
             <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-center">
               <Lock className="w-5 h-5 text-yellow-600 mx-auto mb-2" />
-              <p className="text-sm text-yellow-800 font-medium">Awaiting QA/QC Review</p>
+              <p className="text-sm text-yellow-800 font-medium">{FEATURE_PANEL.AWAITING_QAQC}</p>
               <p className="text-xs text-yellow-700 mt-1">
-                This feature is locked and cannot be edited until review is complete.
+                {FEATURE_PANEL.LOCKED_UNTIL_REVIEW}
               </p>
             </div>
           ) : feature.status === 'approved' ? (
@@ -524,10 +525,10 @@ export default function FeaturePanel({
                 disabled={isSaving}
               >
                 <Save className="w-4 h-4" />
-                {isSaving ? 'Saving...' : (hasSaved ? 'Submit Changes' : 'Save Changes')}
+                {isSaving ? COMMON.SAVING : (hasSaved ? FEATURE_PANEL.SUBMIT_CHANGES : FEATURE_PANEL.SAVE_CHANGES)}
               </Button>
               <p className="text-xs text-slate-500 text-center">
-                This approved feature can still be edited if needed
+                {FEATURE_PANEL.APPROVED_CAN_EDIT}
               </p>
             </>
           ) : null}

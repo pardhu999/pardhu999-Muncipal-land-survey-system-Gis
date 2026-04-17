@@ -20,6 +20,7 @@ import {
   uploadParcelAttachments
 } from '../../../api/config/parcelapi';
 import { formatPolygonGeometry, type PositionInput } from '../../../utils/geometry';
+import { FORM, COMMON, FEATURE_PANEL, ERRORS } from '../../../constants/strings';
 interface ParcelFormProps {
   feature: Feature;
   onUpdate: (feature: Feature) => void;
@@ -140,15 +141,15 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
         // Phase 1: create parcel in backend (no ID yet)
         if (!existingParcelId) {
           if (!wardId) {
-            setWardIdError('Ward ID is required');
+            setWardIdError(`${FORM.WARD_ID} ${FORM.REQUIRED_FIELD}`);
             return false;
           }
           if (!landType) {
-            setLandTypeError('Land Type is required');
+            setLandTypeError(`${FORM.LAND_TYPE} ${FORM.REQUIRED_FIELD}`);
             return false;
           }
           if (!governmentType) {
-            setGovernmentTypeError('Government Type is required');
+            setGovernmentTypeError(`${FORM.GOVERNMENT_TYPE} ${FORM.REQUIRED_FIELD}`);
             return false;
           }
 
@@ -188,7 +189,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             setApiSuccess(true);
             return true;
           } catch (error) {
-            setApiError(error instanceof Error ? error.message : 'Failed to submit parcel.');
+            setApiError(error instanceof Error ? error.message : ERRORS.FAILED_TO_SUBMIT);
             return false;
           } finally {
             setIsSubmitting(false);
@@ -197,7 +198,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
 
         // Phase 2: parcel already exists, handle attachment upload if any
         if (!plotPictureFile) {
-          setPhotoError('Parcel Photo is required');
+          setPhotoError(FORM.PHOTO_REQUIRED);
           return false;
         }
         if (plotPictureFile) {
@@ -250,28 +251,28 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
       <div className="space-y-4" style={{ pointerEvents: readOnly ? 'none' : 'auto', opacity: readOnly ? 0.6 : 1 }}>
         {readOnly && (
           <div className="mb-4 p-2 bg-amber-50 border border-amber-200 rounded-lg text-center">
-            <p className="text-xs text-amber-800">🔒 Read-only mode - Form is locked</p>
+            <p className="text-xs text-amber-800">{FEATURE_PANEL.READ_ONLY_MODE}</p>
           </div>
         )}
         
 
         {/* Parcel Information */}
         <div>
-          <h3 className="text-sm text-slate-700 mb-3">Parcel Information</h3>
+          <h3 className="text-sm text-slate-700 mb-3">{FORM.PARCEL_ID}</h3>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">Parcel ID</Label>
+              <Label className="text-xs">{FORM.PARCEL_ID}</Label>
               <Input
                 type="text"
                 value={feature.properties.parcel_id || createdParcelId || ''}
-                placeholder={createdParcelId ? '' : 'Parcel ID appears after submission'}
+                placeholder={createdParcelId ? '' : FORM.PARCEL_ID_PLACEHOLDER}
                 disabled
                 className="h-9 text-xs bg-slate-50"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Locality</Label>
+              <Label className="text-xs">{FORM.LOCALITY}</Label>
               <Input
                 type="text"
                 value={feature.properties.locality || ''}

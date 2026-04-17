@@ -1,5 +1,3 @@
-"use client";
-
 import React, { useState, useMemo, useEffect } from 'react';
 import { Label } from '../../ui/label';
 import { Button } from '../../ui/button';
@@ -31,6 +29,7 @@ import {
   type QaqcUpdateStatus,
 } from '../../../api/config/Qaqcapi';
 import { getPortionsByStatus, type PortionQaqcStatus } from '../../../api/config/Qaqcapi';
+import { QAQC_FORMS, COMMON, ERRORS, NOTIFICATIONS, DASHBOARD_CHARTS, A11Y } from '../../../constants/strings';
 
 export interface QaqcformsProps {
   features: Feature[];
@@ -195,7 +194,7 @@ export default function Qaqcforms({
 
   const exportParcelRowsToCsv = () => {
     if (!parcelRows.length) {
-      alert('No parcel data to export.');
+      alert(NOTIFICATIONS.NO_PARCEL_DATA);
       return;
     }
 
@@ -290,7 +289,7 @@ export default function Qaqcforms({
 
   const exportBuildingRowsToCsv = () => {
     if (!buildingRows.length) {
-      alert('No building data to export.');
+      alert(NOTIFICATIONS.NO_BUILDING_DATA);
       return;
     }
 
@@ -385,7 +384,7 @@ export default function Qaqcforms({
 
   const exportPortionRowsToCsv = () => {
     if (!portionRows.length) {
-      alert('No PTIN data to export.');
+      alert(NOTIFICATIONS.NO_PTIN_DATA);
       return;
     }
 
@@ -476,7 +475,7 @@ export default function Qaqcforms({
                 <Checkbox
                   checked={allSelected}
                   onCheckedChange={() => toggleSelectAll(ids)}
-                  aria-label="Select all"
+                  aria-label={A11Y.SELECT_ALL}
                 />
               </TableHead>
               <TableHead>ID</TableHead>
@@ -514,7 +513,7 @@ export default function Qaqcforms({
                 <TableCell colSpan={29} className="text-center text-slate-500 py-8">
                   <div className="flex items-center justify-center gap-3">
                     <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
-                    <span className="text-sm font-medium">Loading...</span>
+                    <span className="text-sm font-medium">{COMMON.LOADING}</span>
                   </div>
                 </TableCell>
               </TableRow>
@@ -527,7 +526,7 @@ export default function Qaqcforms({
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={29} className="text-center text-slate-500 py-8">
-                  No parcel data.
+                  {QAQC_FORMS.NO_PARCEL_DATA}
                 </TableCell>
               </TableRow>
             ) : (
@@ -579,7 +578,7 @@ export default function Qaqcforms({
                         onValueChange={async (value) => {
                           if (value !== 'COMPLETED' && value !== 'REJECTED') return;
                           if (!rowParcelId || rowParcelId.startsWith('parcel-')) {
-                            alert('Invalid parcel ID.');
+                            alert(ERRORS.INVALID_PARCEL_ID);
                             return;
                           }
                           setUpdatingParcelId(rowParcelId);
@@ -636,7 +635,7 @@ export default function Qaqcforms({
                 <Checkbox
                   checked={allSelected}
                   onCheckedChange={() => toggleSelectAll(ids)}
-                  aria-label="Select all"
+                  aria-label={A11Y.SELECT_ALL}
                 />
               </TableHead>
               <TableHead>ID</TableHead>
@@ -674,7 +673,7 @@ export default function Qaqcforms({
                 <TableCell colSpan={28} className="text-center text-slate-500 py-8">
                   <div className="flex items-center justify-center gap-3">
                     <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
-                    <span className="text-sm font-medium">Loading...</span>
+                    <span className="text-sm font-medium">{COMMON.LOADING}</span>
                   </div>
                 </TableCell>
               </TableRow>
@@ -687,7 +686,7 @@ export default function Qaqcforms({
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={28} className="text-center text-slate-500 py-8">
-                  No building data.
+                  {QAQC_FORMS.NO_BUILDING_DATA}
                 </TableCell>
               </TableRow>
             ) : (
@@ -736,7 +735,7 @@ export default function Qaqcforms({
                         onValueChange={async (value) => {
                           if (value !== 'COMPLETED' && value !== 'REJECTED') return;
                           if (!rowBuildingId || rowBuildingId.startsWith('building-')) {
-                            alert('Invalid building ID.');
+                            alert(ERRORS.INVALID_BUILDING_ID);
                             return;
                           }
                           setUpdatingBuildingId(rowBuildingId);
@@ -830,7 +829,7 @@ export default function Qaqcforms({
                 <Checkbox
                   checked={allSelected}
                   onCheckedChange={() => toggleSelectAll(ids)}
-                  aria-label="Select all"
+                  aria-label={A11Y.SELECT_ALL}
                 />
               </TableHead>
               {portionColumns.map((c) => (
@@ -849,7 +848,7 @@ export default function Qaqcforms({
                 >
                   <div className="flex items-center justify-center gap-3">
                     <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
-                    <span className="text-sm font-medium">Loading...</span>
+                    <span className="text-sm font-medium">{COMMON.LOADING}</span>
                   </div>
                 </TableCell>
               </TableRow>
@@ -865,7 +864,7 @@ export default function Qaqcforms({
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={portionColumns.length + 1} className="text-center text-slate-500 py-8">
-                  No ptin data.
+                  {QAQC_FORMS.NO_PTIN_DATA}
                 </TableCell>
               </TableRow>
             ) : (
@@ -901,7 +900,7 @@ export default function Qaqcforms({
                           onValueChange={async (value) => {
                             if (value !== 'COMPLETED' && value !== 'REJECTED') return;
                             if (!rowPortionId || rowPortionId.startsWith('portion-')) {
-                              alert('Invalid portion ID.');
+                              alert(ERRORS.INVALID_PORTION_ID);
                               return;
                             }
                             setUpdatingPortionId(rowPortionId);
@@ -949,19 +948,19 @@ export default function Qaqcforms({
       {/* Filter bar */}
       <div className="shrink-0 flex flex-wrap items-center gap-3 px-4 py-3 bg-white border-b border-slate-200">
         <div className="flex items-center gap-2">
-          <Label className="text-xs text-slate-600 whitespace-nowrap">Status</Label>
+          <Label className="text-xs text-slate-600 whitespace-nowrap">{QAQC_FORMS.RECORD_STATUS}</Label>
           <Select value={status} onValueChange={setStatus}>
             <SelectTrigger className="h-8 w-32 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {/* "All" means no filter (calls API without status param) */}
-              <SelectItem value="ALL">All</SelectItem>
-              <SelectItem value="ACTIVE">ACTIVE</SelectItem>
-              <SelectItem value="INACTIVE">INACTIVE</SelectItem>
-              <SelectItem value="PENDING">PENDING</SelectItem>
-              <SelectItem value="COMPLETED">COMPLETED</SelectItem>
-              <SelectItem value="REJECTED">REJECTED</SelectItem>
+              <SelectItem value="ALL">{QAQC_FORMS.ALL}</SelectItem>
+              <SelectItem value="ACTIVE">{QAQC_FORMS.ACTIVE}</SelectItem>
+              <SelectItem value="INACTIVE">{QAQC_FORMS.INACTIVE}</SelectItem>
+              <SelectItem value="PENDING">{QAQC_FORMS.PENDING}</SelectItem>
+              <SelectItem value="COMPLETED">{QAQC_FORMS.COMPLETED}</SelectItem>
+              <SelectItem value="REJECTED">{QAQC_FORMS.REJECTED}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -972,9 +971,9 @@ export default function Qaqcforms({
         <Tabs value={dataTab} onValueChange={(v) => setDataTab(v as typeof dataTab)} className="w-full">
           <div className="px-4 pt-3 pb-2 flex flex-wrap items-center justify-between gap-2">
             <TabsList className="h-9">
-              <TabsTrigger value="parcel" className="text-xs">Parcel</TabsTrigger>
-              <TabsTrigger value="building" className="text-xs">Building</TabsTrigger>
-              <TabsTrigger value="ptin" className="text-xs">PTIN</TabsTrigger>
+              <TabsTrigger value="parcel" className="text-xs">{QAQC_FORMS.PARCEL_TAB}</TabsTrigger>
+              <TabsTrigger value="building" className="text-xs">{QAQC_FORMS.BUILDING_TAB}</TabsTrigger>
+              <TabsTrigger value="ptin" className="text-xs">{QAQC_FORMS.PTIN_TAB}</TabsTrigger>
             </TabsList>
             {dataTab === 'parcel' && (
               <button
@@ -982,7 +981,7 @@ export default function Qaqcforms({
                 onClick={exportParcelRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                Export
+                {QAQC_FORMS.EXPORT_CSV}
               </button>
             )}
             {dataTab === 'building' && (
@@ -991,7 +990,7 @@ export default function Qaqcforms({
                 onClick={exportBuildingRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                Export
+                {QAQC_FORMS.EXPORT_CSV}
               </button>
             )}
             {dataTab === 'ptin' && (
@@ -1000,7 +999,7 @@ export default function Qaqcforms({
                 onClick={exportPortionRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                Export
+                {QAQC_FORMS.EXPORT_CSV}
               </button>
             )}
           </div>
@@ -1017,7 +1016,7 @@ export default function Qaqcforms({
           </div>
         </Tabs>
         <div className="px-4 pb-2 text-right text-[10px] text-slate-400">
-          Powered By NSUSPATIAL
+          {DASHBOARD_CHARTS.POWERED_BY}
         </div>
       </div>
 

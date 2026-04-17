@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useState, useMemo, forwardRef, useImperativeH
 import { Feature, Point, DrawMode, Layer, LatLngTuple } from '../types';
 import L from 'leaflet';
 import { GEOSERVER_WMS_URL, GEOSERVER_WMS_LAYERS, GEOSERVER_WMS_BOUNDS } from '../../constants/geoserver';
+import { ERRORS } from '../../constants/strings';
 
 export interface MapCanvasRef {
   zoomIn: () => void;
@@ -1368,7 +1369,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         });
 
         if (containingParcels.length === 0) {
-          alert('Please draw the building completely inside an existing parcel before creating it.');
+          alert(ERRORS.BUILDING_MUST_BE_INSIDE_PARCEL);
           return;
         }
 

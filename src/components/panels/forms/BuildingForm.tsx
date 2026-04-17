@@ -16,6 +16,7 @@ import {
   uploadBuildingAttachments
 } from '../../../api/config/Buildingapi';
 import { formatPolygonGeometry, type PositionInput } from '../../../utils/geometry';
+import { FORM, COMMON, FEATURE_PANEL, ERRORS } from '../../../constants/strings';
 const toNumber = (value: unknown): number => {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : 0;
@@ -448,7 +449,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
       <div className="space-y-4" style={containerStyle}>
         {readOnly && (
           <div className="mb-4 p-2 bg-amber-50 border border-amber-200 rounded-lg text-center">
-            <p className="text-xs text-amber-800">🔒 Read-only mode - Form is locked</p>
+            <p className="text-xs text-amber-800">{FEATURE_PANEL.READ_ONLY_MODE}</p>
           </div>
         )}
         {/* Portions Summary */}
@@ -458,8 +459,8 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
               <Home className="w-4 h-4 text-purple-600" />
             </div>
             <div className="flex-1">
-              <span className="text-sm text-purple-900 font-medium">Property Units (Portions)</span>
-              <p className="text-xs text-purple-600">Data-only records within this building</p>
+              <span className="text-sm text-purple-900 font-medium">{FEATURE_PANEL.PROPERTY_UNITS}</span>
+              <p className="text-xs text-purple-600">{FEATURE_PANEL.DATA_ONLY_RECORDS}</p>
             </div>
             <Badge variant="secondary" className="bg-purple-200 text-purple-900">{portions.length}</Badge>
             <Badge variant="secondary" className="bg-purple-200 text-purple-900">{portions.length}</Badge>
@@ -473,7 +474,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
                   <div className="flex justify-between items-center gap-2">
                     <div>
                       <span className="text-purple-900 font-medium block">
-                        {portion.properties.owner_name || 'Unnamed'}
+                        {portion.properties.owner_name || FEATURE_PANEL.UNNAMED}
                       </span>
                       <span className="text-purple-600">
                         {portion.properties.door_no || 'N/A'}
@@ -481,7 +482,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-purple-500 text-xs">
-                        Floor: {portion.properties.floor_number || 'N/A'}
+                        {FEATURE_PANEL.FLOOR} {portion.properties.floor_number || 'N/A'}
                       </span>
                       {onEditPortion && (
                         <Button
@@ -501,38 +502,38 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
               ))}
               {portions.length > 3 && (
                 <div className="text-xs text-purple-600 text-center py-1">
-                  +{portions.length - 3} more portions
+                  +{portions.length - 3} {FEATURE_PANEL.MORE_PORTIONS}
                 </div>
               )}
             </div>
           ) : (
             <div className="text-xs text-purple-600 text-center py-2 bg-white rounded border border-purple-100">
-              No portions added yet. Click "Add Portion" button below to create property units.
+              {FEATURE_PANEL.NO_PORTIONS_YET}
             </div>
           )}
         </div>
 
         {/* Building Information */}
         <div>
-          <h3 className="text-sm text-slate-700 mb-3">Building Information</h3>
+          <h3 className="text-sm text-slate-700 mb-3">{FORM.BUILDING_INFORMATION}</h3>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">Parcel ID</Label>
+              <Label className="text-xs">{FORM.PARCEL_ID}</Label>
               <Input
                 type="text"
                 value={resolvedParcelId ?? ''}
-                placeholder="Auto-filled from selected parcel"
+                placeholder={FORM.PARCEL_ID_PLACEHOLDER}
                 disabled
                 className="h-9 text-xs bg-slate-50"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Building ID</Label>
+              <Label className="text-xs">{FORM.BUILDING_ID}</Label>
               <Input
                 type="text"
                 value={buildingIdentifier ?? ''}
-                placeholder="Auto-generated after submission"
+                placeholder={FORM.BUILDING_ID_PLACEHOLDER}
                 disabled
                 className="h-9 text-xs bg-slate-50"
               />
@@ -540,7 +541,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
 
             <div className="space-y-1.5">
               <Label className="text-xs">
-                Building Type <span className="text-red-600">*</span>
+                {FORM.BUILDING_TYPE} <span className="text-red-600">*</span>
               </Label>
               <Select
                 value={feature.properties.building_type}
@@ -550,16 +551,16 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
                 }}
               >
                 <SelectTrigger className="h-9 text-xs">
-                  <SelectValue placeholder="Select type" />
+                  <SelectValue placeholder={COMMON.SELECT} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Residential">Residential</SelectItem>
-                  <SelectItem value="Non-Residential">Non-Residential</SelectItem>
-                  <SelectItem value="MIXED">MIXED</SelectItem>
-                  <SelectItem value="Apartment/Group Housing">Apartment/Group Housing</SelectItem>
-                  <SelectItem value="Religious">Religious</SelectItem>
-                  <SelectItem value="State or Central Govt property">State or Central Govt property</SelectItem>
-                  <SelectItem value="Under construction">Under construction</SelectItem>
+                  <SelectItem value="Residential">{FORM.RESIDENTIAL}</SelectItem>
+                  <SelectItem value="Non-Residential">{FORM.NON_RESIDENTIAL}</SelectItem>
+                  <SelectItem value="MIXED">{FORM.MIXED}</SelectItem>
+                  <SelectItem value="Apartment/Group Housing">{FORM.APARTMENT_GROUP_HOUSING}</SelectItem>
+                  <SelectItem value="Religious">{FORM.RELIGIOUS}</SelectItem>
+                  <SelectItem value="State or Central Govt property">{FORM.STATE_CENTRAL_GOVT}</SelectItem>
+                  <SelectItem value="Under construction">{FORM.UNDER_CONSTRUCTION}</SelectItem>
                 </SelectContent>
               </Select>
               {buildingTypeError && (
@@ -572,19 +573,19 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
            
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Building Name</Label>
+              <Label className="text-xs">{FORM.BUILDING_NAME}</Label>
               <Input
                 type="text"
                 value={feature.properties.building_name}
                 onChange={(e) => handleChange('building_name', e.target.value)}
                 className="h-9 text-xs"
-                placeholder="Enter building name"
+                placeholder={FORM.BUILDING_NAME_PLACEHOLDER}
               />
             </div>
 
             <div className="space-y-1.5">
               <Label className="text-xs">
-                Total Assessment Count <span className="text-red-600">*</span>
+                {FORM.TOTAL_ASSESSMENT_COUNT} <span className="text-red-600">*</span>
               </Label>
               <Input
                 type="text"
@@ -602,7 +603,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
 
             <div className="space-y-1.5">
               <Label className="text-xs">
-                Total Floors <span className="text-red-600">*</span>
+                {FORM.TOTAL_FLOORS} <span className="text-red-600">*</span>
               </Label>
               <Input
                 type="text"
@@ -612,7 +613,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
                   if (totalFloorsError && e.target.value.trim()) setTotalFloorsError(null);
                 }}
                 className="h-9 text-xs"
-                placeholder="G for Ground, -1 for Basement, 1-99 for floors"
+                placeholder={FORM.TOTAL_FLOORS_PLACEHOLDER}
               />
               {totalFloorsError && (
                 <p className="text-red-600 text-xs font-medium -mt-1">{totalFloorsError}</p>
@@ -620,7 +621,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Building Height</Label>
+              <Label className="text-xs">{FORM.BUILDING_HEIGHT}</Label>
               <Input
                 type="text"
                 value={feature.properties.building_height || ''}
@@ -630,25 +631,25 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Building Age</Label>
+              <Label className="text-xs">{FORM.BUILDING_AGE}</Label>
               <Select
                 value={feature.properties.building_age}
                 onValueChange={(value) => handleChange('building_age', value)}
               >
                 <SelectTrigger className="h-9 text-xs">
-                  <SelectValue placeholder="Select age" />
+                  <SelectValue placeholder={COMMON.SELECT} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="1">More than 30 years old</SelectItem>
-                  <SelectItem value="2">15-30 years old</SelectItem>
-                  <SelectItem value="3">5-15 years old</SelectItem>
-                  <SelectItem value="4">Less than 5 years old</SelectItem>
+                  <SelectItem value="1">{FORM.AGE_MORE_THAN_30}</SelectItem>
+                  <SelectItem value="2">{FORM.AGE_15_TO_30}</SelectItem>
+                  <SelectItem value="3">{FORM.AGE_5_TO_15}</SelectItem>
+                  <SelectItem value="4">{FORM.AGE_LESS_THAN_5}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Latitude</Label>
+              <Label className="text-xs">{FORM.LATITUDE}</Label>
               <Input
                 type="text"
                 value={feature.properties.latitude || ''}
@@ -658,7 +659,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Longitude</Label>
+              <Label className="text-xs">{FORM.LONGITUDE}</Label>
               <Input
                 type="text"
                 value={feature.properties.longitude || ''}
@@ -668,7 +669,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Time Stamp</Label>
+              <Label className="text-xs">{FORM.TIME_STAMP}</Label>
               <Input
                 type="date"
                 value={feature.properties.time_st || ''}
@@ -683,11 +684,11 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
 
         {/* Area Details */}
         <div>
-          <h3 className="text-sm text-slate-700 mb-3">Area Details</h3>
+          <h3 className="text-sm text-slate-700 mb-3">{FORM.AREA_DETAILS}</h3>
           <div className="space-y-3">
             <div className="space-y-1.5">
               <Label className="text-xs">
-                Total Plinth Area (m²) <span className="text-red-600">*</span>
+                {FORM.TOTAL_PLINTH_AREA} <span className="text-red-600">*</span>
               </Label>
               <Input
                 type="number"
@@ -704,7 +705,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Total Residential Area (m²)</Label>
+              <Label className="text-xs">{FORM.TOTAL_RESIDENTIAL_AREA}</Label>
               <Input
                 type="number"
                 value={feature.properties.total_residential_area || ''}
@@ -714,7 +715,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Total Non Residential Area (m²)</Label>
+              <Label className="text-xs">{FORM.TOTAL_NON_RESIDENTIAL_AREA}</Label>
               <Input
                 type="number"
                 value={feature.properties.total_non_residential_area || ''}
@@ -730,7 +731,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
                 className="flex items-center justify-between w-full text-left mb-2"
                 disabled={readOnly}
               >
-                <Label className="text-xs font-semibold cursor-pointer">Additional Fields</Label>
+                <Label className="text-xs font-semibold cursor-pointer">{FORM.ADDITIONAL_FIELDS}</Label>
                 {isCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
               </button>
               
@@ -862,7 +863,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
         {/* Photos */}
         {buildingIdentifier && (
           <div>
-            <h3 className="text-sm text-slate-700 mb-3">Photos</h3>
+            <h3 className="text-sm text-slate-700 mb-3">{COMMON.UPLOAD}</h3>
             <div className="space-y-2">
               <Label className="text-xs">
                 Building Photo <span className="text-red-600">*</span>
@@ -887,7 +888,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
               >
                 <Camera className="w-5 h-5 text-slate-400" />
                 <span className="text-xs text-slate-500">
-                  {buildingPhotoFile?.name || 'Upload'}
+                  {buildingPhotoFile?.name || FORM.UPLOAD_PHOTO}
                 </span>
               </Button>
               {buildingPhotoError && (
@@ -910,7 +911,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
 
           {isSubmitting && (
             <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
-              Submitting building...
+              {COMMON.SUBMITTING}...
             </div>
           )}
         </div>

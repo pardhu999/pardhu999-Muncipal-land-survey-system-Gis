@@ -1,5 +1,3 @@
-"use client";
-
 import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { Search, Plus, Pencil, Key, RotateCw, Eye, EyeOff, Trash2, ClipboardList, LogIn, LogOut, Clock3, Download } from 'lucide-react';
@@ -43,6 +41,7 @@ import {
 import { Card, CardContent } from '../ui/card';
 import { createUser, getUsers, updateUserStatus, resetUserPassword, deleteUser, updateUser, getUserLoginLogs, type UserLoginLogItem } from '../../api/config/Userapi';
 import { hasPrivilege, getFriendlyApiError } from '../../constants/api';
+import { USER, USER_EXTENDED, COMMON, NOTIFICATIONS, TOOLTIPS, PLACEHOLDERS } from '../../constants/strings';
 
 export interface UserRow {
   id: string;
@@ -187,11 +186,11 @@ export default function UserView() {
 
     // Field-specific validation for Contact No (runs even if other fields are valid)
     if (!trimmedContactNo) {
-      setUserContactError('Contact No is required');
+      setUserContactError(USER.CONTACT_REQUIRED);
       return;
     }
     if (!isValidContactNo(trimmedContactNo)) {
-      setUserContactError('Please enter a vaild number');
+      setUserContactError(USER.VALID_NUMBER_REQUIRED);
       return;
     }
 
@@ -227,11 +226,11 @@ export default function UserView() {
           onlineStatus: '',
         },
       ]);
-      toast.success('User created successfully');
+      toast.success(USER.USER_CREATED);
       resetUserEntryForm();
       setUserEntryOpen(false);
     } catch (err) {
-      setUserCreateError(getFriendlyApiError(err, 'Failed to create user.'));
+      setUserCreateError(getFriendlyApiError(err, USER.FAILED_TO_CREATE));
     } finally {
       setUserCreateLoading(false);
     }
@@ -248,19 +247,19 @@ export default function UserView() {
 
   const handleExportUsers = async () => {
     if (users.length === 0) {
-      toast.error('No users available to export logs');
+      toast.error(NOTIFICATIONS.NO_USERS_TO_EXPORT);
       return;
     }
 
     setExportingLogs(true);
     try {
       const headers = [
-        'Name',
-        'Username',
-        'Device Status',
-        'IMEI Number',
-        'Login Time',
-        'Logout Time',
+        USER_EXTENDED.NAME,
+        USER_EXTENDED.USER_NAME,
+        USER_EXTENDED.DEVICE_STATUS,
+        USER_EXTENDED.IMEI,
+        USER_EXTENDED.LOGIN_TIME,
+        USER_EXTENDED.LOGOUT_TIME,
       ];
       const workbook = XLSX.utils.book_new();
       const usedSheetNames = new Set<string>();
@@ -293,7 +292,7 @@ export default function UserView() {
             user.name || '—',
             log.username || user.userName || '—',
             log.deviceStatus || '—',
-            log.imeiNumber || 'N/A',
+            log.imeiNumber || USER_EXTENDED.N_A,
             formatLogDateTime(log.loginTime),
             log.logoutTime ? formatLogDateTime(log.logoutTime) : 'Not logged out yet',
           ]);
@@ -309,15 +308,15 @@ export default function UserView() {
       });
 
       if (totalLogs === 0) {
-        toast.error('No login logs available to export');
+        toast.error(NOTIFICATIONS.NO_LOGS_TO_EXPORT);
         return;
       }
 
       const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
       XLSX.writeFile(workbook, `user-login-logs-${timestamp}.xlsx`);
-      toast.success('User login logs exported worksheet-wise');
+      toast.success(NOTIFICATIONS.LOGS_EXPORTED);
     } catch {
-      toast.error('Failed to export user login logs');
+      toast.error(NOTIFICATIONS.FAILED_TO_EXPORT);
     } finally {
       setExportingLogs(false);
     }
@@ -376,11 +375,11 @@ export default function UserView() {
 
     // Field-specific validation for Contact No (runs even if Full Name is valid)
     if (!trimmedEditContactNo) {
-      setEditContactError('Contact No is required');
+      setEditContactError(USER.CONTACT_REQUIRED);
       return;
     }
     if (!isValidContactNo(trimmedEditContactNo)) {
-      setEditContactError('Please enter a vaild number');
+      setEditContactError(USER.VALID_NUMBER_REQUIRED);
       return;
     }
 
@@ -417,7 +416,7 @@ export default function UserView() {
         );
         setEditingUser(null);
       } catch (err) {
-        setEditError(getFriendlyApiError(err, 'Unable to update user. Please try again.'));
+        setEditError(getFriendlyApiError(err, USER.FAILED_TO_UPDATE));
       } finally {
         setEditSubmitting(false);
       }
@@ -454,7 +453,7 @@ export default function UserView() {
       setPasswordUser(null);
       resetPasswordForm();
     } catch (err) {
-      setPasswordSubmitError(getFriendlyApiError(err, 'Failed to change password.'));
+      setPasswordSubmitError(getFriendlyApiError(err, USER.FAILED_TO_CHANGE_PASSWORD));
     } finally {
       setPasswordSubmitLoading(false);
     }
@@ -482,7 +481,7 @@ export default function UserView() {
       setUsers((prev) => prev.filter((u) => u.id !== deleteConfirmUser.id));
       setDeleteConfirmUser(null);
     } catch (err) {
-      setDeleteError(getFriendlyApiError(err, 'Failed to delete user.'));
+      setDeleteError(getFriendlyApiError(err, USER.FAILED_TO_DELETE));
     } finally {
       setDeleteLoading(false);
     }
@@ -491,7 +490,7 @@ export default function UserView() {
   if (!canReadUser) {
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-50">
-        <p className="text-sm text-slate-600">You do not have permission to view users.</p>
+        <p className="text-sm text-slate-600">{USER.NO_PERMISSION}</p>
       </div>
     );
   }
@@ -505,7 +504,7 @@ export default function UserView() {
             <label className="text-xs font-medium text-slate-600">Active Status</label>
             <Select value={activeStatus} onValueChange={setActiveStatus}>
               <SelectTrigger className="w-[140px] h-9">
-                <SelectValue placeholder="All" />
+                <SelectValue placeholder={PLACEHOLDERS.ALL} />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All</SelectItem>
@@ -519,7 +518,7 @@ export default function UserView() {
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <Input
-                placeholder="Search by Username / Email / Name"
+                placeholder={PLACEHOLDERS.SEARCH_USERNAME_EMAIL_NAME}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 w-[200px] h-9"
@@ -536,7 +535,7 @@ export default function UserView() {
             disabled={exportingLogs}
           >
             <Download className="w-3.5 h-3.5 mr-1.5" />
-            {exportingLogs ? 'Exporting...' : 'Export'}
+            {exportingLogs ? COMMON.EXPORTING : COMMON.EXPORT}
           </Button>
           <div className="text-sm text-slate-700">
             <span className="font-medium">User</span>
@@ -545,7 +544,7 @@ export default function UserView() {
             <Button
               size="icon"
               className="rounded-full w-12 h-12 bg-blue-600 hover:bg-blue-700 text-white shrink-0"
-              title="Add User"
+              title={TOOLTIPS.ADD_USER}
               onClick={() => {
                 resetUserEntryForm();
                 setUserCreateError(null);
@@ -582,7 +581,7 @@ export default function UserView() {
                   id="fullName"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Full Name"
+                  placeholder={PLACEHOLDERS.FULL_NAME}
                   className="h-9 border-slate-200"
                 />
               </div>
@@ -596,7 +595,7 @@ export default function UserView() {
                     setContactNo(next);
                     if (userContactError && next.trim()) setUserContactError(null);
                   }}
-                  placeholder="Contact No."
+                  placeholder={PLACEHOLDERS.CONTACT_NO}
                   className="h-9 border-slate-200"
                 />
                 {userContactError && (
@@ -609,7 +608,7 @@ export default function UserView() {
                 <Label className="text-sm font-medium text-slate-700">Roles*</Label>
                 <Select value={role} onValueChange={setRole}>
                   <SelectTrigger className="h-9 border-slate-200">
-                    <SelectValue placeholder="None" />
+                    <SelectValue placeholder={PLACEHOLDERS.NONE} />
                   </SelectTrigger>
                   <SelectContent>
                     {ROLES.map((r) => (
@@ -627,7 +626,7 @@ export default function UserView() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
+                placeholder={PLACEHOLDERS.PASSWORD}
                 className="h-9 border-slate-200"
                 autoComplete="new-password"
               />
@@ -640,7 +639,7 @@ export default function UserView() {
                 type="email"
                 value={emailId}
                 onChange={(e) => setEmailId(e.target.value)}
-                placeholder="Email Id"
+                placeholder={PLACEHOLDERS.EMAIL_ID}
                 className="h-9 border-slate-200"
               />
             </div>
@@ -659,7 +658,7 @@ export default function UserView() {
               disabled={userCreateLoading}
               className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
             >
-              {userCreateLoading ? 'Saving...' : 'Save & Close'}
+              {userCreateLoading ? COMMON.SAVING : COMMON.SAVE_AND_CLOSE}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -682,7 +681,7 @@ export default function UserView() {
                   id="editFullName"
                   value={editFullName}
                   onChange={(e) => setEditFullName(e.target.value)}
-                  placeholder="Full Name"
+                  placeholder={PLACEHOLDERS.FULL_NAME}
                   className="h-9 border-slate-200"
                 />
               </div>
@@ -696,7 +695,7 @@ export default function UserView() {
                     setEditContactNo(next);
                     if (editContactError && next.trim()) setEditContactError(null);
                   }}
-                  placeholder="Contact No."
+                  placeholder={PLACEHOLDERS.CONTACT_NO}
                   className="h-9 border-slate-200"
                 />
                 {editContactError && (
@@ -709,7 +708,7 @@ export default function UserView() {
                 <Label className="text-sm font-medium text-slate-700">Role</Label>
                 <Select value={editRole || undefined} onValueChange={(v) => setEditRole(v || '')}>
                   <SelectTrigger className="h-9 border-slate-200">
-                    <SelectValue placeholder="Select role" />
+                    <SelectValue placeholder={PLACEHOLDERS.SELECT_ROLE} />
                   </SelectTrigger>
                   <SelectContent>
                     {['ADMIN', 'MANAGER', 'SUPERVISOR', 'FIELD_OFFICER'].map((r) => (
@@ -725,7 +724,7 @@ export default function UserView() {
                   type="email"
                   value={editEmailId}
                   onChange={(e) => setEditEmailId(e.target.value)}
-                  placeholder="Email Id"
+                  placeholder={PLACEHOLDERS.EMAIL_ID}
                   className="h-9 border-slate-200"
                 />
               </div>
@@ -739,7 +738,7 @@ export default function UserView() {
               Reset
             </Button>
             <Button type="button" onClick={handleUpdateAndClose} className="bg-blue-600 hover:bg-blue-700 text-white" disabled={editSubmitting}>
-              {editSubmitting ? 'Updating...' : 'Update & Close'}
+              {editSubmitting ? COMMON.UPDATING : COMMON.UPDATE_AND_CLOSE}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -763,7 +762,7 @@ export default function UserView() {
                   type={showPassword ? 'text' : 'password'}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="New Password"
+                  placeholder={PLACEHOLDERS.NEW_PASSWORD}
                   className="h-9 border-slate-200"
                 />
               </div>
@@ -774,7 +773,7 @@ export default function UserView() {
                   type={showPassword ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Confirm Password"
+                  placeholder={PLACEHOLDERS.CONFIRM_PASSWORD}
                   className="h-9 border-slate-200"
                 />
               </div>
@@ -792,7 +791,7 @@ export default function UserView() {
               disabled={passwordSubmitLoading}
             >
               {showPassword ? <EyeOff className="w-4 h-4 mr-1.5" /> : <Eye className="w-4 h-4 mr-1.5" />}
-              {showPassword ? 'Hide Password' : 'Show Password'}
+              {showPassword ? COMMON.HIDE_PASSWORD : COMMON.SHOW_PASSWORD_BTN}
             </Button>
             <Button type="button" variant="destructive" onClick={resetPasswordForm} className="bg-red-600 hover:bg-red-700 text-white" disabled={passwordSubmitLoading}>
               Reset
@@ -803,7 +802,7 @@ export default function UserView() {
               disabled={!newPassword.trim() || newPassword !== confirmPassword || passwordSubmitLoading}
               className="bg-slate-600 hover:bg-slate-700 text-white"
             >
-              {passwordSubmitLoading ? 'Submitting...' : 'Submit'}
+              {passwordSubmitLoading ? COMMON.SUBMITTING : COMMON.SUBMIT}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -978,7 +977,7 @@ export default function UserView() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-blue-600 hover:bg-blue-50"
-                          title="Edit"
+                          title={TOOLTIPS.EDIT}
                           onClick={() => openEditPopup(row)}
                         >
                           <Pencil className="w-4 h-4" />
@@ -989,7 +988,7 @@ export default function UserView() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-violet-600 hover:bg-violet-50"
-                          title="User Login Logs"
+                          title={TOOLTIPS.USER_LOGIN_LOGS}
                           onClick={() => setSelectedLogsUser(row)}
                         >
                           <ClipboardList className="w-4 h-4" />
@@ -1000,7 +999,7 @@ export default function UserView() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-red-600 hover:bg-red-50"
-                          title="Change Password"
+                          title={TOOLTIPS.CHANGE_PASSWORD}
                           onClick={() => openChangePasswordPopup(row)}
                         >
                           <Key className="w-4 h-4" />
@@ -1011,7 +1010,7 @@ export default function UserView() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-green-600 hover:bg-green-50"
-                          title="Refresh / Log out from device"
+                          title={TOOLTIPS.REFRESH_LOGOUT}
                           onClick={() => setLogoutConfirmUser(row)}
                         >
                           <RotateCw className="w-4 h-4" />
@@ -1022,7 +1021,7 @@ export default function UserView() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-slate-600 hover:bg-slate-100"
-                          title="Delete"
+                          title={TOOLTIPS.DELETE}
                           onClick={() => { setDeleteError(null); setDeleteConfirmUser(row); }}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -1105,7 +1104,7 @@ export default function UserView() {
               className="bg-red-600 hover:bg-red-700 text-white"
               disabled={deleteLoading}
             >
-              {deleteLoading ? 'Deleting...' : 'Yes'}
+              {deleteLoading ? COMMON.DELETING_CONFIRM : COMMON.YES}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

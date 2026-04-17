@@ -31,6 +31,7 @@ import {
 } from './components/ui/dropdown-menu';
 import { Toaster } from './components/ui/sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select';
+import { A11Y, PLACEHOLDERS, TOOLTIPS, SUCCESS, ERRORS, LANGUAGES, UI_STATE } from './constants/strings';
 
 export default function App() {
   type LoginNotice = {
@@ -39,9 +40,9 @@ export default function App() {
   };
   type LanguageCode = 'en' | 'hi' | 'te';
   const LANGUAGE_OPTIONS: { code: LanguageCode; label: string }[] = [
-    { code: 'en', label: 'English' },
-    { code: 'hi', label: 'Hindi' },
-    { code: 'te', label: 'Telugu' },
+    { code: 'en', label: LANGUAGES.ENGLISH },
+    { code: 'hi', label: LANGUAGES.HINDI },
+    { code: 'te', label: LANGUAGES.TELUGU },
   ];
 
   // When the app first loads, keep the user logged in if a valid auth token exists.
@@ -136,7 +137,7 @@ export default function App() {
         }
       })
       .catch((err) => {
-        setDashboardError(err instanceof Error ? err.message : 'Failed to load dashboard');
+        setDashboardError(err instanceof Error ? err.message : ERRORS.FAILED_TO_LOAD_DASHBOARD);
       });
   };
   useEffect(() => {
@@ -234,8 +235,8 @@ export default function App() {
             }
             const deviceStatus = result?.deviceStatus || 'WEB_LOGIN';
             setLoginNotice({
-              title: 'Welcome back!',
-              message: `You are signed in successfully. Device status: ${deviceStatus}.`,
+              title: UI_STATE.WELCOME_BACK,
+              message: `${UI_STATE.SIGNED_IN_SUCCESSFULLY} ${deviceStatus}.`,
             });
             // Open map view after login (not dashboard)
             setActiveTab('map');
@@ -274,7 +275,7 @@ export default function App() {
           <button
             onClick={() => setActiveTab('map')}
             className={`p-2.5 rounded-lg transition-colors ${activeTab === 'map' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
-            title="Map View"
+            title={TOOLTIPS.MAP_VIEW}
           >
             <MapIcon className="w-5 h-5" />
           </button>
@@ -282,7 +283,7 @@ export default function App() {
             <button
               onClick={() => setActiveTab('qaqc')}
               className={`p-2.5 rounded-lg transition-colors relative ${activeTab === 'qaqc' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
-              title="QA/QC Review"
+              title={TOOLTIPS.QAQC_REVIEW}
             >
               <ClipboardCheck className="w-5 h-5" />
               {pendingQAQCCount > 0 && (
@@ -296,7 +297,7 @@ export default function App() {
             <button
               onClick={() => setActiveTab('user')}
               className={`p-2.5 rounded-lg transition-colors ${activeTab === 'user' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
-              title="User"
+              title={TOOLTIPS.USER}
             >
               <Users className="w-5 h-5" />
             </button>
@@ -306,7 +307,7 @@ export default function App() {
             <button
               onClick={() => setActiveTab('dashboard')}
               className={`p-2.5 rounded-lg transition-colors ${activeTab === 'dashboard' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
-              title="Dashboard"
+              title={TOOLTIPS.DASHBOARD}
             >
               <LayoutDashboard className="w-5 h-5" />
             </button>
@@ -314,7 +315,7 @@ export default function App() {
               <button
                 onClick={() => setActiveTab('upload')}
                 className={`p-2.5 rounded-lg transition-colors ${activeTab === 'upload' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
-                title="Upload"
+                title={TOOLTIPS.UPLOAD}
               >
                 <Upload className="w-5 h-5" />
               </button>
@@ -326,9 +327,9 @@ export default function App() {
               <SelectTrigger
                 size="sm"
                 className="w-[130px] h-9 bg-white/10 border-white/20 text-white data-[placeholder]:text-white/70 hover:bg-white/15"
-                aria-label="Select language"
+                aria-label={A11Y.SELECT_LANGUAGE}
               >
-                <SelectValue placeholder="Language" />
+                <SelectValue placeholder={PLACEHOLDERS.LANGUAGE} />
               </SelectTrigger>
               <SelectContent>
                 {LANGUAGE_OPTIONS.map((language) => (
@@ -341,7 +342,7 @@ export default function App() {
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="p-2.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors" title="Profile">
+              <button className="p-2.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors" title={TOOLTIPS.PROFILE}>
                 <User className="w-5 h-5" />
               </button>
             </DropdownMenuTrigger>
@@ -375,17 +376,17 @@ export default function App() {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={async () => {
-                let logoutMessage = 'You have been logged out successfully.';
+                let logoutMessage: string = SUCCESS.LOGGED_OUT;
                 try {
                   const loginLogId = localStorage.getItem('auth_login_log_id');
                   if (loginLogId) {
                     const response = await logoutUser(loginLogId);
                     logoutMessage = response.message || logoutMessage;
                   } else {
-                    logoutMessage = 'You have been logged out successfully.';
+                    logoutMessage = SUCCESS.LOGGED_OUT;
                   }
                 } catch {
-                  logoutMessage = 'You have been logged out locally. Please try again if needed.';
+                  logoutMessage = SUCCESS.LOGGED_OUT_LOCALLY;
                 }
 
                 localStorage.removeItem('auth_token');

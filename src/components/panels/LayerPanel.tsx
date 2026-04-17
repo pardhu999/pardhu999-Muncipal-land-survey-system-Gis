@@ -6,6 +6,7 @@ import { ScrollArea } from '../ui/scroll-area';
 import { Badge } from '../ui/badge';
 import { Separator } from '../ui/separator';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible';
+import { LAYER_PANEL, COMMON } from '../../constants/strings';
 
 interface LayerPanelProps {
   layers: Layer[];
@@ -191,7 +192,7 @@ export default function LayerPanel({
                 <div className="p-1.5 bg-blue-100 rounded-lg">
                   <Layers className="w-4 h-4 text-blue-600" />
                 </div>
-                <h2 className="text-slate-800">Layers</h2>
+                <h2 className="text-slate-800">{LAYER_PANEL.LAYERS}</h2>
               </div>
               <button
                 type="button"
@@ -210,7 +211,7 @@ export default function LayerPanel({
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <Input
-                placeholder="Search features..."
+                placeholder={LAYER_PANEL.SEARCH_FEATURES}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9 h-9"
@@ -267,7 +268,7 @@ export default function LayerPanel({
                         <div className="p-2 bg-slate-50">
                           {filtered.length === 0 ? (
                             <div className="text-xs text-slate-400 text-center py-2">
-                              No features
+                              {LAYER_PANEL.NO_FEATURES}
                             </div>
                           ) : (
                             <div className="space-y-1 max-h-60 overflow-y-auto">
@@ -316,12 +317,12 @@ export default function LayerPanel({
                                       <>
                                         {getPortionId(feature) && (
                                           <div className="text-xs text-slate-500 mt-0.5">
-                                            {feature.properties?.owner_name && `Owner: ${feature.properties.owner_name}`}
+                                            {feature.properties?.owner_name && `${LAYER_PANEL.OWNER} ${feature.properties.owner_name}`}
                                           </div>
                                         )}
                                         {feature.properties.door_no && (
                                           <div className="text-xs text-slate-500 mt-0.5">
-                                            Door: {feature.properties.door_no}
+                                            {LAYER_PANEL.DOOR} {feature.properties.door_no}
                                           </div>
                                         )}
                                       </>
@@ -343,19 +344,19 @@ export default function LayerPanel({
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2 text-slate-700 font-medium">
                       <Shield className="w-4 h-4 text-blue-600" />
-                      Boundary Layers
+                      {LAYER_PANEL.BOUNDARY_LAYERS}
                     </div>
                     <Badge variant="secondary" className="text-xs">
                       {boundaryFeatures.length}
                     </Badge>
                   </div>
                   <p className="text-xs text-slate-500 mb-3">
-                    Zone and municipal boundaries are listed separately so you can review and edit their coordinates.
+                    {LAYER_PANEL.BOUNDARY_DESCRIPTION}
                   </p>
                   <div className="space-y-1">
                     {filteredBoundaryFeatures.length === 0 ? (
                       <div className="text-xs text-slate-400 text-center py-2 bg-white rounded-lg border border-slate-200">
-                        No matching boundaries
+                        {LAYER_PANEL.NO_MATCHING_BOUNDARIES}
                       </div>
                     ) : (
                       filteredBoundaryFeatures.map((feature) => (
@@ -391,20 +392,20 @@ export default function LayerPanel({
             <div className="border-t border-slate-200 p-3 mt-2">
               <div className="flex items-center gap-2 mb-2">
                 <Info className="w-4 h-4 text-slate-500" />
-                <span className="text-xs text-slate-600">Legend</span>
+                <span className="text-xs text-slate-600">{LAYER_PANEL.LEGEND}</span>
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 text-xs">
                   <div className="w-3 h-3 border-2 border-blue-500 bg-blue-500/20 rounded"></div>
-                  <span className="text-slate-600">Parcels (Draw)</span>
+                  <span className="text-slate-600">{LAYER_PANEL.PARCELS_DRAW}</span>
                 </div>
                 <div className="flex items-center gap-2 text-xs">
                   <div className="w-3 h-3 border-2 border-orange-500 bg-orange-500/40 rounded"></div>
-                  <span className="text-slate-600">Buildings (Draw)</span>
+                  <span className="text-slate-600">{LAYER_PANEL.BUILDINGS_DRAW}</span>
                 </div>
                 <div className="flex items-center gap-2 text-xs">
                   <div className="w-3 h-3 bg-purple-500 rounded"></div>
-                  <span className="text-slate-600">Portions (Data Only)</span>
+                  <span className="text-slate-600">{LAYER_PANEL.PORTIONS_DATA_ONLY}</span>
                 </div>
               </div>
             </div>

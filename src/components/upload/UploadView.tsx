@@ -4,28 +4,29 @@ import React, { useRef, useState } from 'react';
 import { Upload as UploadIcon, Loader2 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { uploadParcelGeoJSON, uploadBuildingGeoJSON, uploadPortionGeoJSON } from '../../api/config/Uploaddata';
+import { UPLOAD, COMMON } from '../../constants/strings';
 
 type UploadType = 'parcel' | 'building' | 'portion';
 
 const PARCEL_INSTRUCTIONS = [
-  'Only .geojson files are accepted.',
-  'Please ensure your GeoJSON file uses a Coordinate Reference System (CRS) specified with an EPSG code (e.g. EPSG:3857, EPSG:4326). Avoid using generic terms like \'WGS 84\'.',
-  'Only polygon geometry types are permitted.',
-  'Your GeoJSON file can include the following properties: ZONE, CIRCLE, WARD, COLONY and DOCKET NO.',
+  UPLOAD.GEOJSON_ONLY,
+  UPLOAD.CRS_REQUIREMENT,
+  UPLOAD.POLYGON_ONLY,
+  UPLOAD.PARCEL_PROPERTIES,
 ];
 
 const BUILDING_INSTRUCTIONS = [
-  'Only .geojson files are accepted.',
-  'Please ensure your GeoJSON file uses a Coordinate Reference System (CRS) specified with an EPSG code (e.g. EPSG:3857, EPSG:4326). Avoid using generic terms like \'WGS 84\'.',
-  'Only polygon geometry types are permitted.',
-  'Your GeoJSON file can include properties relevant to buildings (e.g. parent parcel reference, building ID).',
+  UPLOAD.GEOJSON_ONLY,
+  UPLOAD.CRS_REQUIREMENT,
+  UPLOAD.POLYGON_ONLY,
+  UPLOAD.BUILDING_PROPERTIES,
 ];
 
 const PORTION_INSTRUCTIONS = [
-  'Only .geojson files are accepted.',
-  'Please ensure your GeoJSON file uses a Coordinate Reference System (CRS) specified with an EPSG code (e.g. EPSG:3857, EPSG:4326). Avoid using generic terms like \'WGS 84\'.',
-  'Only polygon geometry types are permitted.',
-  'Your GeoJSON file should represent individual portions/units with references to parent building/parcel where applicable.',
+  UPLOAD.GEOJSON_ONLY,
+  UPLOAD.CRS_REQUIREMENT,
+  UPLOAD.POLYGON_ONLY,
+  UPLOAD.PORTION_PROPERTIES,
 ];
 
 export default function UploadView() {
@@ -54,13 +55,13 @@ export default function UploadView() {
     const name = file.name.toLowerCase();
     if (!name.endsWith('.geojson') && file.type !== 'application/geo+json' && file.type !== 'application/json') {
       if (type === 'parcel') {
-        setParcelError('Only .geojson files are accepted.');
+        setParcelError(UPLOAD.GEOJSON_ONLY);
         setParcelFile(null);
       } else if (type === 'building') {
-        setBuildingError('Only .geojson files are accepted.');
+        setBuildingError(UPLOAD.GEOJSON_ONLY);
         setBuildingFile(null);
       } else {
-        setPortionError('Only .geojson files are accepted.');
+        setPortionError(UPLOAD.GEOJSON_ONLY);
         setPortionFile(null);
       }
       return;
@@ -89,12 +90,12 @@ export default function UploadView() {
             const msg =
               (res && typeof res === 'object' && 'message' in res && typeof res.message === 'string'
                 ? res.message
-                : 'Parcel GeoJSON uploaded successfully.');
+                : `${UPLOAD.PARCEL_TITLE} GeoJSON ${UPLOAD.UPLOAD_SUCCESS}`);
             setParcelUploadMessage(msg);
           })
           .catch((err: unknown) => {
             setParcelUploadMessage(
-              err instanceof Error ? err.message : 'Failed to upload parcel GeoJSON.'
+              err instanceof Error ? err.message : `${UPLOAD.UPLOAD_FAILED} parcel GeoJSON.`
             );
           })
           .finally(() => {
@@ -115,12 +116,12 @@ export default function UploadView() {
           const msg =
             res && typeof res === 'object' && 'message' in res && typeof res.message === 'string'
               ? res.message
-              : 'Building GeoJSON uploaded successfully.';
+              : `${UPLOAD.BUILDING_TITLE} GeoJSON ${UPLOAD.UPLOAD_SUCCESS}`;
           setBuildingUploadMessage(msg);
         })
         .catch((err: unknown) => {
           setBuildingUploadMessage(
-            err instanceof Error ? err.message : 'Failed to upload building GeoJSON.'
+            err instanceof Error ? err.message : `${UPLOAD.UPLOAD_FAILED} building GeoJSON.`
           );
         })
         .finally(() => {
@@ -140,12 +141,12 @@ export default function UploadView() {
           const msg =
             res && typeof res === 'object' && 'message' in res && typeof res.message === 'string'
               ? res.message
-              : 'Portion GeoJSON uploaded successfully.';
+              : `${UPLOAD.PORTION_TITLE} GeoJSON ${UPLOAD.UPLOAD_SUCCESS}`;
           setPortionUploadMessage(msg);
         })
         .catch((err: unknown) => {
           setPortionUploadMessage(
-            err instanceof Error ? err.message : 'Failed to upload portion GeoJSON.'
+            err instanceof Error ? err.message : `${UPLOAD.UPLOAD_FAILED} portion GeoJSON.`
           );
         })
         .finally(() => {
@@ -186,22 +187,22 @@ export default function UploadView() {
         {type === 'parcel' && parcelUploadLoading ? (
           <>
             <Loader2 className="w-5 h-5 animate-spin" />
-            Uploading...
+            {UPLOAD.UPLOADING}
           </>
         ) : type === 'building' && buildingUploadLoading ? (
           <>
             <Loader2 className="w-5 h-5 animate-spin" />
-            Uploading...
+            {UPLOAD.UPLOADING}
           </>
         ) : type === 'portion' && portionUploadLoading ? (
           <>
             <Loader2 className="w-5 h-5 animate-spin" />
-            Uploading...
+            {UPLOAD.UPLOADING}
           </>
         ) : (
           <>
             <UploadIcon className="w-5 h-5" />
-            Choose File
+            {UPLOAD.CHOOSE_FILE}
           </>
         )}
       </Button>
@@ -211,19 +212,19 @@ export default function UploadView() {
         </p>
       )}
       {type === 'parcel' && parcelUploadLoading && (
-        <p className="mt-2 text-sm text-slate-600">Uploading parcel GeoJSON...</p>
+        <p className="mt-2 text-sm text-slate-600">{UPLOAD.UPLOADING_PARCEL}</p>
       )}
       {type === 'parcel' && parcelUploadMessage && !error && (
         <p className="mt-2 text-sm text-emerald-600">{parcelUploadMessage}</p>
       )}
       {type === 'building' && buildingUploadLoading && (
-        <p className="mt-2 text-sm text-slate-600">Uploading building GeoJSON...</p>
+        <p className="mt-2 text-sm text-slate-600">{UPLOAD.UPLOADING_BUILDING}</p>
       )}
       {type === 'building' && buildingUploadMessage && !error && (
         <p className="mt-2 text-sm text-emerald-600">{buildingUploadMessage}</p>
       )}
       {type === 'portion' && portionUploadLoading && (
-        <p className="mt-2 text-sm text-slate-600">Uploading portion GeoJSON...</p>
+        <p className="mt-2 text-sm text-slate-600">{UPLOAD.UPLOADING_PORTION}</p>
       )}
       {type === 'portion' && portionUploadMessage && !error && (
         <p className="mt-2 text-sm text-emerald-600">{portionUploadMessage}</p>
@@ -243,7 +244,7 @@ export default function UploadView() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {renderCard(
             'parcel',
-            'Parcel',
+            UPLOAD.PARCEL_TITLE,
             PARCEL_INSTRUCTIONS,
             parcelInputRef,
             parcelFile,
@@ -252,7 +253,7 @@ export default function UploadView() {
           )}
           {renderCard(
             'building',
-            'Building',
+            UPLOAD.BUILDING_TITLE,
             BUILDING_INSTRUCTIONS,
             buildingInputRef,
             buildingFile,
@@ -261,7 +262,7 @@ export default function UploadView() {
           )}
           {renderCard(
             'portion',
-            'Portion',
+            UPLOAD.PORTION_TITLE,
             PORTION_INSTRUCTIONS,
             portionInputRef,
             portionFile,

@@ -7,6 +7,7 @@ import { Search, Download, Filter } from 'lucide-react';
 import { Badge } from '../ui/badge';
 import { Feature } from '../types';
 import { hasPrivilege } from '../../constants/api';
+import { DATA_TABLE, COMMON } from '../../constants/strings';
 
 interface DataTableViewProps {
   features: Feature[];
@@ -21,19 +22,19 @@ export default function DataTableView({ features }: DataTableViewProps) {
 
   const normalizeParcelStatus = (status?: string): string => {
     if (!status) {
-      return 'Draft';
+      return DATA_TABLE.DRAFT;
     }
     const normalized = status.toLowerCase();
     switch (normalized) {
       case 'approved':
-        return 'Approved';
+        return COMMON.APPROVED;
       case 'pending':
       case 'pending_qaqc':
-        return 'In QA/QC';
+        return DATA_TABLE.IN_QAQC;
       case 'rejected':
-        return 'Rejected';
+        return COMMON.REJECTED;
       case 'active':
-        return 'Active';
+        return COMMON.ACTIVE;
       default:
         return status;
     }
@@ -53,17 +54,17 @@ export default function DataTableView({ features }: DataTableViewProps) {
 
   const normalizeBuildingStatus = (status?: string): string => {
     if (!status) {
-      return 'Unknown';
+      return DATA_TABLE.UNKNOWN;
     }
     const normalized = status.toLowerCase();
     switch (normalized) {
       case 'occupied':
-        return 'Occupied';
+        return DATA_TABLE.OCCUPIED;
       case 'vacant':
-        return 'Vacant';
+        return DATA_TABLE.VACANT;
       case 'construction':
       case 'under_construction':
-        return 'Under Construction';
+        return FORM.UNDER_CONSTRUCTION;
       default:
         return status;
     }
@@ -82,19 +83,19 @@ const getBuildingBadgeVariant = (status: string) => {
 
 const normalizePortionStatus = (status?: string): string => {
   if (!status) {
-    return 'Pending';
+    return COMMON.PENDING;
   }
   const normalized = status.toLowerCase();
   switch (normalized) {
     case 'approved':
-      return 'Approved';
+      return COMMON.APPROVED;
     case 'rejected':
-      return 'Rejected';
+      return COMMON.REJECTED;
     case 'in_progress':
     case 'survey_in_progress':
-      return 'Survey In Progress';
+      return DATA_TABLE.SURVEY_IN_PROGRESS;
     case 'completed':
-      return 'Completed';
+      return COMMON.COMPLETED;
     default:
       return status;
   }
@@ -118,12 +119,12 @@ const normalizePortionStatus = (status?: string): string => {
   const parcels = canReadParcel
     ? features.filter((f: Feature) => f.type === 'parcel').map((f: Feature) => ({
         id: f.properties.parcel_id || f.properties.parcel_row_id || f.id,
-        type: f.properties.parcel_type || 'N/A',
+        type: f.properties.parcel_type || DATA_TABLE.N_A,
         area: f.properties.plot_area || 0,
-        colony: f.properties.colony || 'N/A',
-        zone: f.properties.zone || 'N/A',
-        ward: f.properties.ward || 'N/A',
-        status: f.status === 'approved' ? 'Approved' : f.status === 'pending_qaqc' ? 'In QA/QC' : f.status === 'rejected' ? 'Rejected' : 'Draft'
+        colony: f.properties.colony || DATA_TABLE.N_A,
+        zone: f.properties.zone || DATA_TABLE.N_A,
+        ward: f.properties.ward || DATA_TABLE.N_A,
+        status: f.status === 'approved' ? COMMON.APPROVED : f.status === 'pending_qaqc' ? DATA_TABLE.IN_QAQC : f.status === 'rejected' ? COMMON.REJECTED : DATA_TABLE.DRAFT
       }))
     : [];
 
@@ -132,11 +133,11 @@ const normalizePortionStatus = (status?: string): string => {
   const buildings = canReadBuilding
     ? features.filter((f: Feature) => f.type === 'building').map((f: Feature) => ({
         id: f.properties.building_id || f.id,
-        name: f.properties.building_name || 'Unnamed',
-        type: f.properties.building_type || 'N/A',
+        name: f.properties.building_name || DATA_TABLE.N_A,
+        type: f.properties.building_type || DATA_TABLE.N_A,
         floors: f.properties.no_of_floors_excluding_ground_cellar || 0,
         properties: f.properties.number_of_properties || 0,
-        status: normalizeBuildingStatus(f.properties.property_status || 'Unknown')
+        status: normalizeBuildingStatus(f.properties.property_status || DATA_TABLE.UNKNOWN)
       }))
     : [];
 
@@ -145,12 +146,12 @@ const normalizePortionStatus = (status?: string): string => {
   const portions = canReadPortion
     ? features.filter((f: Feature) => f.type === 'portion').map((f: Feature) => ({
         id: f.properties.assessment_form_row_id || f.id,
-        owner: f.properties.owner_name || 'N/A',
-        door: f.properties.door_no || 'N/A',
-        floor: f.properties.floor_number || 'N/A',
-        category: f.properties.category || 'N/A',
+        owner: f.properties.owner_name || DATA_TABLE.N_A,
+        door: f.properties.door_no || DATA_TABLE.N_A,
+        floor: f.properties.floor_number || DATA_TABLE.N_A,
+        category: f.properties.category || DATA_TABLE.N_A,
         area: f.properties.total_buildup_area_sq_ft || 0,
-        status: normalizePortionStatus(f.properties.survey_status || 'Pending')
+        status: normalizePortionStatus(f.properties.survey_status || COMMON.PENDING)
       }))
     : [];
   const filteredPortions = filterRows(portions);
@@ -159,15 +160,15 @@ const normalizePortionStatus = (status?: string): string => {
     <div className="flex-1 min-h-0 flex flex-col bg-slate-50 overflow-hidden">
       <div className="bg-white border-b border-slate-200 p-6 shadow-sm">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-slate-800">Data Tables</h2>
+          <h2 className="text-slate-800">{DATA_TABLE.TITLE}</h2>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" className="gap-2">
               <Filter className="w-4 h-4" />
-              Filter
+              {COMMON.FILTER}
             </Button>
             <Button variant="outline" size="sm" className="gap-2">
               <Download className="w-4 h-4" />
-              Export
+              {COMMON.EXPORT}
             </Button>
           </div>
         </div>
@@ -175,7 +176,7 @@ const normalizePortionStatus = (status?: string): string => {
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <Input
-            placeholder="Search across all tables..."
+            placeholder={DATA_TABLE.SEARCH_PLACEHOLDER}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-9"
@@ -188,17 +189,17 @@ const normalizePortionStatus = (status?: string): string => {
           <TabsList className="bg-transparent">
             {canReadParcel && (
               <TabsTrigger value="parcels">
-                Parcels <Badge variant="secondary" className="ml-2">{parcels.length}</Badge>
+                {DATA_TABLE.PARCELS} <Badge variant="secondary" className="ml-2">{parcels.length}</Badge>
               </TabsTrigger>
             )}
             {canReadBuilding && (
               <TabsTrigger value="buildings">
-                Buildings <Badge variant="secondary" className="ml-2">{buildings.length}</Badge>
+                {DATA_TABLE.BUILDINGS} <Badge variant="secondary" className="ml-2">{buildings.length}</Badge>
               </TabsTrigger>
             )}
             {canReadPortion && (
               <TabsTrigger value="portions">
-                Portions <Badge variant="secondary" className="ml-2">{portions.length}</Badge>
+                {DATA_TABLE.PORTIONS} <Badge variant="secondary" className="ml-2">{portions.length}</Badge>
               </TabsTrigger>
             )}
           </TabsList>
@@ -211,19 +212,19 @@ const normalizePortionStatus = (status?: string): string => {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Parcel ID</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Area (m²)</TableHead>
-                    <TableHead>Colony</TableHead>
-                    <TableHead>Zone</TableHead>
-                    <TableHead>Ward</TableHead>
-                    <TableHead>Status</TableHead>
+                    <TableHead>{DATA_TABLE.PARCEL_ID}</TableHead>
+                    <TableHead>{DATA_TABLE.TYPE}</TableHead>
+                    <TableHead>{DATA_TABLE.AREA_M2}</TableHead>
+                    <TableHead>{DATA_TABLE.COLONY}</TableHead>
+                    <TableHead>{DATA_TABLE.ZONE}</TableHead>
+                    <TableHead>{DATA_TABLE.WARD}</TableHead>
+                    <TableHead>{COMMON.STATUS}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredParcels.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={7}>No parcels found</TableCell>
+                      <TableCell colSpan={7}>{DATA_TABLE.NO_PARCELS}</TableCell>
                     </TableRow>
                   )}
 
@@ -252,18 +253,18 @@ const normalizePortionStatus = (status?: string): string => {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Building ID</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Floors</TableHead>
-                    <TableHead>Properties</TableHead>
-                    <TableHead>Status</TableHead>
+                    <TableHead>{DATA_TABLE.BUILDING_ID}</TableHead>
+                    <TableHead>{DATA_TABLE.NAME}</TableHead>
+                    <TableHead>{DATA_TABLE.TYPE}</TableHead>
+                    <TableHead>{DATA_TABLE.FLOORS}</TableHead>
+                    <TableHead>{DATA_TABLE.PROPERTIES}</TableHead>
+                    <TableHead>{COMMON.STATUS}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredBuildings.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={6}>No buildings found</TableCell>
+                      <TableCell colSpan={6}>{DATA_TABLE.NO_BUILDINGS}</TableCell>
                     </TableRow>
                   )}
 
@@ -293,19 +294,19 @@ const normalizePortionStatus = (status?: string): string => {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Portion ID</TableHead>
-                    <TableHead>Owner</TableHead>
-                    <TableHead>Door No.</TableHead>
-                    <TableHead>Floor</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Area (sq.ft)</TableHead>
-                    <TableHead>Status</TableHead>
+                    <TableHead>{DATA_TABLE.PORTION_ID}</TableHead>
+                    <TableHead>{DATA_TABLE.OWNER}</TableHead>
+                    <TableHead>{DATA_TABLE.DOOR_NO}</TableHead>
+                    <TableHead>{DATA_TABLE.FLOOR}</TableHead>
+                    <TableHead>{DATA_TABLE.CATEGORY}</TableHead>
+                    <TableHead>{DATA_TABLE.AREA_SQFT}</TableHead>
+                    <TableHead>{COMMON.STATUS}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredPortions.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={7}>No portions found</TableCell>
+                      <TableCell colSpan={7}>{DATA_TABLE.NO_PORTIONS}</TableCell>
                     </TableRow>
                   )}
 

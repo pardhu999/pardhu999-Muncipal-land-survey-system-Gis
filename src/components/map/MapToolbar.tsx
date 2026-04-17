@@ -183,7 +183,7 @@ export default function MapToolbar({
             <TooltipContent>
               <p>Edit Geometry</p>
               <p className="text-xs text-slate-400">
-                {selectedFeature?.status === 'pending_qaqc' ? 'Locked for QA/QC review' : 'Buildings stay inside parcels'}
+                {selectedFeature?.status === 'pending_qaqc' ? UI_STATE.LOCKED_FOR_QAQC : UI_STATE.BUILDINGS_STAY_INSIDE}
               </p>
             </TooltipContent>
           </Tooltip>
