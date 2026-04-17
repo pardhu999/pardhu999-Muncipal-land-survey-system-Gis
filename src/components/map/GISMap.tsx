@@ -418,9 +418,9 @@ export function GISMap({ onNavigate }: GISMapProps) {
 
             const styleConfig = {
               ward_boundary: { color: '#3B82F6', weight: 3, fillOpacity: 0.05, fillColor: '#3B82F6' },
-              parcel: { color: '#EF4444', weight: 2, fillOpacity: 0.2, fillColor: '#EF4444' },
+              parcel: { color: '#4ade80', weight: 2, fillOpacity: 0.2, fillColor: '#86efac' },
               sector: { color: '#93C5FD', weight: 2, fillOpacity: 0.15, fillColor: '#93C5FD' },
-              building: { color: '#F97316', weight: 2, fillOpacity: 0.25, fillColor: '#F97316' },
+              building: { color: '#16a34a', weight: 2, fillOpacity: 0.25, fillColor: '#22c55e' },
               road: { color: '#86EFAC', weight: 4, fillOpacity: 0, fillColor: '#86EFAC' }
             };
 

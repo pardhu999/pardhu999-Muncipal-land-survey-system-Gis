@@ -51,8 +51,22 @@ import { createAssignArea, getAssignAreas, getUsersByRole, assignAreaToUsers, de
 import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } from '../../api/config/Gobalsearch';
 import { getPortionsByFloor, updatePortion, uploadPortionAttachments, uploadPortionVideo, type PortionDetailsResponse, type PortionPayload, type PortionUploadAttachmentsParams } from '../../api/config/Portionapi';
 import { getOpenLands, getOpenLandById, updateOpenLand, uploadOpenLandMedia, deleteOpenLand, type OpenLandData, type OpenLandRecord } from '../../api/config/openlandapi';
-import { getAuthHeaders, getFriendlyApiError } from '../../constants/api';
+import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 import { isPointInPolygonLatLng } from '../../utils/geometry';
+import {
+  getSpatialPoints,
+  getSpatialLines,
+  getSpatialPolygons,
+  getSpatialPointById,
+  getSpatialLineById,
+  getSpatialPolygonById,
+  parseSpatialCoordinates,
+  parseSpatialPolygonCoordinates,
+  parseSpatialPolygonGeometry,
+  type SpatialPointItem,
+  type SpatialLineItem,
+  type SpatialPolygonItem,
+} from '../../api/config/specialfeaturesapi';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { toast } from 'sonner';
@@ -1755,6 +1769,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             await uploadBuildingVideo(editingBuildingDetails.bldId, pendingBuildingVideo);
             setPendingBuildingVideo(null);
             setBuildingVideoSizeError(null);
+            // Refresh to show updated video URL
+            const refreshedAfterVideo = await getBuildingById(editingBuildingDetails.bldId);
+            setBuildingInfoDetails(refreshedAfterVideo);
+            setEditingBuildingDetails(refreshedAfterVideo);
           } finally {
             setIsBuildingVideoUploading(false);
           }
@@ -3307,6 +3325,17 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                         setPendingBuildingPhoto(file);
                                       }}
                                     />
+                                    {(pendingBuildingPhoto || displayValue) && (
+                                      <Button
+                                        type="button" size="sm" variant="outline" className="text-xs"
+                                        onClick={() => {
+                                          if (pendingBuildingPhoto) openPhotoPreview(URL.createObjectURL(pendingBuildingPhoto));
+                                          else openPhotoPreview(displayValue);
+                                        }}
+                                      >
+                                        Preview
+                                      </Button>
+                                    )}
                                     <Button
                                       type="button"
                                       size="sm"
@@ -3353,6 +3382,17 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                         setPendingBuildingVideo(file);
                                       }}
                                     />
+                                    {(pendingBuildingVideo || displayValue) && (
+                                      <Button
+                                        type="button" size="sm" variant="outline" className="text-xs"
+                                        onClick={() => {
+                                          if (pendingBuildingVideo) openVideoPreview(URL.createObjectURL(pendingBuildingVideo));
+                                          else openVideoPreview(displayValue);
+                                        }}
+                                      >
+                                        Preview
+                                      </Button>
+                                    )}
                                     <Button
                                       type="button"
                                       size="sm"
@@ -3535,6 +3575,18 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                                 setPendingPortionPhotos(prev => ({ ...prev, [key]: f }));
                                               }}
                                             />
+                                            {(pendingPortionPhotos[key] || displayValue) && (
+                                              <Button
+                                                type="button" size="sm" variant="outline" className="text-xs shrink-0"
+                                                onClick={() => {
+                                                  const f = pendingPortionPhotos[key];
+                                                  if (f) openPhotoPreview(URL.createObjectURL(f));
+                                                  else openPhotoPreview(displayValue);
+                                                }}
+                                              >
+                                                Preview
+                                              </Button>
+                                            )}
                                             <Button
                                               type="button"
                                               size="sm"
@@ -3578,6 +3630,17 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                                 setPendingPortionVideo(file);
                                               }}
                                             />
+                                            {(pendingPortionVideo || displayValue) && (
+                                              <Button
+                                                type="button" size="sm" variant="outline" className="text-xs shrink-0"
+                                                onClick={() => {
+                                                  if (pendingPortionVideo) openVideoPreview(URL.createObjectURL(pendingPortionVideo));
+                                                  else openVideoPreview(displayValue);
+                                                }}
+                                              >
+                                                Preview
+                                              </Button>
+                                            )}
                                             <Button
                                               type="button"
                                               size="sm"
@@ -3641,6 +3704,14 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                         setPendingPortionVideo(file);
                                       }}
                                     />
+                                    {pendingPortionVideo && (
+                                      <Button
+                                        type="button" size="sm" variant="outline" className="text-xs shrink-0"
+                                        onClick={() => openVideoPreview(URL.createObjectURL(pendingPortionVideo))}
+                                      >
+                                        Preview
+                                      </Button>
+                                    )}
                                     <Button
                                       type="button"
                                       size="sm"

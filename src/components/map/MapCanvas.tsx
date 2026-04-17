@@ -747,8 +747,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       if (fileType.includes('road')) color = '#86efac'; // light green
       if (fileType.includes('open_land')) { color = '#ec4899'; fillOpacity = 0.35; weight = 2; } // pink
       if (fileType.includes('sector')) color = '#93c5fd';
-      if (fileType.includes('parcel')) color = '#ef4444';
-      if (fileType.includes('building')) color = '#f97316';
+      if (fileType.includes('parcel')) color = '#4ade80'; // light green
+      if (fileType.includes('building')) color = '#16a34a'; // green
 
       return { color, weight, fillOpacity };
     };
@@ -774,11 +774,18 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
             const isSpecialPolygon =
               f.type === 'special_polygon' || featureFileType.includes('special_polygon') || fileType.includes('special_polygon');
             const coords = toLngLat(f.latLngGeometry!);
+            const geometryType = isSpecialPoint
+              ? 'Point'
+              : isRoad || isSpecialLine
+                ? 'LineString'
+                : 'Polygon';
             return {
               type: 'Feature',
-              geometry: isRoad
-                ? { type: 'LineString', coordinates: coords }
-                : { type: 'Polygon', coordinates: [coords] },
+              geometry: geometryType === 'Point'
+                ? { type: 'Point', coordinates: coords[0] }
+                : geometryType === 'LineString'
+                  ? { type: 'LineString', coordinates: coords }
+                  : { type: 'Polygon', coordinates: [coords] },
               properties: { ...f.properties, featureId: String(f.id) }
             };
           })
@@ -912,8 +919,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         if (fileType.includes('road')) color = '#86efac';
         if (fileType.includes('open_land')) { color = '#ec4899'; fillOpacity = 0.35; weight = 2; }
         if (fileType.includes('sector')) color = '#93c5fd';
-        if (fileType.includes('parcel')) color = '#ef4444';
-        if (fileType.includes('building')) color = '#f97316';
+        if (fileType.includes('parcel')) color = '#4ade80'; // light green
+        if (fileType.includes('building')) color = '#16a34a'; // green
         return { color, weight, fillOpacity };
       })();
 
@@ -1069,7 +1076,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
 
     // Draw current drawing (parcel, building, or area assign)
     if (drawingPoints.length > 0 && (drawMode === 'parcel' || drawMode === 'building' || drawMode === 'area_assign')) {
-      const drawColor = drawMode === 'parcel' ? '#3b82f6' : drawMode === 'building' ? '#f97316' : '#2563eb';
+      const drawColor = drawMode === 'parcel' ? '#4ade80' : drawMode === 'building' ? '#16a34a' : '#2563eb';
       drawPolygon(
         ctx,
         {
@@ -1148,13 +1155,13 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     // Roads must NOT be forced red, otherwise they'd stay red even after we set road color.
     const baseColor =
       feature.type === 'building'
-        ? '#f97316' // Orange for buildings
+        ? '#16a34a' // Green for buildings
         : feature.type === 'sector'
           ? color // light blue (don't force red for wgs84 sectors)
         : feature.type === 'road'
           ? color // Use computed road color (e.g. light green)
           : feature.coordinateSystem === 'wgs84'
-            ? '#ef4444' // Red for wgs84 parcels
+            ? '#4ade80' // Light green for wgs84 parcels
             : color; // Layer color for other cases
 
     ctx.beginPath();
