@@ -740,15 +740,15 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       let fillOpacity = 0.1;
 
       if (fileType.includes('boundary') || fileType.includes('ward')) {
-        color = '#ef4444'; // Red outline only
+        color = '#9ca3af'; // Gray outline only
         weight = 3;
         fillOpacity = 0; // No fill - ward boundary is outline only
       }
-      if (fileType.includes('road')) color = '#86efac'; // light green
+      if (fileType.includes('road')) { color = '#facc15'; weight = 4; } // yellow thick
       if (fileType.includes('open_land')) { color = '#ec4899'; fillOpacity = 0.35; weight = 2; } // pink
       if (fileType.includes('sector')) color = '#93c5fd';
-      if (fileType.includes('parcel')) color = '#4ade80'; // light green
-      if (fileType.includes('building')) color = '#16a34a'; // green
+      if (fileType.includes('parcel')) { color = '#4ade80'; fillOpacity = 0; } // light green, no fill
+      if (fileType.includes('building')) { color = '#16a34a'; fillOpacity = 0; } // green, no fill
 
       return { color, weight, fillOpacity };
     };
@@ -806,7 +806,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
               width:${innerSize}px;
               height:${innerSize}px;
               border-radius:9999px;
-              background:${color};
+              background:${base.color};
               border:3px solid #ffffff;
               box-shadow:0 0 0 2px rgba(2,132,199,0.25);
             "></div>
@@ -912,15 +912,15 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         let weight = 2;
         let fillOpacity = 0.1;
         if (fileType.includes('boundary') || fileType.includes('ward')) {
-          color = '#ef4444';
+          color = '#9ca3af'; // gray
           weight = 3;
           fillOpacity = 0;
         }
-        if (fileType.includes('road')) color = '#86efac';
+        if (fileType.includes('road')) { color = '#facc15'; weight = 4; } // yellow thick
         if (fileType.includes('open_land')) { color = '#ec4899'; fillOpacity = 0.35; weight = 2; }
         if (fileType.includes('sector')) color = '#93c5fd';
-        if (fileType.includes('parcel')) color = '#4ade80'; // light green
-        if (fileType.includes('building')) color = '#16a34a'; // green
+        if (fileType.includes('parcel')) { color = '#4ade80'; fillOpacity = 0; } // light green, no fill
+        if (fileType.includes('building')) { color = '#16a34a'; fillOpacity = 0; } // green, no fill
         return { color, weight, fillOpacity };
       })();
 
@@ -1035,8 +1035,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       if (!geometry) return;
       const fileType = (feature.properties?.fileType || '').toString().toLowerCase();
       let color = '#6b7280'; // gray default
-      if (fileType.includes('boundary') || fileType.includes('ward')) color = '#ef4444'; // red outline only
-      if (feature.type === 'road' || fileType.includes('road')) color = '#86efac'; // light green
+      if (fileType.includes('boundary') || fileType.includes('ward')) color = '#9ca3af'; // gray outline only
+      if (feature.type === 'road' || fileType.includes('road')) color = '#facc15'; // yellow
       if (feature.type === 'open_land' || fileType.includes('open_land')) color = '#ec4899'; // pink
       if (fileType.includes('sector')) color = '#93c5fd'; // light blue
       drawPolygon(ctx, feature, geometry, color, feature.id === activeSelected?.id, feature.id === activeHovered?.id);
