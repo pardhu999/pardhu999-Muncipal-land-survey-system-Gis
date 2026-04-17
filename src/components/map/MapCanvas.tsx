@@ -31,6 +31,12 @@ interface MapCanvasProps {
   onAssignAreaClick?: (assignId: string) => void;
   /** When true, suppress parcel/building hover/selection highlight (used when assign-area toolbar is active). */
   disableFeatureHighlight?: boolean;
+  /** Called when user clicks a special_polygon feature; receives the feature id (e.g. "special-polygon-1") */
+  onSpecialPolygonClick?: (featureId: string) => void;
+  /** Called when user clicks a special_line feature; receives the feature id (e.g. "special-line-1") */
+  onSpecialLineClick?: (featureId: string) => void;
+  /** Called when user clicks a special_point marker; receives the feature id (e.g. "special-point-1") */
+  onSpecialPointClick?: (featureId: string) => void;
 }
 
 const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
@@ -49,6 +55,9 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   onAreaAssignComplete,
   onAssignAreaClick,
   disableFeatureHighlight = false,
+  onSpecialPolygonClick,
+  onSpecialLineClick,
+  onSpecialPointClick,
 }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -649,7 +658,17 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     let allBounds: L.LatLngBounds | null = null;
 
     // Add GeoJSON layers in fixed order so building is on top of parcel (building gets click when both overlap)
-    const layerOrder = ['ward_boundary', 'road', 'sector', 'parcel', 'building'];
+    // Also include special_* layers so they actually render.
+    const layerOrder = [
+      'ward_boundary',
+      'road',
+      'sector',
+      'parcel',
+      'building',
+      'special_line',
+      'special_polygon',
+      'special_point',
+    ];
     const orderedTypes = layerOrder.filter(ft => featuresByType.has(ft));
     orderedTypes.forEach(fileType => {
       const typeFeatures = featuresByType.get(fileType)!;
@@ -657,7 +676,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
 
       const toLngLat = (latLngs: Array<[number, number]>) => latLngs.map(([lat, lng]) => [lng, lat]);
 
-      // Convert to GeoJSON FeatureCollection (road = LineString, rest = Polygon)
+      // Convert to GeoJSON FeatureCollection
       const geojson: any = {
         type: 'FeatureCollection',
         features: typeFeatures
@@ -665,12 +684,22 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
           .map(f => {
             const featureFileType = (f.properties?.fileType || f.type || '').toString().toLowerCase();
             const isRoad = f.type === 'road' || featureFileType.includes('road') || fileType.includes('road');
+            const isSpecialPoint =
+              f.type === 'special_point' || featureFileType.includes('special_point') || fileType.includes('special_point');
+            const isSpecialLine =
+              f.type === 'special_line' || featureFileType.includes('special_line') || fileType.includes('special_line');
+            const isSpecialPolygon =
+              f.type === 'special_polygon' || featureFileType.includes('special_polygon') || fileType.includes('special_polygon');
             const coords = toLngLat(f.latLngGeometry!);
             return {
               type: 'Feature',
-              geometry: isRoad
-                ? { type: 'LineString', coordinates: coords }
-                : { type: 'Polygon', coordinates: [coords] },
+              geometry: isSpecialPoint
+                ? { type: 'Point', coordinates: coords[0] }
+                : isRoad || isSpecialLine
+                  ? { type: 'LineString', coordinates: coords }
+                  : isSpecialPolygon
+                    ? { type: 'Polygon', coordinates: [coords] }
+                    : { type: 'Polygon', coordinates: [coords] },
               properties: { ...f.properties, featureId: f.id }
             };
           })
@@ -692,9 +721,36 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       if (fileType.includes('sector')) color = '#93c5fd';
       if (fileType.includes('parcel')) color = '#ef4444';
       if (fileType.includes('building')) color = '#f97316';
+      if (fileType.includes('special_line')) color = '#7c3aed';
+      if (fileType.includes('special_polygon')) color = '#f59e0b';
+      if (fileType.includes('special_point')) color = '#0284c7';
 
       // Create Leaflet GeoJSON layer with click handler
       const geoJsonLayer = L.geoJSON(geojson, {
+        pointToLayer: (_feature, latlng) => {
+          // Use a fixed-size marker so it does not shrink when zooming.
+          const size = 20; // px
+          const innerSize = 14; // px
+          const html = `
+            <div style="
+              width:${innerSize}px;
+              height:${innerSize}px;
+              border-radius:9999px;
+              background:${color};
+              border:3px solid #ffffff;
+              box-shadow:0 0 0 2px rgba(2,132,199,0.25);
+            "></div>
+          `;
+          return L.marker(latlng, {
+            icon: L.divIcon({
+              className: '',
+              html,
+              iconSize: [size, size],
+              iconAnchor: [size / 2, size / 2],
+            }),
+            interactive: true,
+          });
+        },
         style: {
           color,
           weight: fileType.includes('road') ? 3 : weight,
@@ -707,7 +763,40 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
           const looksLikeRoad =
             fileType.includes('road') ||
             ((feature?.properties?.fileType || '').toString().toLowerCase().includes('road'));
-          if (isWardBoundary || looksLikeRoad) return; // no click -> no details panel
+          const isSpecialPolygonType =
+            fileType.includes('special_polygon') ||
+            ((feature?.properties?.fileType || '').toString().toLowerCase().includes('special_polygon'));
+          const isSpecialLine =
+            fileType.includes('special_line') ||
+            ((feature?.properties?.fileType || '').toString().toLowerCase().includes('special_line'));
+          const isSpecialPointType =
+            fileType.includes('special_point') ||
+            ((feature?.properties?.fileType || '').toString().toLowerCase().includes('special_point'));
+          if (isWardBoundary || looksLikeRoad) return;
+          if (isSpecialLine) {
+            if (onSpecialLineClick) {
+              layer.on('click', (e: L.LeafletMouseEvent) => {
+                L.DomEvent.stopPropagation(e);
+                onSpecialLineClick(feature.properties.featureId);
+              });
+            }
+            return;
+          }
+          if (isSpecialPointType) {
+            if (onSpecialPointClick) {
+              layer.on('click', (e: L.LeafletMouseEvent) => {
+                L.DomEvent.stopPropagation(e);
+                onSpecialPointClick(feature.properties.featureId);
+              });
+            }
+            return;
+          }
+          if (isSpecialPolygonType) {
+            if (onSpecialPolygonClick) {
+              layer.on('click', () => onSpecialPolygonClick(feature.properties.featureId));
+            }
+            return;
+          }
           layer.on('click', () => {
             const featureId = feature.properties.featureId;
             const clickedFeature = features.find(f => f.id === featureId);
@@ -749,7 +838,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       });
       geoJsonLayersRef.current.clear();
     };
-  }, [features, isMapReady, onFeatureClick]);
+  }, [features, isMapReady, onFeatureClick, onSpecialPointClick, onSpecialPolygonClick, onSpecialLineClick]);
 
   // Keep TIFF visible after drawing: recalc map size and redraw tiles when features change
   useEffect(() => {

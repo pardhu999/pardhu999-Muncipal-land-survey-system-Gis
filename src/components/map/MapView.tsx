@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import LayerPanel from '../panels/LayerPanel';
 import MapLeftToolbar from './MapLeftToolbar';
 import { type WardLayerVisibility, type WardLayerKey } from './MapToolbar';
@@ -46,10 +46,12 @@ import {
 import { createAssignArea, getAssignAreas, getUsersByRole, assignAreaToUsers, deleteAssignArea, type AssignAreaRecord, type UserByRoleItem } from '../../api/config/Assignarea';
 import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } from '../../api/config/Gobalsearch';
 import { getPortionsByFloor, updatePortion, uploadPortionAttachments, type PortionDetailsResponse, type PortionPayload, type PortionUploadAttachmentsParams } from '../../api/config/Portionapi';
+import { getSpatialLineById, getSpatialLines, getSpatialPointById, getSpatialPoints, getSpatialPolygonById, getSpatialPolygons, parseSpatialCoordinates, parseSpatialPolygonCoordinates, parseSpatialPolygonGeometry, type SpatialLineItem, type SpatialPointItem, type SpatialPolygonItem } from '../../api/config/specialfeaturesapi';
 import { getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 import { isPointInPolygonLatLng } from '../../utils/geometry';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { toast } from 'sonner';
 
 /** Map API keys to full display names for Property Details modal */
 const PARCEL_FIELD_LABELS: Record<string, string> = {
@@ -279,6 +281,219 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [globalSearchLoading, setGlobalSearchLoading] = useState(false);
   const [globalSearchError, setGlobalSearchError] = useState<string | null>(null);
   const [searchSelectedFeatureId, setSearchSelectedFeatureId] = useState<string | null>(null);
+  const [specialFeatureModes, setSpecialFeatureModes] = useState<{ point: boolean; line: boolean; polygon: boolean }>({
+    point: false,
+    line: false,
+    polygon: false,
+  });
+  const [specialPointItems, setSpecialPointItems] = useState<SpatialPointItem[]>([]);
+  const [clickedSpatialPoint, setClickedSpatialPoint] = useState<SpatialPointItem | null>(null);
+  const [isSpatialPointDetailsLoading, setIsSpatialPointDetailsLoading] = useState(false);
+  const [specialLineItems, setSpecialLineItems] = useState<SpatialLineItem[]>([]);
+  const [clickedSpatialLine, setClickedSpatialLine] = useState<SpatialLineItem | null>(null);
+  const [isSpatialLineDetailsLoading, setIsSpatialLineDetailsLoading] = useState(false);
+  const [specialPolygonItems, setSpecialPolygonItems] = useState<SpatialPolygonItem[]>([]);
+  const [clickedSpatialPolygon, setClickedSpatialPolygon] = useState<SpatialPolygonItem | null>(null);
+  const [isSpatialPolygonDetailsLoading, setIsSpatialPolygonDetailsLoading] = useState(false);
+  const [openSpatialFeaturePanel, setOpenSpatialFeaturePanel] = useState<'point' | 'line' | 'polygon' | null>(null);
+  const [spatialFeatureLoading, setSpatialFeatureLoading] = useState<{ point: boolean; line: boolean; polygon: boolean }>({
+    point: false,
+    line: false,
+    polygon: false,
+  });
+
+  const handleSpecialFeatureToggle = (mode: 'point' | 'line' | 'polygon') => {
+    setSpecialFeatureModes((prev) => {
+      const nextOn = !prev[mode];
+      setOpenSpatialFeaturePanel((curr) => {
+        if (nextOn) return mode;
+        return curr === mode ? null : curr;
+      });
+      return { ...prev, [mode]: nextOn };
+    });
+  };
+  const uniqueSpecialPointItems = useMemo<SpatialPointItem[]>(() => {
+    const seen = new Set<string>();
+    const unique: SpatialPointItem[] = [];
+    specialPointItems.forEach((item) => {
+      const lat = Number(item.latitude);
+      const lng = Number(item.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const key = `${(item.fieldName || '').trim().toLowerCase()}|${lat.toFixed(6)}|${lng.toFixed(6)}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      unique.push(item);
+    });
+    return unique;
+  }, [specialPointItems]);
+
+  const handleSpatialPointSelect = useCallback(async (pointId: number, fallbackItem?: SpatialPointItem) => {
+    if (fallbackItem) {
+      setClickedSpatialPoint(fallbackItem);
+    }
+    setIsSpatialPointDetailsLoading(true);
+    try {
+      const latest = await getSpatialPointById(pointId);
+      setClickedSpatialPoint(latest);
+    } catch (err) {
+      if (fallbackItem) {
+        setClickedSpatialPoint(fallbackItem);
+      }
+      toast.error(getFriendlyApiError(err, 'Unable to load point details.'));
+    } finally {
+      setIsSpatialPointDetailsLoading(false);
+    }
+  }, []);
+
+  const handleSpatialLineSelect = useCallback(async (lineId: number, fallbackItem?: SpatialLineItem) => {
+    if (fallbackItem) {
+      setClickedSpatialLine(fallbackItem);
+    }
+    setIsSpatialLineDetailsLoading(true);
+    try {
+      const latest = await getSpatialLineById(lineId);
+      setClickedSpatialLine(latest);
+    } catch (err) {
+      if (fallbackItem) {
+        setClickedSpatialLine(fallbackItem);
+      }
+      toast.error(getFriendlyApiError(err, 'Unable to load line details.'));
+    } finally {
+      setIsSpatialLineDetailsLoading(false);
+    }
+  }, []);
+
+  const handleSpatialPolygonSelect = useCallback(async (polygonId: number, fallbackItem?: SpatialPolygonItem) => {
+    if (fallbackItem) {
+      setClickedSpatialPolygon(fallbackItem);
+    }
+    setIsSpatialPolygonDetailsLoading(true);
+    try {
+      const latest = await getSpatialPolygonById(polygonId);
+      setClickedSpatialPolygon(latest);
+    } catch (err) {
+      if (fallbackItem) {
+        setClickedSpatialPolygon(fallbackItem);
+      }
+      toast.error(getFriendlyApiError(err, 'Unable to load polygon details.'));
+    } finally {
+      setIsSpatialPolygonDetailsLoading(false);
+    }
+  }, []);
+
+  const focusSpatialFeatureOnMap = useCallback((featureId: string) => {
+    setSearchSelectedFeatureId(featureId);
+  }, []);
+
+  const getSpatialNumericId = useCallback((featureId: string): number | null => {
+    const match = featureId.match(/(\d+)$/);
+    if (!match) return null;
+    const parsed = Number(match[1]);
+    return Number.isFinite(parsed) ? parsed : null;
+  }, []);
+
+  const getSpatialPolygonLatLngGeometry = useCallback((item: SpatialPolygonItem): LatLngTuple[] => {
+    const getExtentScore = (points: LatLngTuple[]): number => {
+      if (points.length < 3) return Number.POSITIVE_INFINITY;
+      const lats = points.map(([lat]) => lat);
+      const lngs = points.map(([, lng]) => lng);
+      const latSpan = Math.max(...lats) - Math.min(...lats);
+      const lngSpan = Math.max(...lngs) - Math.min(...lngs);
+      return Math.abs(latSpan * lngSpan);
+    };
+
+    const parsedGeometry = parseSpatialPolygonGeometry(item.geometry);
+    const firstRing = parsedGeometry?.coordinates?.[0] ?? [];
+    const fromGeometry = firstRing
+      .map(([lng, lat]) => [lat, lng] as LatLngTuple)
+      .filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));
+    const validGeometry = fromGeometry.length >= 3 ? fromGeometry : [];
+
+    // Fallback for older payloads where only `coordinates` is populated.
+    const fromCoordinates = parseSpatialPolygonCoordinates(item.coordinates)
+      .map(([lng, lat]) => [lat, lng] as LatLngTuple)
+      .filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));
+    const validCoordinates = fromCoordinates.length >= 3 ? fromCoordinates : [];
+
+    if (validGeometry.length > 0 && validCoordinates.length > 0) {
+      // Some APIs return a broad bbox in one field and the actual shape in the other.
+      // Prefer the smaller geographic extent so map shows the true polygon footprint.
+      const geometryExtent = getExtentScore(validGeometry);
+      const coordinatesExtent = getExtentScore(validCoordinates);
+      return coordinatesExtent < geometryExtent ? validCoordinates : validGeometry;
+    }
+
+    if (validGeometry.length > 0) return validGeometry;
+    if (validCoordinates.length > 0) return validCoordinates;
+    return [];
+  }, []);
+
+  const specialFeatureShapes = useMemo<Feature[]>(() => {
+    const generated: Feature[] = [];
+
+    if (specialFeatureModes.point) {
+      uniqueSpecialPointItems.forEach((item) => {
+        const lat = Number(item.latitude);
+        const lng = Number(item.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        generated.push({
+          id: `special-point-${item.id}`,
+          type: 'special_point',
+          coordinateSystem: 'wgs84',
+          latLngGeometry: [[lat, lng]],
+          status: 'approved',
+          properties: {
+            fileType: 'special_point',
+            fieldName: item.fieldName,
+            description: item.description,
+          },
+        });
+      });
+    }
+
+    if (specialFeatureModes.line) {
+      specialLineItems.forEach((item) => {
+        const parsed = parseSpatialCoordinates(item.coordinates);
+        const latLngGeometry = parsed
+          .map((point) => [Number(point.latitude), Number(point.longitude)] as LatLngTuple)
+          .filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));
+        if (latLngGeometry.length < 2) return;
+        generated.push({
+          id: `special-line-${item.id}`,
+          type: 'special_line',
+          coordinateSystem: 'wgs84',
+          latLngGeometry,
+          status: 'approved',
+          properties: {
+            fileType: 'special_line',
+            fieldName: item.fieldName,
+            description: item.description,
+          },
+        });
+      });
+    }
+
+    if (specialFeatureModes.polygon) {
+      specialPolygonItems.forEach((item) => {
+        const latLngGeometry = getSpatialPolygonLatLngGeometry(item);
+        if (latLngGeometry.length < 3) return;
+        generated.push({
+          id: `special-polygon-${item.id}`,
+          type: 'special_polygon',
+          coordinateSystem: 'wgs84',
+          latLngGeometry,
+          status: 'approved',
+          properties: {
+            fileType: 'special_polygon',
+            fieldName: item.fieldName,
+            description: item.description,
+          },
+        });
+      });
+    }
+
+    return generated;
+  }, [specialFeatureModes, uniqueSpecialPointItems, specialLineItems, specialPolygonItems, getSpatialPolygonLatLngGeometry]);
 
   const openPhotoPreview = useCallback(async (url: string) => {
     if (!url) return;
@@ -343,6 +558,60 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   useEffect(() => {
     fetchAndSetAssignAreas();
   }, [fetchAndSetAssignAreas]);
+
+  useEffect(() => {
+    const shouldLoadPoint = specialFeatureModes.point && specialPointItems.length === 0;
+    const shouldLoadLine = specialFeatureModes.line && specialLineItems.length === 0;
+    const shouldLoadPolygon = specialFeatureModes.polygon && specialPolygonItems.length === 0;
+
+    if (!shouldLoadPoint && !shouldLoadLine && !shouldLoadPolygon) {
+      return;
+    }
+
+    let isCancelled = false;
+
+    const loadSpecialFeatureData = async () => {
+      try {
+        setSpatialFeatureLoading((p) => ({
+          point: p.point || shouldLoadPoint,
+          line: p.line || shouldLoadLine,
+          polygon: p.polygon || shouldLoadPolygon,
+        }));
+        const [points, lines, polygons] = await Promise.all([
+          shouldLoadPoint ? getSpatialPoints() : Promise.resolve(null),
+          shouldLoadLine ? getSpatialLines() : Promise.resolve(null),
+          shouldLoadPolygon ? getSpatialPolygons() : Promise.resolve(null),
+        ]);
+
+        if (isCancelled) return;
+        if (points) setSpecialPointItems(points);
+        if (lines) setSpecialLineItems(lines);
+        if (polygons) setSpecialPolygonItems(polygons);
+      } catch (err) {
+        if (!isCancelled) toast.error(getFriendlyApiError(err, 'Unable to load special features.'));
+      } finally {
+        if (!isCancelled) {
+          setSpatialFeatureLoading((p) => ({
+            point: shouldLoadPoint ? false : p.point,
+            line: shouldLoadLine ? false : p.line,
+            polygon: shouldLoadPolygon ? false : p.polygon,
+          }));
+        }
+      }
+    };
+
+    void loadSpecialFeatureData();
+    return () => {
+      isCancelled = true;
+    };
+  }, [
+    specialFeatureModes.point,
+    specialFeatureModes.line,
+    specialFeatureModes.polygon,
+    specialPointItems.length,
+    specialLineItems.length,
+    specialPolygonItems.length,
+  ]);
 
   const handleInfoModeChange = (on: boolean) => {
     setInfoMode(on);
@@ -686,6 +955,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     ...locallyDrawnFeatures,
     ...newParcelFeatures,
     ...newBuildingFeatures,
+    ...specialFeatureShapes,
   ];
 
   const handleLoadWards = async (opts?: { autoSelectFirstWard?: boolean }) => {
@@ -1804,6 +2074,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 isAssignDrawOn={drawMode === 'area_assign'}
                 isAssignDeleteOn={assignDeleteModeOn}
                 onToggleAssignDelete={() => setAssignDeleteModeOn((on) => !on)}
+                specialFeatureModes={specialFeatureModes}
+                onSpecialFeatureModeToggle={handleSpecialFeatureToggle}
               />
             </div>
           </div>
@@ -1848,6 +2120,162 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 Double click inside the drawn polygon to save assign area.
               </div>
             )}
+
+            {/* Spatial Feature list panels (Point / Line / Polygon) */}
+            {openSpatialFeaturePanel === 'point' && (
+              <div className="absolute top-44 right-4 z-30 w-80 max-h-[60vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
+                  <h3 className="font-semibold text-white text-sm">Spatial Feature - Point</h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenSpatialFeaturePanel(null);
+                      setSpecialFeatureModes((p) => ({ ...p, point: false }));
+                    }}
+                    className="p-1 rounded hover:bg-white/20 text-white transition-colors"
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="overflow-y-auto p-3 text-sm flex-1 min-h-0 space-y-2">
+                  {spatialFeatureLoading.point && uniqueSpecialPointItems.length === 0 ? (
+                    <div className="text-xs text-slate-500">Loading...</div>
+                  ) : uniqueSpecialPointItems.length === 0 ? (
+                    <div className="text-xs text-slate-500">No point features.</div>
+                  ) : (
+                    uniqueSpecialPointItems.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          focusSpatialFeatureOnMap(`special-point-${item.id}`);
+                          void handleSpatialPointSelect(item.id, item);
+                        }}
+                        className="w-full text-left rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-colors p-3"
+                      >
+                        <div className="font-semibold text-slate-800 text-sm">{item.fieldName || `Point ${item.id}`}</div>
+                        <div className="mt-1 text-[11px] text-slate-500">ID: {item.id}</div>
+                        <div className="mt-1 text-xs text-slate-600">
+                          Lat: {item.latitude || '—'}, Lng: {item.longitude || '—'}
+                        </div>
+                        {(item.remarks || item.description) && (
+                          <div className="mt-1 text-xs text-slate-500 line-clamp-2">
+                            {item.remarks || item.description}
+                          </div>
+                        )}
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {openSpatialFeaturePanel === 'line' && (
+              <div className="absolute top-44 right-4 z-30 w-80 max-h-[60vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
+                  <h3 className="font-semibold text-white text-sm">Spatial Feature - Line</h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenSpatialFeaturePanel(null);
+                      setSpecialFeatureModes((p) => ({ ...p, line: false }));
+                    }}
+                    className="p-1 rounded hover:bg-white/20 text-white transition-colors"
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="overflow-y-auto p-3 text-sm flex-1 min-h-0 space-y-2">
+                  {spatialFeatureLoading.line && specialLineItems.length === 0 ? (
+                    <div className="text-xs text-slate-500">Loading...</div>
+                  ) : specialLineItems.length === 0 ? (
+                    <div className="text-xs text-slate-500">No line features.</div>
+                  ) : (
+                    specialLineItems.map((item) => {
+                      const coords = parseSpatialCoordinates(item.coordinates);
+                      const hasCoords = coords.length >= 2;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            focusSpatialFeatureOnMap(`special-line-${item.id}`);
+                            void handleSpatialLineSelect(item.id, item);
+                          }}
+                          className="w-full text-left rounded-lg border border-slate-200 bg-white p-3"
+                        >
+                          <div className="font-semibold text-slate-800 text-sm">{item.fieldName || `Line ${item.id}`}</div>
+                          <div className="mt-1 text-[11px] text-slate-500">ID: {item.id}</div>
+                          <div className="mt-1 text-xs text-slate-600">
+                            Coordinates: {hasCoords ? 'Available' : 'Not available'}
+                          </div>
+                          {(item.remarks || item.description) && (
+                            <div className="mt-1 text-xs text-slate-500 line-clamp-2">
+                              {item.remarks || item.description}
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+
+            {openSpatialFeaturePanel === 'polygon' && (
+              <div className="absolute top-44 right-4 z-30 w-80 max-h-[60vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
+                  <h3 className="font-semibold text-white text-sm">Spatial Feature - Polygon</h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenSpatialFeaturePanel(null);
+                      setSpecialFeatureModes((p) => ({ ...p, polygon: false }));
+                    }}
+                    className="p-1 rounded hover:bg-white/20 text-white transition-colors"
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="overflow-y-auto p-3 text-sm flex-1 min-h-0 space-y-2">
+                  {spatialFeatureLoading.polygon && specialPolygonItems.length === 0 ? (
+                    <div className="text-xs text-slate-500">Loading...</div>
+                  ) : specialPolygonItems.length === 0 ? (
+                    <div className="text-xs text-slate-500">No polygon features.</div>
+                  ) : (
+                    specialPolygonItems.map((item) => {
+                      const hasGeom = getSpatialPolygonLatLngGeometry(item).length >= 3;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            focusSpatialFeatureOnMap(`special-polygon-${item.id}`);
+                            void handleSpatialPolygonSelect(item.id, item);
+                          }}
+                          className="w-full text-left rounded-lg border border-slate-200 bg-white p-3"
+                        >
+                          <div className="font-semibold text-slate-800 text-sm">{item.fieldName || `Polygon ${item.id}`}</div>
+                          <div className="mt-1 text-[11px] text-slate-500">ID: {item.id}</div>
+                          <div className="mt-1 text-xs text-slate-600">
+                            Geometry: {hasGeom ? 'Polygon' : 'Not available'}
+                          </div>
+                          {(item.remarks || item.description) && (
+                            <div className="mt-1 text-xs text-slate-500 line-clamp-2">
+                              {item.remarks || item.description}
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Info popup card when user clicks parcel/building in info mode */}
             {infoPopupFeature && (infoPopupFeature.type === 'parcel' || infoPopupFeature.type === 'building') && (
               <div className="absolute top-4 left-12 z-30 w-80 max-h-[70vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
@@ -2014,6 +2442,151 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     </Button>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Spatial Point info popup */}
+            {clickedSpatialPoint && (
+              <div className="absolute top-4 right-4 z-30 w-72 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f]">
+                  <h3 className="font-semibold text-white text-sm truncate pr-2">{clickedSpatialPoint.fieldName}</h3>
+                  <button
+                    type="button"
+                    onClick={() => setClickedSpatialPoint(null)}
+                    className="p-1 rounded hover:bg-white/20 text-white transition-colors shrink-0"
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="p-3 space-y-2 text-xs">
+                  <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                    <span className="text-slate-500 shrink-0">ID</span>
+                    <span className="text-slate-800">{clickedSpatialPoint.id}</span>
+                  </div>
+                  {clickedSpatialPoint.description && (
+                    <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                      <span className="text-slate-500 shrink-0">Description</span>
+                      <span className="text-slate-800 text-right">{clickedSpatialPoint.description}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                    <span className="text-slate-500 shrink-0">Latitude</span>
+                    <span className="text-slate-800 font-mono">{clickedSpatialPoint.latitude}</span>
+                  </div>
+                  <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                    <span className="text-slate-500 shrink-0">Longitude</span>
+                    <span className="text-slate-800 font-mono">{clickedSpatialPoint.longitude}</span>
+                  </div>
+                  {clickedSpatialPoint.remarks && (
+                    <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                      <span className="text-slate-500 shrink-0">Remarks</span>
+                      <span className="text-slate-800 text-right">{clickedSpatialPoint.remarks}</span>
+                    </div>
+                  )}
+                  {clickedSpatialPoint.photoUrl && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        className="w-full px-3 py-1.5 text-xs rounded border border-blue-500 text-blue-600 hover:bg-blue-50 transition-colors"
+                        onClick={() => openPhotoPreview(clickedSpatialPoint.photoUrl!)}
+                      >
+                        Preview Photo
+                      </button>
+                    </div>
+                  )}
+                  {isSpatialPointDetailsLoading && (
+                    <div className="text-[11px] text-slate-500 pt-1">Refreshing point details...</div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Spatial Line info popup */}
+            {clickedSpatialLine && (
+              <div className="absolute top-4 right-4 z-30 w-72 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f]">
+                  <h3 className="font-semibold text-white text-sm truncate pr-2">{clickedSpatialLine.fieldName}</h3>
+                  <button
+                    type="button"
+                    onClick={() => setClickedSpatialLine(null)}
+                    className="p-1 rounded hover:bg-white/20 text-white transition-colors shrink-0"
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="p-3 space-y-2 text-xs">
+                  <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                    <span className="text-slate-500 shrink-0">ID</span>
+                    <span className="text-slate-800">{clickedSpatialLine.id}</span>
+                  </div>
+                  {clickedSpatialLine.description && (
+                    <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                      <span className="text-slate-500 shrink-0">Description</span>
+                      <span className="text-slate-800 text-right">{clickedSpatialLine.description}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                    <span className="text-slate-500 shrink-0">Coordinates</span>
+                    <span className="text-slate-800 text-right">
+                      {parseSpatialCoordinates(clickedSpatialLine.coordinates).length >= 2 ? 'Available' : 'Not available'}
+                    </span>
+                  </div>
+                  {clickedSpatialLine.remarks && (
+                    <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                      <span className="text-slate-500 shrink-0">Remarks</span>
+                      <span className="text-slate-800 text-right">{clickedSpatialLine.remarks}</span>
+                    </div>
+                  )}
+                  {isSpatialLineDetailsLoading && (
+                    <div className="text-[11px] text-slate-500 pt-1">Refreshing line details...</div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Spatial Polygon info popup */}
+            {clickedSpatialPolygon && (
+              <div className="absolute top-4 right-4 z-30 w-72 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f]">
+                  <h3 className="font-semibold text-white text-sm truncate pr-2">{clickedSpatialPolygon.fieldName}</h3>
+                  <button
+                    type="button"
+                    onClick={() => setClickedSpatialPolygon(null)}
+                    className="p-1 rounded hover:bg-white/20 text-white transition-colors shrink-0"
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="p-3 space-y-2 text-xs">
+                  <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                    <span className="text-slate-500 shrink-0">ID</span>
+                    <span className="text-slate-800">{clickedSpatialPolygon.id}</span>
+                  </div>
+                  {clickedSpatialPolygon.description && (
+                    <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                      <span className="text-slate-500 shrink-0">Description</span>
+                      <span className="text-slate-800 text-right">{clickedSpatialPolygon.description}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                    <span className="text-slate-500 shrink-0">Geometry</span>
+                    <span className="text-slate-800 text-right">
+                      {getSpatialPolygonLatLngGeometry(clickedSpatialPolygon).length >= 3 ? 'Polygon' : 'Not available'}
+                    </span>
+                  </div>
+                  {clickedSpatialPolygon.remarks && (
+                    <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                      <span className="text-slate-500 shrink-0">Remarks</span>
+                      <span className="text-slate-800 text-right">{clickedSpatialPolygon.remarks}</span>
+                    </div>
+                  )}
+                  {isSpatialPolygonDetailsLoading && (
+                    <div className="text-[11px] text-slate-500 pt-1">Refreshing polygon details...</div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -2490,6 +3063,32 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               assignAreas={showAssignAreasOnMap ? assignAreas : []}
               onAreaAssignComplete={handleAreaAssignComplete}
               onAssignAreaClick={handleAssignAreaClick}
+              onSpecialLineClick={(featureId) => {
+                const numId = getSpatialNumericId(featureId);
+                if (numId === null) {
+                  return;
+                }
+                const fallback = specialLineItems.find((l) => l.id === numId);
+                void handleSpatialLineSelect(numId, fallback);
+              }}
+              onSpecialPolygonClick={(featureId) => {
+                const numId = getSpatialNumericId(featureId);
+                if (numId === null) {
+                  return;
+                }
+                const fallback = specialPolygonItems.find((p) => p.id === numId);
+                void handleSpatialPolygonSelect(numId, fallback);
+              }}
+              onSpecialPointClick={(featureId) => {
+                const fallback = uniqueSpecialPointItems.find((p) => String(p.id) === String(featureId).replace(/^.*?(\d+)$/, '$1'));
+                const numId = getSpatialNumericId(featureId);
+                if (numId === null) {
+                  setClickedSpatialPoint(fallback ?? null);
+                  return;
+                }
+                const resolvedFallback = fallback ?? uniqueSpecialPointItems.find((p) => p.id === numId);
+                void handleSpatialPointSelect(numId, resolvedFallback);
+              }}
               disableFeatureHighlight={
                 // Suppress normal highlight only for assign-area view/delete and draw/edit tools.
                 // When Info mode is ON, we still want highlight on click.

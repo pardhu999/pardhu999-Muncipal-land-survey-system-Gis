@@ -42,6 +42,18 @@ export interface UpdateUserPayload {
   email: string;
 }
 
+export interface UserLoginLogItem {
+  id: number;
+  userId: number;
+  username: string;
+  deviceStatus: string;
+  imeiNumber: string | null;
+  loginTime: string | null;
+  logoutTime: string | null;
+  ipAddress: string | null;
+  createdAt: string;
+}
+
 /**
  * GET /api/users – fetch all users
  */
@@ -203,4 +215,34 @@ export const deleteUser = async (userId: string | number): Promise<void> => {
   if (!response.ok) {
     throw new Error('Unable to delete user. Please try again.');
   }
+};
+
+/**
+ * GET /api/login-logs/{userId} – fetch user login logs
+ */
+export const getUserLoginLogs = async (
+  userId: string | number
+): Promise<UserLoginLogItem[]> => {
+  const url = `${API_BASE_URL}/api/login-logs/${encodeURIComponent(String(userId))}`;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      accept: '*/*',
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      getFriendlyApiError(
+        new Error(text || `Failed to fetch login logs: ${response.status} ${response.statusText}`),
+        'Unable to load user login logs. Please try again.'
+      )
+    );
+  }
+
+  const data = (await response.json().catch(() => [])) as UserLoginLogItem[] | null;
+  return Array.isArray(data) ? data : [];
 };
