@@ -4,6 +4,9 @@ import {
   ZoomIn,
   ZoomOut,
   Layers,
+  Stars,
+  CircleDot,
+  Route,
   Pentagon,
   Square,
   Edit3,
@@ -71,6 +74,12 @@ interface MapLeftToolbarProps {
   isAssignDeleteOn?: boolean;
   /** Toggle delete assign area mode */
   onToggleAssignDelete?: () => void;
+  /** Open special features view */
+  onOpenSpecialFeatures?: () => void;
+  /** Special feature toggles selected from toolbar */
+  specialFeatureModes?: { point: boolean; line: boolean; polygon: boolean };
+  /** Toggle individual special feature mode */
+  onSpecialFeatureModeToggle?: (mode: 'point' | 'line' | 'polygon') => void;
 }
 
 const formatWardLabel = (n: number) => `Ward ${String(n).padStart(2, '0')}`;
@@ -100,6 +109,9 @@ export default function MapLeftToolbar({
   isAssignDrawOn = false,
   isAssignDeleteOn = false,
   onToggleAssignDelete,
+  onOpenSpecialFeatures,
+  specialFeatureModes = { point: false, line: false, polygon: false },
+  onSpecialFeatureModeToggle,
 }: MapLeftToolbarProps) {
   const canCreateParcel = hasPrivilege('PARCEL_CREATE');
   const canUpdateParcel = hasPrivilege('PARCEL_UPDATE');
@@ -164,6 +176,56 @@ export default function MapLeftToolbar({
               <p className="text-xs text-slate-400 mt-0.5">Click a parcel or building for details</p>
             </TooltipContent>
           </Tooltip>
+
+          {/* Spatial Feature */}
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(
+                      ICON_BTN,
+                      (specialFeatureModes.point || specialFeatureModes.line || specialFeatureModes.polygon) &&
+                        'bg-pink-500! hover:bg-pink-600!'
+                    )}
+                    title="Spatial Feature"
+                  >
+                    <Stars className={ICON_SZ} />
+                  </button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="right"><p>Spatial Feature</p></TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent side="right" align="start" className="w-40 p-0">
+              <div className="py-2">
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
+                  onClick={() => onSpecialFeatureModeToggle?.('point')}
+                >
+                  <CircleDot className="w-3.5 h-3.5 shrink-0" />
+                  Point {specialFeatureModes.point ? '(On)' : '(Off)'}
+                </button>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
+                  onClick={() => onSpecialFeatureModeToggle?.('line')}
+                >
+                  <Route className="w-3.5 h-3.5 shrink-0" />
+                  Line {specialFeatureModes.line ? '(On)' : '(Off)'}
+                </button>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
+                  onClick={() => onSpecialFeatureModeToggle?.('polygon')}
+                >
+                  <Pentagon className="w-3.5 h-3.5 shrink-0" />
+                  Polygon {specialFeatureModes.polygon ? '(On)' : '(Off)'}
+                </button>
+              </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           {/* Draw / Edit – one icon with dropdown (Draw Parcel, Draw Building, Edit) */}
           {(canCreateParcel || canCreateBuilding || canUpdateParcel || canUpdateBuilding) && (

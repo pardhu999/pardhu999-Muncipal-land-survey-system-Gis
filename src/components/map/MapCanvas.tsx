@@ -32,6 +32,12 @@ interface MapCanvasProps {
   onAssignAreaClick?: (assignId: string) => void;
   /** When true, suppress parcel/building hover/selection highlight (used when assign-area toolbar is active). */
   disableFeatureHighlight?: boolean;
+  /** Called when user clicks a special_polygon feature; receives the feature id (e.g. "special-polygon-1") */
+  onSpecialPolygonClick?: (featureId: string) => void;
+  /** Called when user clicks a special_line feature; receives the feature id (e.g. "special-line-1") */
+  onSpecialLineClick?: (featureId: string) => void;
+  /** Called when user clicks a special_point marker; receives the feature id (e.g. "special-point-1") */
+  onSpecialPointClick?: (featureId: string) => void;
 }
 
 const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
@@ -50,6 +56,9 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   onAreaAssignComplete,
   onAssignAreaClick,
   disableFeatureHighlight = false,
+  onSpecialPolygonClick,
+  onSpecialLineClick,
+  onSpecialPointClick,
 }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -750,7 +759,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
 
       const toLngLat = (latLngs: Array<[number, number]>) => latLngs.map(([lat, lng]) => [lng, lat]);
 
-      // Convert to GeoJSON FeatureCollection (road = LineString, rest = Polygon)
+      // Convert to GeoJSON FeatureCollection
       const geojson: any = {
         type: 'FeatureCollection',
         features: typeFeatures
@@ -758,6 +767,12 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
           .map(f => {
             const featureFileType = (f.properties?.fileType || f.type || '').toString().toLowerCase();
             const isRoad = f.type === 'road' || featureFileType.includes('road') || fileType.includes('road');
+            const isSpecialPoint =
+              f.type === 'special_point' || featureFileType.includes('special_point') || fileType.includes('special_point');
+            const isSpecialLine =
+              f.type === 'special_line' || featureFileType.includes('special_line') || fileType.includes('special_line');
+            const isSpecialPolygon =
+              f.type === 'special_polygon' || featureFileType.includes('special_polygon') || fileType.includes('special_polygon');
             const coords = toLngLat(f.latLngGeometry!);
             return {
               type: 'Feature',
@@ -775,6 +790,30 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
 
       // Create Leaflet GeoJSON layer with click handler
       const geoJsonLayer = L.geoJSON(geojson, {
+        pointToLayer: (_feature, latlng) => {
+          // Use a fixed-size marker so it does not shrink when zooming.
+          const size = 20; // px
+          const innerSize = 14; // px
+          const html = `
+            <div style="
+              width:${innerSize}px;
+              height:${innerSize}px;
+              border-radius:9999px;
+              background:${color};
+              border:3px solid #ffffff;
+              box-shadow:0 0 0 2px rgba(2,132,199,0.25);
+            "></div>
+          `;
+          return L.marker(latlng, {
+            icon: L.divIcon({
+              className: '',
+              html,
+              iconSize: [size, size],
+              iconAnchor: [size / 2, size / 2],
+            }),
+            interactive: true,
+          });
+        },
         style: {
           color: base.color,
           weight: fileType.includes('road') ? 3 : base.weight,
