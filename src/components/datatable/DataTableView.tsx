@@ -7,7 +7,7 @@ import { Search, Download, Filter } from 'lucide-react';
 import { Badge } from '../ui/badge';
 import { Feature } from '../types';
 import { hasPrivilege } from '../../constants/api';
-import { DATA_TABLE, COMMON } from '../../constants/strings';
+import { DATA_TABLE, COMMON, FORM } from '../../constants/strings';
 
 interface DataTableViewProps {
   features: Feature[];

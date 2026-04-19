@@ -31,7 +31,7 @@ import {
 } from './components/ui/dropdown-menu';
 import { Toaster } from './components/ui/sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select';
-import { A11Y, PLACEHOLDERS, TOOLTIPS, SUCCESS, ERRORS, LANGUAGES, UI_STATE, APP, COMMON } from './constants/strings';
+import { A11Y, PLACEHOLDERS, TOOLTIPS, SUCCESS, ERRORS, LANGUAGES, UI_STATE, APP, COMMON, STORAGE_KEYS } from './constants/strings';
 
 export default function App() {
   type LoginNotice = {
@@ -50,31 +50,31 @@ export default function App() {
   // an active session it restores the last tab (default map).
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    return !!localStorage.getItem('auth_token');
+    return !!localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
   });
   const [userEmail, setUserEmail] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
-    return localStorage.getItem('auth_email');
+    return localStorage.getItem(STORAGE_KEYS.AUTH_EMAIL);
   });
   const VALID_TABS = ['dashboard', 'map', 'qaqc', 'user', 'upload'] as const;
   const [activeTab, setActiveTab] = useState(() => {
     if (typeof window === 'undefined') return 'map';
-    const saved = localStorage.getItem('gis_active_tab');
+    const saved = localStorage.getItem(STORAGE_KEYS.GIS_ACTIVE_TAB);
     return saved && (VALID_TABS as readonly string[]).includes(saved) ? saved : 'map';
   });
   const [selectedFeatureIdForEdit, setSelectedFeatureIdForEdit] = useState<string | null>(null);
   const [uiLanguage, setUiLanguage] = useState<LanguageCode>(() => {
     if (typeof window === 'undefined') return 'en';
-    const savedLanguage = localStorage.getItem('gis_ui_language');
+    const savedLanguage = localStorage.getItem(STORAGE_KEYS.GIS_UI_LANGUAGE);
     return savedLanguage === 'hi' || savedLanguage === 'te' || savedLanguage === 'en' ? savedLanguage : 'en';
   });
 
   // Persist active tab so refresh keeps user on same page
   useEffect(() => {
-    localStorage.setItem('gis_active_tab', activeTab);
+    localStorage.setItem(STORAGE_KEYS.GIS_ACTIVE_TAB, activeTab);
   }, [activeTab]);
   useEffect(() => {
-    localStorage.setItem('gis_ui_language', uiLanguage);
+    localStorage.setItem(STORAGE_KEYS.GIS_UI_LANGUAGE, uiLanguage);
     if (typeof document !== 'undefined') {
       document.documentElement.lang = uiLanguage;
     }
@@ -84,7 +84,7 @@ export default function App() {
   useEffect(() => {
     if (activeTab === 'data') {
       setActiveTab('map');
-      localStorage.setItem('gis_active_tab', 'map');
+      localStorage.setItem(STORAGE_KEYS.GIS_ACTIVE_TAB, 'map');
     }
   }, [activeTab]);
   const [features, setFeatures] = useState<Feature[]>([]);
@@ -96,7 +96,7 @@ export default function App() {
   const [dashboardQuery, setDashboardQuery] = useState<DashboardQuery>(() => {
     if (typeof window === 'undefined') return {};
     try {
-      const stored = window.localStorage.getItem('dashboard_query');
+      const stored = window.localStorage.getItem(STORAGE_KEYS.DASHBOARD_QUERY);
       if (!stored) return {};
       const parsed = JSON.parse(stored) as DashboardQuery;
       return parsed ?? {};
@@ -133,7 +133,7 @@ export default function App() {
         setDashboardError(null);
         setDashboardQuery(effectiveQuery);
         if (typeof window !== 'undefined') {
-          window.localStorage.setItem('dashboard_query', JSON.stringify(effectiveQuery));
+          window.localStorage.setItem(STORAGE_KEYS.DASHBOARD_QUERY, JSON.stringify(effectiveQuery));
         }
       })
       .catch((err) => {
@@ -224,13 +224,13 @@ export default function App() {
             setAuthMessage(null);
             // Allow backend to drive auth; we already stored token in LoginPage if present
             if (result?.token) {
-              localStorage.setItem('auth_token', result.token);
+              localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, result.token);
             }
             if (result?.loginLogId != null) {
-              localStorage.setItem('auth_login_log_id', String(result.loginLogId));
+              localStorage.setItem(STORAGE_KEYS.AUTH_LOGIN_LOG_ID, String(result.loginLogId));
             }
             if (email) {
-              localStorage.setItem('auth_email', email);
+              localStorage.setItem(STORAGE_KEYS.AUTH_EMAIL, email);
               setUserEmail(email);
             }
             const deviceStatus = result?.deviceStatus || 'WEB_LOGIN';
@@ -240,7 +240,7 @@ export default function App() {
             });
             // Open map view after login (not dashboard)
             setActiveTab('map');
-            localStorage.setItem('gis_active_tab', 'map');
+            localStorage.setItem(STORAGE_KEYS.GIS_ACTIVE_TAB, 'map');
             setIsAuthenticated(true);
           }}
         />
@@ -262,7 +262,7 @@ export default function App() {
         </div>
       )}
       {/* Portblair-style Header: dark blue, logo + title left, icon row right */}
-      <header className="bg-[#1e3a5f] border-b border-[#16304a] px-4 py-2.5 flex items-center justify-between shrink-0">
+      <header className="bg-[var(--brand-header)] border-b border-[var(--brand-header-border)] px-4 py-2.5 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center">
             <MapIcon className="w-5 h-5 text-white" />
@@ -389,14 +389,14 @@ export default function App() {
                   logoutMessage = SUCCESS.LOGGED_OUT_LOCALLY;
                 }
 
-                localStorage.removeItem('auth_token');
-                localStorage.removeItem('auth_email');
-                localStorage.removeItem('auth_username');
-                localStorage.removeItem('auth_role');
-                localStorage.removeItem('auth_privileges');
-                localStorage.removeItem('auth_assigned_areas');
-                localStorage.removeItem('auth_login_log_id');
-                localStorage.removeItem('gis_active_tab');
+                localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+                localStorage.removeItem(STORAGE_KEYS.AUTH_EMAIL);
+                localStorage.removeItem(STORAGE_KEYS.AUTH_USERNAME);
+                localStorage.removeItem(STORAGE_KEYS.AUTH_ROLE);
+                localStorage.removeItem(STORAGE_KEYS.AUTH_PRIVILEGES);
+                localStorage.removeItem(STORAGE_KEYS.AUTH_ASSIGNED_AREAS);
+                localStorage.removeItem(STORAGE_KEYS.AUTH_LOGIN_LOG_ID);
+                localStorage.removeItem(STORAGE_KEYS.GIS_ACTIVE_TAB);
                 setUserEmail(null);
                 setDashboardData(null);
                 setDashboardError(null);
@@ -447,3 +447,4 @@ export default function App() {
     </div>
   );
 }
+

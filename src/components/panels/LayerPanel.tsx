@@ -372,12 +372,12 @@ export default function LayerPanel({
                                 feature.id}
                             </span>
                             <Badge variant="outline" className="text-[10px] uppercase tracking-wide">
-                              Boundary
+                              {LAYER_PANEL.BOUNDARY_BADGE}
                             </Badge>
                           </div>
                           {feature.area && (
                             <div className="text-[11px] text-slate-500 mt-1">
-                              Approx. area coverage {feature.area.toFixed(0)} m²
+                              {LAYER_PANEL.APPROX_AREA_COVERAGE} {feature.area.toFixed(0)} m²
                             </div>
                           )}
                         </button>

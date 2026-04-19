@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { loginUser, type LoginApiResponse } from '../../api/config/loginapi';
 import { saveOfflineLoginRecord, tryOfflineLogin } from '../../utils/offlineAuth';
 import { Mail, Lock, FileText, Eye, EyeOff } from 'lucide-react';
-import { AUTH, A11Y, PLACEHOLDERS } from '../../constants/strings';
+import { AUTH, A11Y, PLACEHOLDERS, STORAGE_KEYS } from '../../constants/strings';
 
 interface LoginPageProps {
   onLoginSuccess: (tokenOrUser: any, email: string) => void;
@@ -71,22 +71,22 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
       await saveOfflineLoginRecord(trimmedEmail, trimmedPassword, result);
 
       if (result.token) {
-        localStorage.setItem('auth_token', result.token);
+        localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, result.token);
       }
       if (result.username != null) {
-        localStorage.setItem('auth_username', result.username);
+        localStorage.setItem(STORAGE_KEYS.AUTH_USERNAME, result.username);
       }
       if (result.role != null) {
-        localStorage.setItem('auth_role', result.role);
+        localStorage.setItem(STORAGE_KEYS.AUTH_ROLE, result.role);
       }
       if (Array.isArray(result.privileges)) {
-        localStorage.setItem('auth_privileges', JSON.stringify(result.privileges));
+        localStorage.setItem(STORAGE_KEYS.AUTH_PRIVILEGES, JSON.stringify(result.privileges));
       }
       if (Array.isArray(result.assignedAreas)) {
-        localStorage.setItem('auth_assigned_areas', JSON.stringify(result.assignedAreas));
+        localStorage.setItem(STORAGE_KEYS.AUTH_ASSIGNED_AREAS, JSON.stringify(result.assignedAreas));
       }
       if (result.loginLogId != null) {
-        localStorage.setItem('auth_login_log_id', String(result.loginLogId));
+        localStorage.setItem(STORAGE_KEYS.AUTH_LOGIN_LOG_ID, String(result.loginLogId));
       }
 
       onLoginSuccess(result, result.username ?? email);
@@ -103,21 +103,21 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
         const offlineResult = await tryOfflineLogin(trimmedEmail, trimmedPassword);
         if (offlineResult?.token) {
           if (offlineResult.username != null) {
-            localStorage.setItem('auth_username', offlineResult.username);
+            localStorage.setItem(STORAGE_KEYS.AUTH_USERNAME, offlineResult.username);
           }
           if (offlineResult.role != null) {
-            localStorage.setItem('auth_role', offlineResult.role);
+            localStorage.setItem(STORAGE_KEYS.AUTH_ROLE, offlineResult.role);
           }
           if (Array.isArray(offlineResult.privileges)) {
-            localStorage.setItem('auth_privileges', JSON.stringify(offlineResult.privileges));
+            localStorage.setItem(STORAGE_KEYS.AUTH_PRIVILEGES, JSON.stringify(offlineResult.privileges));
           }
           if (Array.isArray(offlineResult.assignedAreas)) {
-            localStorage.setItem('auth_assigned_areas', JSON.stringify(offlineResult.assignedAreas));
+            localStorage.setItem(STORAGE_KEYS.AUTH_ASSIGNED_AREAS, JSON.stringify(offlineResult.assignedAreas));
           }
           if (offlineResult.loginLogId != null) {
-            localStorage.setItem('auth_login_log_id', String(offlineResult.loginLogId));
+            localStorage.setItem(STORAGE_KEYS.AUTH_LOGIN_LOG_ID, String(offlineResult.loginLogId));
           }
-          localStorage.setItem('auth_token', offlineResult.token);
+          localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, offlineResult.token);
           toast.success(AUTH.OFFLINE_LOGIN_SUCCESS);
           onLoginSuccess(offlineResult, offlineResult.username ?? trimmedEmail);
           return;

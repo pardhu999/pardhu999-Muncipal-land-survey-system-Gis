@@ -41,7 +41,7 @@ import {
 import { Card, CardContent } from '../ui/card';
 import { createUser, getUsers, updateUserStatus, resetUserPassword, deleteUser, updateUser, getUserLoginLogs, type UserLoginLogItem } from '../../api/config/Userapi';
 import { hasPrivilege, getFriendlyApiError } from '../../constants/api';
-import { USER, USER_EXTENDED, COMMON, NOTIFICATIONS, TOOLTIPS, PLACEHOLDERS, USER_VIEW, ROLES_LIST, ERRORS } from '../../constants/strings';
+import { USER, USER_EXTENDED, COMMON, NOTIFICATIONS, TOOLTIPS, PLACEHOLDERS, USER_VIEW, ROLES_LIST, ERRORS, USER_TABLE } from '../../constants/strings';
 
 export interface UserRow {
   id: string;
@@ -532,7 +532,7 @@ export default function UserView() {
             {exportingLogs ? COMMON.EXPORTING : COMMON.EXPORT}
           </Button>
           <div className="text-sm text-slate-700">
-            <span className="font-medium">User</span>
+            <span className="font-medium">{USER.TITLE}</span>
           </div>
           {canCreateUser && (
             <Button
@@ -845,23 +845,23 @@ export default function UserView() {
                               {isLoggedOut ? <LogOut className="h-5 w-5" /> : <LogIn className="h-5 w-5" />}
                             </div>
                             <div className="space-y-1">
-                              <p className="text-base font-semibold text-slate-800">Login Activity</p>
+                              <p className="text-base font-semibold text-slate-800">{USER_EXTENDED.LOGIN_ACTIVITY}</p>
                               <div className="grid gap-1 text-sm text-slate-700">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-medium text-slate-500">Name</span>
+                                  <span className="text-xs font-medium text-slate-500">{USER_TABLE.NAME}</span>
                                   <span>{selectedLogsUser?.name || '—'}</span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-medium text-slate-500">Username</span>
+                                  <span className="text-xs font-medium text-slate-500">{USER_TABLE.USER_NAME}</span>
                                   <span>{log.username || '—'}</span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-medium text-slate-500">Device Status</span>
+                                  <span className="text-xs font-medium text-slate-500">{USER_EXTENDED.DEVICE_STATUS}</span>
                                   <span>{log.deviceStatus || '—'}</span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-medium text-slate-500">IMEI</span>
-                                  <span>{log.imeiNumber || 'N/A'}</span>
+                                  <span className="text-xs font-medium text-slate-500">{USER_EXTENDED.IMEI}</span>
+                                  <span>{log.imeiNumber || USER_EXTENDED.N_A}</span>
                                 </div>
                               </div>
                             </div>
@@ -870,12 +870,12 @@ export default function UserView() {
                           <div className="grid gap-2 text-sm text-slate-700 sm:min-w-[260px]">
                             <div className="flex items-center gap-2">
                               <Clock3 className="h-4 w-4 text-slate-400" />
-                              <span className="text-xs font-medium text-slate-500">Login Time</span>
+                              <span className="text-xs font-medium text-slate-500">{USER_EXTENDED.LOGIN_TIME}</span>
                               <span>{formatLogDateTime(log.loginTime)}</span>
                             </div>
                             <div className="flex items-center gap-2">
                               <Clock3 className="h-4 w-4 text-slate-400" />
-                              <span className="text-xs font-medium text-slate-500">Logout Time</span>
+                              <span className="text-xs font-medium text-slate-500">{USER_EXTENDED.LOGOUT_TIME}</span>
                               <span>{formatLogDateTime(log.logoutTime)}</span>
                             </div>
                           </div>
@@ -888,9 +888,9 @@ export default function UserView() {
             ) : (
               <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
                 <ClipboardList className="mx-auto mb-3 h-10 w-10 text-slate-400" />
-                <p className="text-sm font-medium text-slate-700">No login logs available</p>
+                <p className="text-sm font-medium text-slate-700">{USER_EXTENDED.NO_LOGIN_LOGS}</p>
                 <p className="mt-1 text-sm text-slate-500">
-                  User login and logout records will be shown here in punch-in and punch-out style.
+                  {USER_EXTENDED.LOGIN_LOGS_DESC}
                 </p>
               </div>
             )}
@@ -914,16 +914,16 @@ export default function UserView() {
           <Table>
             <TableHeader>
               <TableRow className="bg-slate-50 hover:bg-slate-50">
-                <TableHead className="font-medium text-slate-700">Name</TableHead>
-                <TableHead className="font-medium text-slate-700">User Name</TableHead>
-                <TableHead className="font-medium text-slate-700">Role</TableHead>
-                <TableHead className="font-medium text-slate-700">Email Id</TableHead>
-                <TableHead className="font-medium text-slate-700">Contact No</TableHead>
-                <TableHead className="font-medium text-slate-700">Created At</TableHead>
-                <TableHead className="font-medium text-slate-700">Created By</TableHead>
-                <TableHead className="font-medium text-slate-700">Status</TableHead>
-                <TableHead className="font-medium text-slate-700">Online St...</TableHead>
-                <TableHead className="font-medium text-slate-700 text-right">Action</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.NAME}</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.USER_NAME}</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.ROLE}</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.EMAIL_ID}</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.CONTACT_NO}</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.CREATED_AT}</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.CREATED_BY}</TableHead>
+                <TableHead className="font-medium text-slate-700">{COMMON.STATUS}</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.ONLINE_STATUS}</TableHead>
+                <TableHead className="font-medium text-slate-700 text-right">{USER_TABLE.ACTION}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1035,17 +1035,17 @@ export default function UserView() {
       <AlertDialog open={!!logoutConfirmUser} onOpenChange={(open) => { if (!open) setLogoutConfirmUser(null); }}>
         <AlertDialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-lg font-semibold text-slate-800">Confirmation</AlertDialogTitle>
+            <AlertDialogTitle className="text-lg font-semibold text-slate-800">{USER_EXTENDED.CONFIRMATION}</AlertDialogTitle>
             <AlertDialogDescription className="text-sm text-slate-600">
-              You are about to perform an action that will log this user out from their current device. Please confirm if you wish to proceed.
+              {USER_EXTENDED.LOGOUT_CONFIRM}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-row gap-2 justify-end sm:justify-end">
             <AlertDialogCancel className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50">
-              No
+              {COMMON.NO}
             </AlertDialogCancel>
             <AlertDialogAction onClick={handleLogoutConfirmYes} className="bg-blue-600 hover:bg-blue-700 text-white">
-              Yes
+              {COMMON.YES}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1055,9 +1055,9 @@ export default function UserView() {
       <AlertDialog open={!!statusConfirmUser} onOpenChange={(open) => { if (!open) setStatusConfirmUser(null); }}>
         <AlertDialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-lg font-semibold text-slate-800">Confirmation</AlertDialogTitle>
+            <AlertDialogTitle className="text-lg font-semibold text-slate-800">{USER_EXTENDED.CONFIRMATION}</AlertDialogTitle>
             <AlertDialogDescription className="text-sm text-slate-600">
-              Are you sure you want to proceed?
+              {USER_EXTENDED.STATUS_CHANGE_CONFIRM}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-row gap-2 justify-end sm:justify-end">
@@ -1065,13 +1065,13 @@ export default function UserView() {
               className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
               onClick={() => void handleStatusConfirm(false)}
             >
-              No
+              {COMMON.NO}
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={() => void handleStatusConfirm(true)}
               className="bg-blue-600 hover:bg-blue-700 text-white"
             >
-              Yes
+              {COMMON.YES}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1081,9 +1081,9 @@ export default function UserView() {
       <AlertDialog open={!!deleteConfirmUser} onOpenChange={(open) => { if (!open) { setDeleteConfirmUser(null); setDeleteError(null); } }}>
         <AlertDialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-lg font-semibold text-slate-800">Delete User</AlertDialogTitle>
+            <AlertDialogTitle className="text-lg font-semibold text-slate-800">{USER_EXTENDED.DELETE_USER_TITLE}</AlertDialogTitle>
             <AlertDialogDescription className="text-sm text-slate-600">
-              Are you sure you want to delete this user? This action cannot be undone.
+              {USER_EXTENDED.DELETE_USER_CONFIRM}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {deleteError && (
@@ -1091,7 +1091,7 @@ export default function UserView() {
           )}
           <AlertDialogFooter className="flex-row gap-2 justify-end sm:justify-end">
             <AlertDialogCancel className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50" disabled={deleteLoading}>
-              No
+              {COMMON.NO}
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={() => void handleDeleteConfirmYes()}

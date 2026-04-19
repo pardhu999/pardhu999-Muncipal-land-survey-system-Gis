@@ -11,7 +11,7 @@ import type { DateRange } from 'react-day-picker';
 import type { DashboardResponse } from '../../../api/config/Dashboardapi';
 import type L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { DASHBOARD_FILTERS, DASHBOARD_CHARTS, TOOLTIPS, CHART_LABELS, FEATURE_LABELS } from '../../../constants/strings';
+import { DASHBOARD_FILTERS, DASHBOARD_CHARTS, TOOLTIPS, CHART_LABELS, FEATURE_LABELS, STORAGE_KEYS, GEOCODER, FALLBACK_CHART } from '../../../constants/strings';
 
 function formatDateRange(range: DateRange | undefined): string {
   if (!range?.from) return DASHBOARD_FILTERS.DATE_RANGE_FORMAT;
@@ -27,13 +27,13 @@ const CARD_BG = '#ffffff';
 
 // Fallback bar chart data (API does not provide time-series)
 const BAR_DATA = [
-  { name: 'Mar 6', value: 120 },
-  { name: 'Mar 7', value: 80 },
-  { name: 'Mar 8', value: 160 },
-  { name: 'Mar 9', value: 90 },
-  { name: 'Mar 10', value: 140 },
-  { name: 'Mar 11', value: 110 },
-  { name: 'Mar 12', value: 70 },
+  { name: FALLBACK_CHART.DAY_1, value: 120 },
+  { name: FALLBACK_CHART.DAY_2, value: 80 },
+  { name: FALLBACK_CHART.DAY_3, value: 160 },
+  { name: FALLBACK_CHART.DAY_4, value: 90 },
+  { name: FALLBACK_CHART.DAY_5, value: 140 },
+  { name: FALLBACK_CHART.DAY_6, value: 110 },
+  { name: FALLBACK_CHART.DAY_7, value: 70 },
 ];
 
 function formatStat(value: number | null | undefined): string {
@@ -66,7 +66,7 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
   const [dateRange, setDateRange] = useState<DateRange | undefined>(() => {
     if (typeof window !== 'undefined') {
       try {
-        const stored = window.localStorage.getItem('dashboard_query');
+        const stored = window.localStorage.getItem(STORAGE_KEYS.DASHBOARD_QUERY);
         if (stored) {
           const parsed = JSON.parse(stored) as { fromDate?: string; toDate?: string };
           const from = parsed.fromDate ? new Date(parsed.fromDate) : undefined;
@@ -209,13 +209,13 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
     // Later you can remove this and call your own ward/circle APIs.
     try {
       setIsLocating(true);
-      const query = encodeURIComponent(`${raw}, Port Blair`);
-      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${query}`;
+      const query = encodeURIComponent(`${raw}${GEOCODER.CITY_SUFFIX}`);
+      const url = `${GEOCODER.NOMINATIM_URL}?format=json&limit=1&q=${query}`;
       const res = await fetch(url, {
         method: 'GET',
         headers: { accept: 'application/json' },
       });
-      if (!res.ok) throw new Error('Unable to locate. Try a different name.');
+      if (!res.ok) throw new Error(GEOCODER.UNABLE_TO_LOCATE_ERROR);
       const json = (await res.json()) as Array<any>;
       if (!Array.isArray(json) || json.length === 0) {
         setLocateMsg(DASHBOARD_FILTERS.NOT_FOUND);

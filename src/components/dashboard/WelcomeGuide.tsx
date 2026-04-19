@@ -100,7 +100,7 @@ export default function WelcomeGuide({ isOpen, onClose }: WelcomeGuideProps) {
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-orange-600 mt-0.5">•</span>
-                <span><strong>Edit Mode:</strong> {DASHBOARD.NOTE_EDIT_MODE}</span>
+                <span>{DASHBOARD.NOTE_EDIT_MODE}</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-blue-600 mt-0.5">•</span>

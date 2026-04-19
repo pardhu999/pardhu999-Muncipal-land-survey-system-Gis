@@ -7,7 +7,7 @@ import { Label } from '../ui/label';
 import { ScrollArea } from '../ui/scroll-area';
 import { CheckCircle2, XCircle, Clock, MapPin, Building2, Home, Edit, RotateCcw, Shield, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
-import { QAQC, COMMON, FORM, TOOLTIPS, ERRORS, QAQC_VIEW } from '../../constants/strings';
+import { QAQC, COMMON, FORM, TOOLTIPS, ERRORS, QAQC_VIEW, QAQC_ITEM_CARD, QAQC_SYSTEM } from '../../constants/strings';
 
 import { Feature } from '../types';
 
@@ -70,7 +70,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
         ? {
           ...f,
           status: 'approved' as const,
-          qaqc_approved_by: 'QA Manager',
+          qaqc_approved_by: QAQC_SYSTEM.QA_MANAGER,
           qaqc_approved_at: new Date().toISOString(),
           qaqc_remarks: reviewComment || undefined,
         }
@@ -106,7 +106,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
           ...f,
           status: 'rejected' as const,
           qaqc_remarks: reviewComment,
-          qaqc_approved_by: 'QA Manager',
+          qaqc_approved_by: QAQC_SYSTEM.QA_MANAGER,
           qaqc_approved_at: new Date().toISOString(),
         }
         : f
@@ -136,7 +136,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
             properties: {
               ...f.properties,
               updated_at: new Date().toISOString(),
-              updated_by: f.properties.created_by || 'John Surveyor'
+              updated_by: f.properties.created_by || QAQC_SYSTEM.DEFAULT_SURVEYOR
             }
           }
           : f
@@ -159,7 +159,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
             properties: {
               ...f.properties,
               updated_at: new Date().toISOString(),
-              updated_by: f.properties.created_by || 'John Surveyor'
+              updated_by: f.properties.created_by || QAQC_SYSTEM.DEFAULT_SURVEYOR
             }
           }
           : f
@@ -192,13 +192,13 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'pending_qaqc':
-        return <Badge variant="secondary" className="text-xs">Pending</Badge>;
+        return <Badge variant="secondary" className="text-xs">{COMMON.PENDING}</Badge>;
       case 'approved':
-        return <Badge className="text-xs bg-green-600">Approved</Badge>;
+        return <Badge className="text-xs bg-green-600">{COMMON.APPROVED}</Badge>;
       case 'rejected':
-        return <Badge variant="destructive" className="text-xs">Rejected</Badge>;
+        return <Badge variant="destructive" className="text-xs">{COMMON.REJECTED}</Badge>;
       default:
-        return <Badge variant="outline" className="text-xs">Draft</Badge>;
+        return <Badge variant="outline" className="text-xs">{COMMON.DRAFT}</Badge>;
     }
   };
 
@@ -238,11 +238,11 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
             {item.type === 'parcel' && !boundary && (
               <>
                 <div className="flex justify-between">
-                  <span className="text-xs">Colony:</span>
-                  <span className="text-xs">{item.properties.colony || 'N/A'}</span>
+                  <span className="text-xs">{QAQC_ITEM_CARD.COLONY}</span>
+                  <span className="text-xs">{item.properties.colony || QAQC_ITEM_CARD.N_A}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-xs">Area:</span>
+                  <span className="text-xs">{QAQC_ITEM_CARD.AREA}</span>
                   <span className="text-xs">{item.area?.toFixed(2)} m²</span>
                 </div>
               </>
@@ -250,15 +250,15 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
             {item.type === 'building' && (
               <>
                 <div className="flex justify-between">
-                  <span className="text-xs">Name:</span>
-                  <span className="text-xs">{item.properties.building_name || 'Unnamed'}</span>
+                  <span className="text-xs">{QAQC_ITEM_CARD.NAME}</span>
+                  <span className="text-xs">{item.properties.building_name || QAQC_ITEM_CARD.UNNAMED}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-xs">Area:</span>
+                  <span className="text-xs">{QAQC_ITEM_CARD.AREA}</span>
                   <span className="text-xs">{item.area?.toFixed(2) || '0.00'} m²</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-xs">Floors:</span>
+                  <span className="text-xs">{QAQC_ITEM_CARD.FLOORS}</span>
                   <span className="text-xs">{item.properties.no_of_floors_excluding_ground_cellar || 0}</span>
                 </div>
               </>
@@ -266,11 +266,11 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
             {boundary && (
               <>
                 <div className="flex justify-between">
-                  <span className="text-xs">Layer:</span>
+                  <span className="text-xs">{QAQC_ITEM_CARD.LAYER}</span>
                   <span className="text-xs">{QAQC_VIEW.ZONE_SECTOR_BOUNDARY}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-xs">Vertices:</span>
+                  <span className="text-xs">{QAQC_ITEM_CARD.VERTICES}</span>
                   <span className="text-xs">
                     {item.geometry?.length || item.latLngGeometry?.length || 0}
                   </span>
@@ -431,7 +431,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                     <div>
                       <span className="text-slate-500">{QAQC_VIEW.SUBMITTED_BY}</span>
                       <span className="ml-2 text-slate-700">
-                        {selectedFeature.properties.created_by || 'System'}
+                        {selectedFeature.properties.created_by || QAQC_ITEM_CARD.N_A}
                       </span>
                     </div>
                     <div>
@@ -439,7 +439,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                       <span className="ml-2 text-slate-700">
                         {selectedFeature.properties.updated_at
                           ? new Date(selectedFeature.properties.updated_at).toLocaleString()
-                          : 'N/A'}
+                          : QAQC_ITEM_CARD.N_A}
                       </span>
                     </div>
                   </div>
@@ -466,19 +466,19 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                         <>
                           <div>
                             <Label className="text-xs text-slate-500">{QAQC_VIEW.PARCEL_TYPE_LABEL}</Label>
-                            <div className="mt-1 text-sm text-slate-700">{selectedFeature.properties.parcel_type || 'N/A'}</div>
+                            <div className="mt-1 text-sm text-slate-700">{selectedFeature.properties.parcel_type || QAQC_ITEM_CARD.N_A}</div>
                           </div>
                           <div>
                             <Label className="text-xs text-slate-500">{QAQC_VIEW.COLONY_LABEL}</Label>
-                            <div className="mt-1 text-sm text-slate-700">{selectedFeature.properties.colony || 'N/A'}</div>
+                            <div className="mt-1 text-sm text-slate-700">{selectedFeature.properties.colony || QAQC_ITEM_CARD.N_A}</div>
                           </div>
                           <div>
                             <Label className="text-xs text-slate-500">{QAQC_VIEW.ZONE_LABEL}</Label>
-                            <div className="mt-1 text-sm text-slate-700">{selectedFeature.properties.zone || 'N/A'}</div>
+                            <div className="mt-1 text-sm text-slate-700">{selectedFeature.properties.zone || QAQC_ITEM_CARD.N_A}</div>
                           </div>
                           <div>
                             <Label className="text-xs text-slate-500">{QAQC_VIEW.WARD_LABEL}</Label>
-                            <div className="mt-1 text-sm text-slate-700">{selectedFeature.properties.ward || 'N/A'}</div>
+                            <div className="mt-1 text-sm text-slate-700">{selectedFeature.properties.ward || QAQC_ITEM_CARD.N_A}</div>
                           </div>
                         </>
                       )}
@@ -486,11 +486,11 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                         <>
                           <div>
                             <Label className="text-xs text-slate-500">{QAQC_VIEW.BUILDING_NAME_LABEL}</Label>
-                            <div className="mt-1 text-sm text-slate-700">{selectedFeature.properties.building_name || 'Unnamed'}</div>
+                            <div className="mt-1 text-sm text-slate-700">{selectedFeature.properties.building_name || QAQC_ITEM_CARD.UNNAMED}</div>
                           </div>
                           <div>
                             <Label className="text-xs text-slate-500">{QAQC_VIEW.BUILDING_TYPE_LABEL}</Label>
-                            <div className="mt-1 text-sm text-slate-700">{selectedFeature.properties.building_type || 'N/A'}</div>
+                            <div className="mt-1 text-sm text-slate-700">{selectedFeature.properties.building_type || QAQC_ITEM_CARD.N_A}</div>
                           </div>
                           <div>
                             <Label className="text-xs text-slate-500">{QAQC_VIEW.FLOORS_LABEL}</Label>
@@ -507,7 +507,7 @@ export default function QAQCView({ features, onFeaturesChange, onEditFeature }: 
                           <div>
                             <Label className="text-xs text-slate-500">{QAQC_VIEW.BOUNDARY_NAME_LABEL}</Label>
                             <div className="mt-1 text-sm text-slate-700">
-                              {selectedFeature.properties.name || selectedFeature.properties.parcel_id || 'Unnamed boundary'}
+                              {selectedFeature.properties.name || selectedFeature.properties.parcel_id || QAQC_VIEW.UNNAMED}
                             </div>
                           </div>
                           <div>

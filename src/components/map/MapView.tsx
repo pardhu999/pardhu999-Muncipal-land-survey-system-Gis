@@ -52,7 +52,7 @@ import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } fro
 import { getPortionsByFloor, updatePortion, uploadPortionAttachments, uploadPortionVideo, type PortionDetailsResponse, type PortionPayload, type PortionUploadAttachmentsParams } from '../../api/config/Portionapi';
 import { getOpenLands, getOpenLandById, updateOpenLand, uploadOpenLandMedia, deleteOpenLand, type OpenLandData, type OpenLandRecord } from '../../api/config/openlandapi';
 import { getAuthHeaders, getFriendlyApiError } from '../../constants/api';
-import { A11Y, PLACEHOLDERS, TOOLTIPS, TOAST, UI_STATE, ALERT } from '../../constants/strings';
+import { A11Y, PLACEHOLDERS, TOOLTIPS, TOAST, UI_STATE, ALERT, MAP_PROPERTY_LABELS, ERRORS, CONFIRM, COMMON, SPATIAL_PANEL, PROPERTY_DIALOG, MAP_DIALOGS, BUILDING_EXTRA_LABELS, PROPERTY_PLACEHOLDERS, PREVIEW_ERRORS, STORAGE_KEYS, LAYER_DEFAULTS, BRAND_COLORS } from '../../constants/strings';
 import { isPointInPolygonLatLng } from '../../utils/geometry';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -60,133 +60,132 @@ import { toast } from 'sonner';
 
 /** Map API keys to full display names for Property Details modal */
 const PARCEL_FIELD_LABELS: Record<string, string> = {
-  pclId: 'Parcel ID',
-  locality: 'Locality',
-  revWard: 'Revenue Ward',
-  zoneNo: 'Zone No',
-  landType: 'Land Type',
-  photoId: 'Photo Id',
-  tpltAr: 'Total Plot Area',
-  rdName: 'Road Name',
-  pinCode: 'PIN Code',
-  govtType: 'Government Type',
-  deptName: 'Department Name',
-  landmark: 'Landmark',
-  latitude: 'Latitude',
-  longitude: 'Longitude',
-  ulbCode: 'ULB Code',
-  timeSt: 'Time Stamp',
-  landStype: 'Land Subtype',
-  gisId: 'GIS Id',
-  prpUsg: 'Property Usage',
-  surveyNo: 'Survey Number',
-  eleWard: 'Election Ward',
-  oldHNo: 'Old House Number',
-  newHNo: 'New House Number',
-  plotNo: 'Plot No',
-  unauth: 'Unauthorised',
-  othDep: 'Other Department',
+  pclId: MAP_PROPERTY_LABELS.PCL_ID,
+  locality: MAP_PROPERTY_LABELS.LOCALITY,
+  revWard: MAP_PROPERTY_LABELS.REV_WARD,
+  zoneNo: MAP_PROPERTY_LABELS.ZONE_NO,
+  landType: MAP_PROPERTY_LABELS.LAND_TYPE,
+  photoId: MAP_PROPERTY_LABELS.PHOTO_ID,
+  tpltAr: MAP_PROPERTY_LABELS.TPLT_AR,
+  rdName: MAP_PROPERTY_LABELS.RD_NAME,
+  pinCode: MAP_PROPERTY_LABELS.PIN_CODE,
+  govtType: MAP_PROPERTY_LABELS.GOVT_TYPE,
+  deptName: MAP_PROPERTY_LABELS.DEPT_NAME,
+  landmark: MAP_PROPERTY_LABELS.LANDMARK,
+  latitude: MAP_PROPERTY_LABELS.LATITUDE,
+  longitude: MAP_PROPERTY_LABELS.LONGITUDE,
+  ulbCode: MAP_PROPERTY_LABELS.ULB_CODE,
+  timeSt: MAP_PROPERTY_LABELS.TIME_ST,
+  landStype: MAP_PROPERTY_LABELS.LAND_STYPE,
+  gisId: MAP_PROPERTY_LABELS.GIS_ID,
+  prpUsg: MAP_PROPERTY_LABELS.PRP_USG,
+  surveyNo: MAP_PROPERTY_LABELS.SURVEY_NO,
+  eleWard: MAP_PROPERTY_LABELS.ELE_WARD,
+  oldHNo: MAP_PROPERTY_LABELS.OLD_H_NO,
+  newHNo: MAP_PROPERTY_LABELS.NEW_H_NO,
+  plotNo: MAP_PROPERTY_LABELS.PLOT_NO,
+  unauth: MAP_PROPERTY_LABELS.UNAUTH,
+  othDep: MAP_PROPERTY_LABELS.OTH_DEP,
 };
 
 const BUILDING_FIELD_LABELS: Record<string, string> = {
-  // API keys (camelCase) → full names matching BuildingForm labels
-  bldId: 'Building ID',
-  bldType: 'Building Type',
-  bldName: 'Building Name',
-  bldHgt: 'Building Height',
-  bldAge: 'Building Age',
-  buildingId: 'Building Id',
-  buildingHouseNumber: 'Building House Number',
-  buildingName: 'Building Name',
-  buildingType: 'Building Type',
-  buildingRowId: 'Building Row Id',
-  buildingPermissionCertificate: 'Building Permission Certificate',
-  buildingPermissionDate: 'Building Permission Date',
-  buildingPermissionNumber: 'Building Permission Number',
-  buildingPermitPhoto: 'Building Permit Photo',
-  pclId: 'Parcel ID',
-  parcelId: 'Parcel Id',
-  parcelRowId: 'Parcel Row Id',
-  parcelType: 'Parcel Type',
-  photoId: 'Photo Id',
-  tassmNo: 'Total Assessment Count',
-  tflor: 'Total Floors',
-  totpAr: 'Total Plinth Area (m²)',
-  liftF: 'Lift Facility',
-  parkFac: 'Parking Facility',
-  parkingAr: 'Parking Area (m²)',
-  ffFac: 'Fire Fighting Facility',
-  rwhs: 'Rain Water Harvesting System',
-  solar: 'Solar Panels',
-  powBu: 'Power Backup',
-  latitude: 'Latitude',
-  longitude: 'Longitude',
-  timeSt: 'Time Stamp',
-  distCode: 'District Code',
-  ulbCode: 'ULB Code',
-  gisId: 'GIS Id',
-  tpArGf: 'Total Plinth Area on Ground Floor (m²)',
-  tsRAr: 'Total Self Occupied Residential Area (m²)',
-  tsNrAr: 'Total Self Occupied Non-Residential Area (m²)',
-  sewCon: 'Sewerage Connection',
-  sewNo: 'Sewerage Number',
-  tnrAr: 'Total Non-Residential Area (m²)',
-  trar: 'Total Residential Area (m²)',
-  colony: 'Colony',
-  circle: 'Circle',
-  plotArea: 'Plot Area',
-  plotPicture: 'Plot Picture',
-  createdAt: 'Created At',
-  createdBy: 'Created By',
-  docketNo: 'Docket No',
-  facilitiesOfFireSafety: 'Facilities Of Fire Safety',
-  fireSafety: 'Fire Safety',
-  isParkingArea: 'Is Parking Area',
-  lift: 'Lift',
-  countOfLift: 'Count Of Lift',
-  noOfCellars: 'No Of Cellars',
-  noOfFloorsExcludingGroundCellar: 'No Of Floors Excluding Ground Cellar',
-  noOfFormCollected: 'No Of Form Collected',
-  numberOfPits: 'Number Of Pits',
-  numberOfProperties: 'Number Of Properties',
-  parkingArea: 'Parking Area',
-  parkingAreaDescription: 'Parking Area Description',
-  plantationArea: 'Plantation Area',
-  propertyStatus: 'Property Status',
+  bldId: MAP_PROPERTY_LABELS.BLD_ID,
+  bldType: MAP_PROPERTY_LABELS.BLD_TYPE,
+  bldName: MAP_PROPERTY_LABELS.BLD_NAME,
+  bldHgt: MAP_PROPERTY_LABELS.BLD_HGT,
+  bldAge: MAP_PROPERTY_LABELS.BLD_AGE,
+  buildingId: MAP_PROPERTY_LABELS.BLD_ID,
+  buildingHouseNumber: BUILDING_EXTRA_LABELS.BUILDING_HOUSE_NUMBER,
+  buildingName: MAP_PROPERTY_LABELS.BLD_NAME,
+  buildingType: MAP_PROPERTY_LABELS.BLD_TYPE,
+  buildingRowId: BUILDING_EXTRA_LABELS.BUILDING_ROW_ID,
+  buildingPermissionCertificate: BUILDING_EXTRA_LABELS.BUILDING_PERMISSION_CERTIFICATE,
+  buildingPermissionDate: BUILDING_EXTRA_LABELS.BUILDING_PERMISSION_DATE,
+  buildingPermissionNumber: BUILDING_EXTRA_LABELS.BUILDING_PERMISSION_NUMBER,
+  buildingPermitPhoto: BUILDING_EXTRA_LABELS.BUILDING_PERMIT_PHOTO,
+  pclId: MAP_PROPERTY_LABELS.PCL_ID,
+  parcelId: BUILDING_EXTRA_LABELS.PARCEL_ID_LABEL,
+  parcelRowId: BUILDING_EXTRA_LABELS.PARCEL_ROW_ID,
+  parcelType: BUILDING_EXTRA_LABELS.PARCEL_TYPE,
+  photoId: MAP_PROPERTY_LABELS.PHOTO_ID,
+  tassmNo: MAP_PROPERTY_LABELS.TASSM_NO,
+  tflor: MAP_PROPERTY_LABELS.TFLOR,
+  totpAr: MAP_PROPERTY_LABELS.TOTP_AR,
+  liftF: MAP_PROPERTY_LABELS.LIFT_F,
+  parkFac: MAP_PROPERTY_LABELS.PARK_FAC,
+  parkingAr: MAP_PROPERTY_LABELS.PARKING_AR,
+  ffFac: MAP_PROPERTY_LABELS.FF_FAC,
+  rwhs: MAP_PROPERTY_LABELS.RWHS,
+  solar: MAP_PROPERTY_LABELS.SOLAR,
+  powBu: MAP_PROPERTY_LABELS.POW_BU,
+  latitude: MAP_PROPERTY_LABELS.LATITUDE,
+  longitude: MAP_PROPERTY_LABELS.LONGITUDE,
+  timeSt: MAP_PROPERTY_LABELS.TIME_ST,
+  distCode: MAP_PROPERTY_LABELS.DIST_CODE,
+  ulbCode: MAP_PROPERTY_LABELS.ULB_CODE,
+  gisId: MAP_PROPERTY_LABELS.GIS_ID,
+  tpArGf: MAP_PROPERTY_LABELS.TP_AR_GF,
+  tsRAr: MAP_PROPERTY_LABELS.TS_R_AR,
+  tsNrAr: MAP_PROPERTY_LABELS.TS_NR_AR,
+  sewCon: MAP_PROPERTY_LABELS.SEW_CON,
+  sewNo: MAP_PROPERTY_LABELS.SEW_NO,
+  tnrAr: MAP_PROPERTY_LABELS.TNR_AR,
+  trar: MAP_PROPERTY_LABELS.TRAR,
+  colony: MAP_PROPERTY_LABELS.COLONY,
+  circle: MAP_PROPERTY_LABELS.CIRCLE,
+  plotArea: MAP_PROPERTY_LABELS.PLOT_AREA,
+  plotPicture: MAP_PROPERTY_LABELS.PLOT_PICTURE,
+  createdAt: MAP_PROPERTY_LABELS.CREATED_AT,
+  createdBy: MAP_PROPERTY_LABELS.CREATED_BY,
+  docketNo: MAP_PROPERTY_LABELS.DOCKET_NO,
+  facilitiesOfFireSafety: BUILDING_EXTRA_LABELS.FACILITIES_OF_FIRE_SAFETY,
+  fireSafety: MAP_PROPERTY_LABELS.FIRE_SAFETY,
+  isParkingArea: MAP_PROPERTY_LABELS.IS_PARKING_AREA,
+  lift: MAP_PROPERTY_LABELS.LIFT,
+  countOfLift: MAP_PROPERTY_LABELS.COUNT_OF_LIFT,
+  noOfCellars: MAP_PROPERTY_LABELS.NO_OF_CELLARS,
+  noOfFloorsExcludingGroundCellar: MAP_PROPERTY_LABELS.NO_OF_FLOORS,
+  noOfFormCollected: MAP_PROPERTY_LABELS.NO_OF_FORM_COLLECTED,
+  numberOfPits: MAP_PROPERTY_LABELS.NUMBER_OF_PITS,
+  numberOfProperties: MAP_PROPERTY_LABELS.NUMBER_OF_PROPERTIES,
+  parkingArea: MAP_PROPERTY_LABELS.PARKING_AREA,
+  parkingAreaDescription: MAP_PROPERTY_LABELS.PARKING_AREA_DESC,
+  plantationArea: MAP_PROPERTY_LABELS.PLANTATION_AREA,
+  propertyStatus: MAP_PROPERTY_LABELS.PROPERTY_STATUS,
 };
 
 /** Portion form: API keys → full display names (from user mapping) */
 const PORTION_FIELD_LABELS: Record<string, string> = {
-  portionId: 'Portion_ID',
-  pclId: 'Parcel_ID',
-  bldId: 'Building_ID',
-  assmNo: 'Assessment_No',
-  ownName: 'Owner Name',
-  waterUsg: 'WATER_USAGE',
-  wcnType: 'Water Connection Type',
-  wcnTapNo: 'Water Connection Number',
-  elcNo: 'Electric Connection Number',
-  floorNo: 'FLOOR_NO',
-  occSt: 'Occupancy Status',
-  consType: 'Construction Type',
-  flUse: 'Floor Usage',
-  flDet: 'Floor Details',
-  floorAr: 'Floor_Area',
-  mobNo: 'Mobile Number',
-  emailId: 'Mail_id',
-  photoId: 'Portion_Image',
-  photoId2: 'Portion_Image',
-  photoId3: 'Portion_Image',
-  photoId4: 'Portion_Image',
-  gisId: 'GIS Id',
-  guardian: 'GUARDIAN',
-  gender: 'GENDER',
-  oaadharNo: 'OAADHAR_NO',
-  tenName: 'Tenant Name',
-  buildPNo: 'Building Permission',
-  regDocNo: 'Registration Document Number',
-  regPlAr: 'Registration Plinth Area',
-  occDocNo: 'Occupancy Certificate Number',
+  portionId: MAP_PROPERTY_LABELS.PORTION_ID,
+  pclId: MAP_PROPERTY_LABELS.PCL_ID,
+  bldId: MAP_PROPERTY_LABELS.BLD_ID,
+  assmNo: MAP_PROPERTY_LABELS.ASSM_NO,
+  ownName: MAP_PROPERTY_LABELS.OWN_NAME,
+  waterUsg: MAP_PROPERTY_LABELS.WATER_USG,
+  wcnType: MAP_PROPERTY_LABELS.WCN_TYPE,
+  wcnTapNo: MAP_PROPERTY_LABELS.WCN_TAP_NO,
+  elcNo: MAP_PROPERTY_LABELS.ELC_NO,
+  floorNo: MAP_PROPERTY_LABELS.FLOOR_NO,
+  occSt: MAP_PROPERTY_LABELS.OCC_ST,
+  consType: MAP_PROPERTY_LABELS.CONS_TYPE,
+  flUse: MAP_PROPERTY_LABELS.FL_USE,
+  flDet: MAP_PROPERTY_LABELS.FL_DET,
+  floorAr: MAP_PROPERTY_LABELS.FLOOR_AR,
+  mobNo: MAP_PROPERTY_LABELS.MOB_NO,
+  emailId: MAP_PROPERTY_LABELS.EMAIL_ID,
+  photoId: MAP_PROPERTY_LABELS.PORTION_IMAGE,
+  photoId2: MAP_PROPERTY_LABELS.PORTION_IMAGE,
+  photoId3: MAP_PROPERTY_LABELS.PORTION_IMAGE,
+  photoId4: MAP_PROPERTY_LABELS.PORTION_IMAGE,
+  gisId: MAP_PROPERTY_LABELS.GIS_ID,
+  guardian: MAP_PROPERTY_LABELS.GUARDIAN,
+  gender: MAP_PROPERTY_LABELS.GENDER,
+  oaadharNo: MAP_PROPERTY_LABELS.OAADHAR_NO,
+  tenName: MAP_PROPERTY_LABELS.TEN_NAME,
+  buildPNo: MAP_PROPERTY_LABELS.BUILD_P_NO,
+  regDocNo: MAP_PROPERTY_LABELS.REG_DOC_NO,
+  regPlAr: MAP_PROPERTY_LABELS.REG_PL_AR,
+  occDocNo: MAP_PROPERTY_LABELS.OCC_DOC_NO,
 };
 
 const PROPERTY_DETAILS_LABELS: Record<string, string> = {
@@ -203,17 +202,17 @@ const PROPERTY_DETAILS_PLACEHOLDERS: Record<string, string> = {
   ...Object.fromEntries(
     Object.keys(BUILDING_FIELD_LABELS).map(k => [k, `Enter ${(BUILDING_FIELD_LABELS[k] || k).toLowerCase()}`])
   ),
-  buildingName: 'Enter building name',
-  bldName: 'Enter building name',
-  locality: 'Enter locality',
-  total_assessment_count: 'Enter total assessment count',
-  total_floors: 'Enter number of floors (G, -1, 1-99)',
-  building_height: 'Enter building height (m)',
-  latitude: 'Enter latitude',
-  longitude: 'Enter longitude',
-  photoId: 'Enter or upload photo ID',
-  parkingAr: 'Enter parking area (m²)',
-  sewNo: 'Enter sewerage number',
+  buildingName: PROPERTY_PLACEHOLDERS.BUILDING_NAME,
+  bldName: PROPERTY_PLACEHOLDERS.BUILDING_NAME,
+  locality: PROPERTY_PLACEHOLDERS.LOCALITY,
+  total_assessment_count: PROPERTY_PLACEHOLDERS.TOTAL_ASSESSMENT_COUNT,
+  total_floors: PROPERTY_PLACEHOLDERS.TOTAL_FLOORS,
+  building_height: PROPERTY_PLACEHOLDERS.BUILDING_HEIGHT,
+  latitude: PROPERTY_PLACEHOLDERS.LATITUDE,
+  longitude: PROPERTY_PLACEHOLDERS.LONGITUDE,
+  photoId: PROPERTY_PLACEHOLDERS.PHOTO_ID,
+  parkingAr: PROPERTY_PLACEHOLDERS.PARKING_AR,
+  sewNo: PROPERTY_PLACEHOLDERS.SEW_NO,
 };
 
 /** Keys that are read-only (IDs) in Property Details edit form */
@@ -241,9 +240,9 @@ interface MapViewProps {
 
 export default function MapView({ features, onFeaturesChange, selectedFeatureId, embedded = false }: MapViewProps) {
   const [layers, setLayers] = useState<Layer[]>([
-    { id: 'parcels', name: 'Parcels', visible: true, type: 'polygon', color: '#3b82f6' },
-    { id: 'buildings', name: 'Buildings', visible: true, type: 'polygon', color: '#f97316' },
-    { id: 'portions', name: 'Portions', visible: true, type: 'data', color: '#8b5cf6' }
+    { id: LAYER_DEFAULTS.PARCELS_ID, name: LAYER_DEFAULTS.PARCELS_NAME, visible: true, type: 'polygon', color: LAYER_DEFAULTS.PARCELS_COLOR },
+    { id: LAYER_DEFAULTS.BUILDINGS_ID, name: LAYER_DEFAULTS.BUILDINGS_NAME, visible: true, type: 'polygon', color: LAYER_DEFAULTS.BUILDINGS_COLOR },
+    { id: LAYER_DEFAULTS.PORTIONS_ID, name: LAYER_DEFAULTS.PORTIONS_NAME, visible: true, type: 'data', color: LAYER_DEFAULTS.PORTIONS_COLOR }
   ]);
   const [selectedFeature, setSelectedFeature] = useState<Feature | null>(null);
   const [drawMode, setDrawMode] = useState<DrawMode>(null);
@@ -253,7 +252,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [baseMap, setBaseMap] = useState<'osm' | 'satellite' | 'streets'>('osm');
   const [showWelcome, setShowWelcome] = useState(() => {
     // Show welcome guide only on first visit
-    return !localStorage.getItem('gis_welcome_seen');
+    return !localStorage.getItem(STORAGE_KEYS.GIS_WELCOME_SEEN);
   });
   const [showSubmissionDialog, setShowSubmissionDialog] = useState(false);
   const [submittedCount, setSubmittedCount] = useState(0);
@@ -545,7 +544,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         },
       });
       if (!response.ok) {
-        throw new Error('Failed to load image');
+        throw new Error(PREVIEW_ERRORS.FAILED_TO_LOAD_IMAGE);
       }
       const blob = await response.blob();
       const objectUrl = URL.createObjectURL(blob);
@@ -553,7 +552,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       setPhotoPreviewUrl(objectUrl);
     } catch (err) {
       console.error('Failed to load preview image', err);
-      setPhotoPreviewError('Unable to load image preview.');
+      setPhotoPreviewError(PREVIEW_ERRORS.UNABLE_TO_LOAD_IMAGE);
     } finally {
       setPhotoPreviewLoading(false);
     }
@@ -590,7 +589,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         },
       });
       if (!response.ok) {
-        throw new Error('Failed to load video');
+        throw new Error(PREVIEW_ERRORS.FAILED_TO_LOAD_VIDEO);
       }
       const blob = await response.blob();
       const objectUrl = URL.createObjectURL(blob);
@@ -598,7 +597,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       setVideoPreviewUrl(objectUrl);
     } catch (err) {
       console.error('Failed to load preview video', err);
-      setVideoPreviewError('Unable to load video preview.');
+      setVideoPreviewError(PREVIEW_ERRORS.UNABLE_TO_LOAD_VIDEO);
     } finally {
       setVideoPreviewLoading(false);
     }
@@ -2325,7 +2324,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   };
 
   const handleWelcomeClose = () => {
-    localStorage.setItem('gis_welcome_seen', 'true');
+    localStorage.setItem(STORAGE_KEYS.GIS_WELCOME_SEEN, 'true');
     setShowWelcome(false);
   };
 
@@ -2382,11 +2381,11 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       <AlertDialog open={openLandDeleteConfirmOpen} onOpenChange={setOpenLandDeleteConfirmOpen}>
         <AlertDialogContent className="sm:max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete open land?</AlertDialogTitle>
+            <AlertDialogTitle>{CONFIRM.DELETE_OPEN_LAND_TITLE}</AlertDialogTitle>
             <AlertDialogDescription className="mt-1">
               {selectedFeature && String(selectedFeature.type) === 'open_land'
-                ? `This will delete Open Land "${selectedFeature.properties?.openLandId || selectedFeature.id}". This action cannot be undone.`
-                : 'This action cannot be undone.'}
+                ? `${CONFIRM.DELETE_OPEN_LAND_MSG} "${selectedFeature.properties?.openLandId || selectedFeature.id}". ${CONFIRM.ACTION_CANNOT_BE_UNDONE}`
+                : CONFIRM.ACTION_CANNOT_BE_UNDONE}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {openLandDeleteError && (
@@ -2399,7 +2398,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               disabled={isOpenLandDeleting}
               onClick={() => setOpenLandDeleteConfirmOpen(false)}
             >
-              Cancel
+              {COMMON.CANCEL}
             </Button>
             <Button
               type="button"
@@ -2429,7 +2428,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 }
               }}
             >
-              {isOpenLandDeleting ? 'Deleting…' : 'Delete'}
+              {isOpenLandDeleting ? COMMON.DELETING : COMMON.DELETE}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2439,11 +2438,11 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       <AlertDialog open={parcelDeleteConfirmOpen} onOpenChange={setParcelDeleteConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Parcel</AlertDialogTitle>
+            <AlertDialogTitle>{CONFIRM.DELETE_PARCEL_TITLE}</AlertDialogTitle>
             <AlertDialogDescription>
               {infoPopupFeature?.type === 'parcel'
-                ? `This will permanently delete Parcel "${parcelInfoDetails?.pclId || infoPopupFeature.id}". This action cannot be undone.`
-                : 'This action cannot be undone.'}
+                ? `${CONFIRM.DELETE_PARCEL_MSG} "${parcelInfoDetails?.pclId || infoPopupFeature.id}". ${CONFIRM.ACTION_CANNOT_BE_UNDONE}`
+                : CONFIRM.ACTION_CANNOT_BE_UNDONE}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {parcelDeleteError && (
@@ -2451,7 +2450,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           )}
           <AlertDialogFooter className="flex-col sm:flex-row gap-2">
             <Button type="button" variant="outline" disabled={isParcelDeleting} onClick={() => setParcelDeleteConfirmOpen(false)}>
-              Cancel
+              {COMMON.CANCEL}
             </Button>
             <Button
               type="button"
@@ -2471,13 +2470,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                   setSelectedFeature(null);
                   setParcelDeleteConfirmOpen(false);
                 } catch (err) {
-                  setParcelDeleteError(getFriendlyApiError(err, 'Unable to delete parcel. Please try again.'));
+                  setParcelDeleteError(getFriendlyApiError(err, CONFIRM.UNABLE_TO_DELETE_PARCEL));
                 } finally {
                   setIsParcelDeleting(false);
                 }
               }}
             >
-              {isParcelDeleting ? 'Deleting…' : 'Delete'}
+              {isParcelDeleting ? COMMON.DELETING : COMMON.DELETE}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2487,11 +2486,11 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       <AlertDialog open={buildingDeleteConfirmOpen} onOpenChange={setBuildingDeleteConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Building</AlertDialogTitle>
+            <AlertDialogTitle>{CONFIRM.DELETE_BUILDING_TITLE}</AlertDialogTitle>
             <AlertDialogDescription>
               {infoPopupFeature?.type === 'building'
-                ? `This will permanently delete Building "${buildingInfoDetails?.bldId || infoPopupFeature.id}". This action cannot be undone.`
-                : 'This action cannot be undone.'}
+                ? `${CONFIRM.DELETE_BUILDING_MSG} "${buildingInfoDetails?.bldId || infoPopupFeature.id}". ${CONFIRM.ACTION_CANNOT_BE_UNDONE}`
+                : CONFIRM.ACTION_CANNOT_BE_UNDONE}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {buildingDeleteError && (
@@ -2499,7 +2498,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           )}
           <AlertDialogFooter className="flex-col sm:flex-row gap-2">
             <Button type="button" variant="outline" disabled={isBuildingDeleting} onClick={() => setBuildingDeleteConfirmOpen(false)}>
-              Cancel
+              {COMMON.CANCEL}
             </Button>
             <Button
               type="button"
@@ -2519,13 +2518,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                   setSelectedFeature(null);
                   setBuildingDeleteConfirmOpen(false);
                 } catch (err) {
-                  setBuildingDeleteError(getFriendlyApiError(err, 'Unable to delete building. Please try again.'));
+                  setBuildingDeleteError(getFriendlyApiError(err, CONFIRM.UNABLE_TO_DELETE_BUILDING));
                 } finally {
                   setIsBuildingDeleting(false);
                 }
               }}
             >
-              {isBuildingDeleting ? 'Deleting…' : 'Delete'}
+              {isBuildingDeleting ? COMMON.DELETING : COMMON.DELETE}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2678,7 +2677,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             {/* Info popup card when user clicks parcel/building/open_land in info mode */}
             {infoPopupFeature && (infoPopupFeature.type === 'parcel' || infoPopupFeature.type === 'building' || String(infoPopupFeature.type) === 'open_land') && (
               <div className="absolute top-4 left-12 z-30 w-80 max-h-[70vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[var(--brand-header)] shrink-0">
                   <h3 className="font-semibold text-white text-sm truncate mr-2">
                     {infoPopupFeature.type === 'parcel' ? UI_STATE.PARCELS_INFO : infoPopupFeature.type === 'building' ? UI_STATE.BUILDING_INFO : UI_STATE.OPEN_LAND_INFO}
                   </h3>
@@ -2967,7 +2966,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             {/* Spatial Point info popup */}
             {clickedSpatialPoint && (
               <div className="absolute top-4 right-4 z-30 w-72 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f]">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[var(--brand-header)]">
                   <h3 className="font-semibold text-white text-sm truncate pr-2">{clickedSpatialPoint.fieldName}</h3>
                   <button
                     type="button"
@@ -2980,26 +2979,26 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 </div>
                 <div className="p-3 space-y-2 text-xs">
                   <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
-                    <span className="text-slate-500 shrink-0">ID</span>
+                    <span className="text-slate-500 shrink-0">{SPATIAL_PANEL.ID}</span>
                     <span className="text-slate-800">{clickedSpatialPoint.id}</span>
                   </div>
                   {clickedSpatialPoint.description && (
                     <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
-                      <span className="text-slate-500 shrink-0">Description</span>
+                      <span className="text-slate-500 shrink-0">{SPATIAL_PANEL.DESCRIPTION}</span>
                       <span className="text-slate-800 text-right">{clickedSpatialPoint.description}</span>
                     </div>
                   )}
                   <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
-                    <span className="text-slate-500 shrink-0">Latitude</span>
+                    <span className="text-slate-500 shrink-0">{SPATIAL_PANEL.LATITUDE}</span>
                     <span className="text-slate-800 font-mono">{clickedSpatialPoint.latitude}</span>
                   </div>
                   <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
-                    <span className="text-slate-500 shrink-0">Longitude</span>
+                    <span className="text-slate-500 shrink-0">{SPATIAL_PANEL.LONGITUDE}</span>
                     <span className="text-slate-800 font-mono">{clickedSpatialPoint.longitude}</span>
                   </div>
                   {clickedSpatialPoint.remarks && (
                     <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
-                      <span className="text-slate-500 shrink-0">Remarks</span>
+                      <span className="text-slate-500 shrink-0">{SPATIAL_PANEL.REMARKS}</span>
                       <span className="text-slate-800 text-right">{clickedSpatialPoint.remarks}</span>
                     </div>
                   )}
@@ -3015,7 +3014,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     </div>
                   )}
                   {isSpatialPointDetailsLoading && (
-                    <div className="text-[11px] text-slate-500 pt-1">Refreshing point details...</div>
+                    <div className="text-[11px] text-slate-500 pt-1">{SPATIAL_PANEL.REFRESHING_POINT}</div>
                   )}
                 </div>
               </div>
@@ -3024,7 +3023,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             {/* Spatial Line info popup */}
             {clickedSpatialLine && (
               <div className="absolute top-4 right-4 z-30 w-72 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f]">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[var(--brand-header)]">
                   <h3 className="font-semibold text-white text-sm truncate pr-2">{clickedSpatialLine.fieldName}</h3>
                   <button
                     type="button"
@@ -3037,29 +3036,29 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 </div>
                 <div className="p-3 space-y-2 text-xs">
                   <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
-                    <span className="text-slate-500 shrink-0">ID</span>
+                    <span className="text-slate-500 shrink-0">{SPATIAL_PANEL.ID}</span>
                     <span className="text-slate-800">{clickedSpatialLine.id}</span>
                   </div>
                   {clickedSpatialLine.description && (
                     <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
-                      <span className="text-slate-500 shrink-0">Description</span>
+                      <span className="text-slate-500 shrink-0">{SPATIAL_PANEL.DESCRIPTION}</span>
                       <span className="text-slate-800 text-right">{clickedSpatialLine.description}</span>
                     </div>
                   )}
                   <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
-                    <span className="text-slate-500 shrink-0">Coordinates</span>
+                    <span className="text-slate-500 shrink-0">{SPATIAL_PANEL.COORDINATES}</span>
                     <span className="text-slate-800 text-right">
-                      {parseSpatialCoordinates(clickedSpatialLine.coordinates).length >= 2 ? 'Available' : 'Not available'}
+                      {parseSpatialCoordinates(clickedSpatialLine.coordinates).length >= 2 ? SPATIAL_PANEL.AVAILABLE : SPATIAL_PANEL.NOT_AVAILABLE}
                     </span>
                   </div>
                   {clickedSpatialLine.remarks && (
                     <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
-                      <span className="text-slate-500 shrink-0">Remarks</span>
+                      <span className="text-slate-500 shrink-0">{SPATIAL_PANEL.REMARKS}</span>
                       <span className="text-slate-800 text-right">{clickedSpatialLine.remarks}</span>
                     </div>
                   )}
                   {isSpatialLineDetailsLoading && (
-                    <div className="text-[11px] text-slate-500 pt-1">Refreshing line details...</div>
+                    <div className="text-[11px] text-slate-500 pt-1">{SPATIAL_PANEL.REFRESHING_LINE}</div>
                   )}
                 </div>
               </div>
@@ -3068,7 +3067,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             {/* Spatial Polygon info popup */}
             {clickedSpatialPolygon && (
               <div className="absolute top-4 right-4 z-30 w-72 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f]">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[var(--brand-header)]">
                   <h3 className="font-semibold text-white text-sm truncate pr-2">{clickedSpatialPolygon.fieldName}</h3>
                   <button
                     type="button"
@@ -3081,29 +3080,29 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 </div>
                 <div className="p-3 space-y-2 text-xs">
                   <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
-                    <span className="text-slate-500 shrink-0">ID</span>
+                    <span className="text-slate-500 shrink-0">{SPATIAL_PANEL.ID}</span>
                     <span className="text-slate-800">{clickedSpatialPolygon.id}</span>
                   </div>
                   {clickedSpatialPolygon.description && (
                     <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
-                      <span className="text-slate-500 shrink-0">Description</span>
+                      <span className="text-slate-500 shrink-0">{SPATIAL_PANEL.DESCRIPTION}</span>
                       <span className="text-slate-800 text-right">{clickedSpatialPolygon.description}</span>
                     </div>
                   )}
                   <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
-                    <span className="text-slate-500 shrink-0">Geometry</span>
+                    <span className="text-slate-500 shrink-0">{SPATIAL_PANEL.GEOMETRY}</span>
                     <span className="text-slate-800 text-right">
-                      {getSpatialPolygonLatLngGeometry(clickedSpatialPolygon).length >= 3 ? 'Polygon' : 'Not available'}
+                      {getSpatialPolygonLatLngGeometry(clickedSpatialPolygon).length >= 3 ? SPATIAL_PANEL.POLYGON : SPATIAL_PANEL.NOT_AVAILABLE}
                     </span>
                   </div>
                   {clickedSpatialPolygon.remarks && (
                     <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
-                      <span className="text-slate-500 shrink-0">Remarks</span>
+                      <span className="text-slate-500 shrink-0">{SPATIAL_PANEL.REMARKS}</span>
                       <span className="text-slate-800 text-right">{clickedSpatialPolygon.remarks}</span>
                     </div>
                   )}
                   {isSpatialPolygonDetailsLoading && (
-                    <div className="text-[11px] text-slate-500 pt-1">Refreshing polygon details...</div>
+                    <div className="text-[11px] text-slate-500 pt-1">{SPATIAL_PANEL.REFRESHING_POLYGON}</div>
                   )}
                 </div>
               </div>
@@ -3112,8 +3111,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             {/* Property Details card (full details modal when View is clicked) */}
             <Dialog open={showDetailsCard} onOpenChange={setShowDetailsCard}>
               <DialogContent className="w-[98vw] sm:max-w-[90vw] max-w-[90vw] max-h-[85vh] flex flex-col p-0 gap-0">
-                <DialogHeader className="px-6 py-4 bg-[#1e3a5f] text-white shrink-0 rounded-t-lg">
-                  <DialogTitle className="text-white text-lg">Property Details</DialogTitle>
+                <DialogHeader className="px-6 py-4 bg-[var(--brand-header)] text-white shrink-0 rounded-t-lg">
+                  <DialogTitle className="text-white text-lg">{PROPERTY_DIALOG.TITLE}</DialogTitle>
                 </DialogHeader>
                 <div className="overflow-y-auto p-6 flex-1 min-h-0">
                   {detailsUpdateError && (
@@ -3123,10 +3122,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                   )}
                   {String(infoPopupFeature?.type) === 'open_land' && editingOpenLandDetails && (
                     <>
-                      <h4 className="text-sm font-medium text-slate-700 mb-4">Open land info</h4>
+                      <h4 className="text-sm font-medium text-slate-700 mb-4">{PROPERTY_DIALOG.OPEN_LAND_INFO}</h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 text-sm">
                         <div className="flex flex-col gap-0.5">
-                          <Label className="text-slate-500 text-xs">Open Land ID</Label>
+                          <Label className="text-slate-500 text-xs">{PROPERTY_DIALOG.OPEN_LAND_ID}</Label>
                           <Input
                             value={editingOpenLandDetails.openLandId || ''}
                             disabled
@@ -3134,7 +3133,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                           />
                         </div>
                         <div className="flex flex-col gap-0.5">
-                          <Label className="text-slate-500 text-xs">Type</Label>
+                          <Label className="text-slate-500 text-xs">{PROPERTY_DIALOG.TYPE}</Label>
                           <Input
                             value={editingOpenLandDetails.type || ''}
                             className="h-9 text-xs bg-white"
@@ -3142,7 +3141,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                           />
                         </div>
                         <div className="flex flex-col gap-0.5">
-                          <Label className="text-slate-500 text-xs">Plot Number</Label>
+                          <Label className="text-slate-500 text-xs">{PROPERTY_DIALOG.PLOT_NUMBER}</Label>
                           <Input
                             value={editingOpenLandDetails.plotNumber || ''}
                             className="h-9 text-xs bg-white"
@@ -3150,7 +3149,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                           />
                         </div>
                         <div className="flex flex-col gap-0.5 sm:col-span-2 lg:col-span-3">
-                          <Label className="text-slate-500 text-xs">Description</Label>
+                          <Label className="text-slate-500 text-xs">{PROPERTY_DIALOG.DESCRIPTION}</Label>
                           <Input
                             value={editingOpenLandDetails.description || ''}
                             className="h-9 text-xs bg-white"
@@ -3158,7 +3157,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                           />
                         </div>
                         <div className="flex flex-col gap-0.5">
-                          <Label className="text-slate-500 text-xs">Lat / Long</Label>
+                          <Label className="text-slate-500 text-xs">{PROPERTY_DIALOG.LAT_LONG}</Label>
                           <Input
                             value={editingOpenLandDetails.latLong || ''}
                             className="h-9 text-xs bg-white"
@@ -3166,7 +3165,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                           />
                         </div>
                         <div className="flex flex-col gap-0.5 sm:col-span-2 lg:col-span-2">
-                          <Label className="text-slate-500 text-xs">Remarks</Label>
+                          <Label className="text-slate-500 text-xs">{PROPERTY_DIALOG.REMARKS}</Label>
                           <Input
                             value={editingOpenLandDetails.remarks || ''}
                             className="h-9 text-xs bg-white"
@@ -3174,7 +3173,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                           />
                         </div>
                         <div className="flex flex-col gap-1">
-                          <span className="text-xs text-slate-500">Photo</span>
+                          <span className="text-xs text-slate-500">{PROPERTY_DIALOG.PHOTO}</span>
                           <div className="flex gap-2 items-center">
                             <Input
                               value={editingOpenLandDetails.photo || ''}
@@ -3203,7 +3202,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                 className="text-xs"
                                 onClick={() => openPhotoPreview(editingOpenLandDetails.photo)}
                               >
-                                Preview
+                                {PROPERTY_DIALOG.PREVIEW}
                               </Button>
                             )}
                             <Button
@@ -3213,12 +3212,12 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                               disabled={isDetailsUpdating || isOpenLandMediaUploading || !editingOpenLandDetails.openLandId}
                               onClick={() => openLandPhotoFileInputRef.current?.click()}
                             >
-                              {pendingOpenLandPhoto ? 'Selected' : 'Upload'}
+                              {pendingOpenLandPhoto ? PROPERTY_DIALOG.SELECTED : PROPERTY_DIALOG.UPLOAD}
                             </Button>
                           </div>
                         </div>
                         <div className="flex flex-col gap-1">
-                          <span className="text-xs text-slate-500">Video</span>
+                          <span className="text-xs text-slate-500">{PROPERTY_DIALOG.VIDEO}</span>
                           <div className="flex gap-2 items-center">
                             <Input
                               value={pendingOpenLandVideo ? pendingOpenLandVideo.name : (editingOpenLandDetails.video || '')}
@@ -3236,7 +3235,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                 e.target.value = '';
                                 if (!file) return;
                                 if (file.size > 5 * 1024 * 1024) {
-                                  setOpenLandVideoSizeError('Video must be 5 MB or less.');
+                                  setOpenLandVideoSizeError(PROPERTY_DIALOG.VIDEO_SIZE_ERROR);
                                   return;
                                 }
                                 setOpenLandVideoSizeError(null);
@@ -3245,7 +3244,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                             />
                             {editingOpenLandDetails.video && (
                               <Button type="button" size="sm" variant="outline" className="text-xs" onClick={() => openVideoPreview(editingOpenLandDetails.video)}>
-                                Preview
+                                {PROPERTY_DIALOG.PREVIEW}
                               </Button>
                             )}
                             <Button
@@ -3253,7 +3252,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                               disabled={isDetailsUpdating || isOpenLandMediaUploading || !editingOpenLandDetails.openLandId}
                               onClick={() => openLandVideoFileInputRef.current?.click()}
                             >
-                              {pendingOpenLandVideo ? 'Selected' : 'Upload'}
+                              {pendingOpenLandVideo ? PROPERTY_DIALOG.SELECTED : PROPERTY_DIALOG.UPLOAD}
                             </Button>
                           </div>
                           {openLandVideoSizeError && (
@@ -3265,7 +3264,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                   )}
                   {infoPopupFeature?.type === 'building' && editingBuildingDetails && (
                     <>
-                      <h4 className="text-sm font-medium text-slate-700 mb-4">Building info</h4>
+                      <h4 className="text-sm font-medium text-slate-700 mb-4">{PROPERTY_DIALOG.BUILDING_INFO}</h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 text-sm">
                         {Object.entries(editingBuildingDetails)
                           .filter(([key]) => {
@@ -3409,7 +3408,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                           }
                           return (
                             <>
-                              <h4 className="text-sm font-medium text-slate-700 mb-2">Floor List</h4>
+                              <h4 className="text-sm font-medium text-slate-700 mb-2">{PROPERTY_DIALOG.FLOOR_LIST}</h4>
                               <div className="mb-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
                                 {labels.map((label) => (
                                   <button
@@ -3438,10 +3437,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                               </div>
                             )}
                             {floorPortionsLoading && (
-                              <div className="text-sm text-slate-500">Loading portions for {selectedFloorLabel}...</div>
+                              <div className="text-sm text-slate-500">{PROPERTY_DIALOG.LOADING} {selectedFloorLabel}...</div>
                             )}
                             {!floorPortionsLoading && floorPortions.length === 0 && (
-                              <div className="text-sm text-slate-500">No portions found for {selectedFloorLabel}.</div>
+                              <div className="text-sm text-slate-500">{PROPERTY_DIALOG.NO_DATA}</div>
                             )}
                           </>
                         )}
@@ -3451,7 +3450,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                           <div className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
                             <div className="flex items-center justify-between gap-2 mb-3">
                               <h4 className="text-sm font-medium text-slate-700 mb-2">
-                                Portion Details{selectedFloorLabel ? ` — ${selectedFloorLabel}` : ''}
+                                {PROPERTY_DIALOG.FLOOR_LIST}{selectedFloorLabel ? ` — ${selectedFloorLabel}` : ''}
                               </h4>
                               <Button
                                 type="button"
@@ -3469,7 +3468,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                   setPortionPhotoUploadingKey(null);
                                 }}
                               >
-                                Close
+                                {PROPERTY_DIALOG.CLOSE}
                               </Button>
                             </div>
 
@@ -3484,7 +3483,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                               </div>
                             )}
                             {portionDetailsLoading ? (
-                              <div className="text-sm text-slate-500">Loading portion details...</div>
+                              <div className="text-sm text-slate-500">{PROPERTY_DIALOG.LOADING}</div>
                             ) : editingPortionDetails ? (
                               <>
                               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 text-sm">
@@ -3543,7 +3542,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                               disabled={portionDetailsUpdating || !selectedPortionId}
                                               onClick={() => portionPhotoInputRefs.current[key]?.click()}
                                             >
-                                              {pendingPortionPhotos[key] ? 'Selected' : 'Upload'}
+                                              {pendingPortionPhotos[key] ? PROPERTY_DIALOG.SELECTED : PROPERTY_DIALOG.UPLOAD}
                                             </Button>
                                           </div>
                                         </div>
@@ -3617,7 +3616,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                               {/* Always show Video upload field for portions when video key not in API response */}
                               {!Object.keys(editingPortionDetails).includes('video') && (
                                 <div className="flex flex-col gap-0.5 mt-3">
-                                  <Label className="text-slate-500 text-xs">Video</Label>
+                                  <Label className="text-slate-500 text-xs">{PROPERTY_DIALOG.VIDEO}</Label>
                                   <div className="flex gap-2 items-center">
                                     <Input
                                       value={pendingPortionVideo ? pendingPortionVideo.name : ''}
@@ -3659,7 +3658,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                               )}
                               </>
                             ) : (
-                              <div className="text-sm text-slate-500">No data.</div>
+                              <div className="text-sm text-slate-500">{PROPERTY_DIALOG.NO_DATA}</div>
                             )}
                           </div>
                         )}
@@ -3668,7 +3667,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                   )}
                 {infoPopupFeature?.type === 'parcel' && editingParcelDetails && (
                     <>
-                      <h4 className="text-sm font-medium text-slate-700 mb-4">Parcel info</h4>
+                      <h4 className="text-sm font-medium text-slate-700 mb-4">{PROPERTY_DIALOG.PARCEL_INFO}</h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 text-sm">
                         {Object.entries(editingParcelDetails)
                           .filter(([key]) => {
@@ -3728,7 +3727,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                       disabled={isParcelPhotoUploading || !editingParcelDetails?.pclId}
                                       onClick={() => parcelPhotoFileInputRef.current?.click()}
                                     >
-                                      {isParcelPhotoUploading ? 'Uploading...' : 'Upload'}
+                                      {isParcelPhotoUploading ? COMMON.LOADING : PROPERTY_DIALOG.UPLOAD}
                                     </Button>
                                   </div>
                                 </div>
@@ -3758,7 +3757,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                         e.target.value = '';
                                         if (!file || !editingParcelDetails?.pclId) return;
                                         if (file.size > 5 * 1024 * 1024) {
-                                          setParcelVideoSizeError('Video must be 5 MB or less.');
+                                          setParcelVideoSizeError(PROPERTY_DIALOG.VIDEO_SIZE_ERROR);
                                           return;
                                         }
                                         setParcelVideoSizeError(null);
@@ -3767,7 +3766,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                     />
                                     {url && (
                                       <Button type="button" size="sm" variant="outline" className="text-xs" onClick={() => openVideoPreview(url)}>
-                                        Preview
+                                        {PROPERTY_DIALOG.PREVIEW}
                                       </Button>
                                     )}
                                     <Button
@@ -3775,7 +3774,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                       disabled={isDetailsUpdating || isParcelVideoUploading || !editingParcelDetails?.pclId}
                                       onClick={() => parcelVideoFileInputRef.current?.click()}
                                     >
-                                      {pendingParcelVideo ? 'Selected' : 'Upload'}
+                                      {pendingParcelVideo ? PROPERTY_DIALOG.SELECTED : PROPERTY_DIALOG.UPLOAD}
                                     </Button>
                                   </div>
                                   {parcelVideoSizeError && (
@@ -3818,14 +3817,14 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     }}
                   >
                     <Trash2 className="w-4 h-4 mr-1" />
-                    Delete
+                    {COMMON.DELETE}
                   </Button>
                   <Button
                     type="button"
                     disabled={isDetailsUpdating}
                     onClick={handlePropertyDetailsUpdate}
                   >
-                    {isDetailsUpdating ? 'Updating...' : 'Update'}
+                    {isDetailsUpdating ? COMMON.UPDATING : COMMON.UPDATE}
                   </Button>
                 </DialogFooter>
               </DialogContent>
@@ -3918,13 +3917,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         >
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
-                Assign Areas
+              <DialogTitle className="bg-[var(--brand-header)] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
+                {MAP_DIALOGS.ASSIGN_AREAS}
               </DialogTitle>
             </DialogHeader>
             {assignAreas.length === 0 ? (
               <p className="text-sm text-slate-600 py-2">
-                No assign areas found. Click &quot;Draw assign area&quot; to create one.
+                {MAP_DIALOGS.NO_ASSIGN_AREAS}
               </p>
             ) : (
               <div className="max-h-64 overflow-y-auto space-y-1 py-1">
@@ -3940,7 +3939,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                   >
                     <span className="font-medium text-slate-800">{area.id}</span>
                     <span className="text-slate-500">
-                      {area.latLngGeometry.length} points
+                      {area.latLngGeometry.length} {MAP_DIALOGS.POINTS}
                     </span>
                   </button>
                 ))}
@@ -3954,7 +3953,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                   setShowAssignAreasOnMap(false);
                 }}
               >
-                Close
+                {MAP_DIALOGS.CLOSE}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -3964,12 +3963,12 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         <Dialog open={assignConfirmOpen} onOpenChange={(open) => !open && handleAssignAreaConfirmReset()}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
-                Area Draw Confirm
+              <DialogTitle className="bg-[var(--brand-header)] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
+                {MAP_DIALOGS.AREA_DRAW_CONFIRM}
               </DialogTitle>
             </DialogHeader>
             <p className="text-sm text-slate-700 py-2">
-              Are you sure you want to save this area for assign to users?
+              {MAP_DIALOGS.AREA_DRAW_CONFIRM_MSG}
             </p>
             {assignAreaError && (
               <div className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
@@ -3983,14 +3982,14 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 onClick={handleAssignAreaConfirmReset}
                 disabled={assignAreaSaving}
               >
-                Reset
+                {MAP_DIALOGS.RESET}
               </Button>
               <Button
                 type="button"
                 onClick={handleAssignAreaConfirmYes}
                 disabled={assignAreaSaving}
               >
-                {assignAreaSaving ? 'Saving...' : 'Yes'}
+                {assignAreaSaving ? MAP_DIALOGS.SAVING : MAP_DIALOGS.YES}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -4000,12 +3999,12 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         <Dialog open={!!assignAreaToDelete} onOpenChange={(open) => !open && handleAssignDeleteConfirmClose()}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
-                Delete assign area
+              <DialogTitle className="bg-[var(--brand-header)] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
+                {MAP_DIALOGS.DELETE_ASSIGN_AREA}
               </DialogTitle>
             </DialogHeader>
             <p className="text-sm text-slate-700 py-2">
-              Are you sure you want to delete assign area <strong>{assignAreaToDelete}</strong>?
+              {MAP_DIALOGS.DELETE_ASSIGN_AREA_MSG} <strong>{assignAreaToDelete}</strong>?
             </p>
             {assignDeleteError && (
               <div className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
@@ -4019,14 +4018,14 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 onClick={handleAssignDeleteConfirmClose}
                 disabled={assignDeleteSaving}
               >
-                No
+                {MAP_DIALOGS.NO}
               </Button>
               <Button
                 type="button"
                 onClick={handleAssignDeleteConfirmYes}
                 disabled={assignDeleteSaving}
               >
-                {assignDeleteSaving ? 'Deleting...' : 'Yes'}
+                {assignDeleteSaving ? MAP_DIALOGS.DELETING : MAP_DIALOGS.YES}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -4036,8 +4035,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         <Dialog open={!!assignAreaResult} onOpenChange={(open) => !open && setAssignAreaResult(null)}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
-                {assignAreaResult ? `Area (${assignAreaResult.areaId}) Assignment For?` : 'Area Assignment'}
+              <DialogTitle className="bg-[var(--brand-header)] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg">
+                {assignAreaResult ? `Area (${assignAreaResult.areaId}) ${MAP_DIALOGS.AREA_ASSIGNMENT_FOR}` : MAP_DIALOGS.AREA_ASSIGNMENT}
               </DialogTitle>
             </DialogHeader>
             <div className="flex gap-3 py-4">
@@ -4047,7 +4046,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 className="flex-1"
                 onClick={() => handleAssignRoleClick('FIELD_OFFICER')}
               >
-                Field Officer
+                {MAP_DIALOGS.FIELD_OFFICER}
               </Button>
               <Button
                 type="button"
@@ -4055,7 +4054,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 className="flex-1"
                 onClick={() => handleAssignRoleClick('SUPERVISOR')}
               >
-                Supervisor
+                {MAP_DIALOGS.SUPERVISOR}
               </Button>
             </div>
           </DialogContent>
@@ -4065,9 +4064,9 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         <Dialog open={assignUserListOpen} onOpenChange={(open) => !open && handleAssignUserListClose()}>
           <DialogContent className="sm:max-w-lg max-h-[85vh] flex flex-col">
             <DialogHeader className="shrink-0">
-              <DialogTitle className="bg-[#1e3a5f] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg flex items-center justify-between gap-2">
+              <DialogTitle className="bg-[var(--brand-header)] text-white -m-6 -mt-6 mb-4 px-6 py-4 rounded-t-lg flex items-center justify-between gap-2">
                 <span>
-                  Work assignment of {assignAreaResult?.areaId ?? 'area'}
+                  {MAP_DIALOGS.WORK_ASSIGNMENT} {assignAreaResult?.areaId ?? 'area'}
                 </span>
                 <div className="flex items-center gap-1">
                   <Button
@@ -4094,7 +4093,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto border border-slate-200 rounded-lg">
               {usersForAssignLoading ? (
-                <div className="p-6 text-center text-sm text-slate-500">Loading users...</div>
+                <div className="p-6 text-center text-sm text-slate-500">{MAP_DIALOGS.LOADING_USERS}</div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2">
                   {usersForAssign
@@ -4130,7 +4129,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 </div>
               )}
               {!usersForAssignLoading && usersForAssign.length === 0 && (
-                <div className="p-6 text-center text-sm text-slate-500">No users found.</div>
+                <div className="p-6 text-center text-sm text-slate-500">{MAP_DIALOGS.NO_USERS}</div>
               )}
             </div>
             {assignToUsersError && (
@@ -4140,10 +4139,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             )}
             <DialogFooter className="shrink-0 pt-4 border-t border-slate-200">
               <Button type="button" variant="outline" onClick={handleAssignUserListClose} disabled={assignToUsersSaving}>
-                Close
+                {MAP_DIALOGS.CLOSE}
               </Button>
               <Button type="button" onClick={handleSaveAndCloseAssignUsers} disabled={assignToUsersSaving}>
-                {assignToUsersSaving ? 'Saving...' : 'Save & close'}
+                {assignToUsersSaving ? MAP_DIALOGS.SAVING_DOTS : MAP_DIALOGS.SAVE_AND_CLOSE}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -4165,13 +4164,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         >
           <DialogContent className="sm:max-w-lg w-full p-0">
             <DialogHeader>
-              <DialogTitle className="bg-[#1e3a5f] text-white px-4 py-3 rounded-t-lg">
-                Image Preview
+              <DialogTitle className="bg-[var(--brand-header)] text-white px-4 py-3 rounded-t-lg">
+                {MAP_DIALOGS.IMAGE_PREVIEW}
               </DialogTitle>
             </DialogHeader>
             {photoPreviewLoading && !photoPreviewUrl && !photoPreviewError && (
               <div className="flex items-center justify-center px-4 pb-4">
-                <span className="text-sm text-slate-600">Loading image...</span>
+                <span className="text-sm text-slate-600">{MAP_DIALOGS.LOADING_IMAGE}</span>
               </div>
             )}
             {photoPreviewUrl && (
@@ -4183,7 +4182,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     className="max-h-[60vh] max-w-full object-contain rounded-lg border border-slate-200"
                     onError={() =>
                       setPhotoPreviewError(
-                        'Unable to load image preview.'
+                        MAP_DIALOGS.UNABLE_TO_LOAD_IMAGE
                       )
                     }
                   />
@@ -4214,13 +4213,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         >
           <DialogContent className="sm:max-w-xl w-full p-0">
             <DialogHeader>
-              <DialogTitle className="bg-[#1e3a5f] text-white px-4 py-3 rounded-t-lg">
-                Video Preview
+              <DialogTitle className="bg-[var(--brand-header)] text-white px-4 py-3 rounded-t-lg">
+                {MAP_DIALOGS.VIDEO_PREVIEW}
               </DialogTitle>
             </DialogHeader>
             {videoPreviewLoading && !videoPreviewUrl && !videoPreviewError && (
               <div className="flex items-center justify-center px-4 pb-4">
-                <span className="text-sm text-slate-600">Loading video...</span>
+                <span className="text-sm text-slate-600">{MAP_DIALOGS.LOADING_VIDEO}</span>
               </div>
             )}
             {videoPreviewError && (
@@ -4243,3 +4242,4 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     </div>
   );
 }
+

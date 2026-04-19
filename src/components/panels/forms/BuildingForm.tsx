@@ -16,7 +16,7 @@ import {
   uploadBuildingAttachments
 } from '../../../api/config/Buildingapi';
 import { formatPolygonGeometry, type PositionInput } from '../../../utils/geometry';
-import { FORM, COMMON, FEATURE_PANEL, ERRORS, BUILDING_FORM } from '../../../constants/strings';
+import { FORM, COMMON, FEATURE_PANEL, ERRORS, BUILDING_FORM, QAQC_ITEM_CARD, BUILDING_FORM_LABELS } from '../../../constants/strings';
 const toNumber = (value: unknown): number => {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : 0;
@@ -475,12 +475,12 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
                         {portion.properties.owner_name || FEATURE_PANEL.UNNAMED}
                       </span>
                       <span className="text-purple-600">
-                        {portion.properties.door_no || 'N/A'}
+                        {portion.properties.door_no || QAQC_ITEM_CARD.N_A}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-purple-500 text-xs">
-                        {FEATURE_PANEL.FLOOR} {portion.properties.floor_number || 'N/A'}
+                        {FEATURE_PANEL.FLOOR} {portion.properties.floor_number || QAQC_ITEM_CARD.N_A}
                       </span>
                       {onEditPortion && (
                         <Button
@@ -736,7 +736,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
               {!isCollapsed && (
                 <div className="space-y-3 mt-3">
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Total Plinth Area on Ground Floor (m²)</Label>
+                    <Label className="text-xs">{BUILDING_FORM_LABELS.TOTAL_PLINTH_AREA_GROUND_FLOOR}</Label>
                     <Input
                       type="number"
                       value={feature.properties.total_plinth_area_ground_floor || ''}
@@ -746,7 +746,17 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Total Self Occupied Residential Area (m²)</Label>
+                    <Label className="text-xs">{BUILDING_FORM_LABELS.TOTAL_PLINTH_AREA_GROUND_FLOOR}</Label>
+                    <Input
+                      type="number"
+                      value={feature.properties.total_plinth_area_ground_floor || ''}
+                      onChange={(e) => handleChange('total_plinth_area_ground_floor', parseFloat(e.target.value) || 0)}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">{BUILDING_FORM_LABELS.TOTAL_SELF_RES_AREA}</Label>
                     <Input
                       type="number"
                       value={feature.properties.total_self_occupied_residential_area || ''}
@@ -756,7 +766,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Total Self Occupied Non-Residential Area (m²)</Label>
+                    <Label className="text-xs">{BUILDING_FORM_LABELS.TOTAL_SELF_NON_RES_AREA}</Label>
                     <Input
                       type="number"
                       value={feature.properties.total_self_occupied_non_residential_area || ''}
@@ -766,7 +776,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
                   </div>
 
                   <div className="flex items-center justify-between p-2 bg-white rounded">
-                    <Label className="text-xs">Sewerage Connection</Label>
+                    <Label className="text-xs">{BUILDING_FORM_LABELS.SEWERAGE_CONNECTION}</Label>
                     <Switch
                       checked={feature.properties.sewerage_connection}
                       onCheckedChange={(checked) => handleChange('sewerage_connection', checked)}
@@ -775,7 +785,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
 
                   {feature.properties.sewerage_connection && (
                     <div className="space-y-1.5">
-                      <Label className="text-xs">Sewerage Connection Number</Label>
+                      <Label className="text-xs">{BUILDING_FORM_LABELS.SEWERAGE_CONNECTION_NUMBER}</Label>
                       <Input
                         type="text"
                         value={feature.properties.sewerage_connection_number || ''}
@@ -794,10 +804,10 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
 
         {/* Amenities */}
         <div>
-          <h3 className="text-sm text-slate-700 mb-3">Amenities & Features</h3>
+          <h3 className="text-sm text-slate-700 mb-3">{BUILDING_FORM_LABELS.AMENITIES_FEATURES}</h3>
           <div className="space-y-3">
             <div className="flex items-center justify-between p-2 bg-slate-50 rounded">
-              <Label className="text-xs">Lift Facility</Label>
+              <Label className="text-xs">{BUILDING_FORM_LABELS.LIFT_FACILITY}</Label>
               <Switch
                 checked={feature.properties.lift_facility}
                 onCheckedChange={(checked) => handleChange('lift_facility', checked)}
@@ -805,7 +815,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             </div>
 
             <div className="flex items-center justify-between p-2 bg-slate-50 rounded">
-              <Label className="text-xs">Parking Facility</Label>
+              <Label className="text-xs">{BUILDING_FORM_LABELS.PARKING_FACILITY}</Label>
               <Switch
                 checked={feature.properties.parking_facility}
                 onCheckedChange={(checked) => handleChange('parking_facility', checked)}
@@ -814,7 +824,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
 
             {feature.properties.parking_facility && (
               <div className="space-y-1.5 pl-4">
-                <Label className="text-xs">Parking Area (m²)</Label>
+                <Label className="text-xs">{BUILDING_FORM_LABELS.PARKING_AREA}</Label>
                 <Input
                   type="text"
                   value={feature.properties.parking_area || ''}
@@ -825,7 +835,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             )}
 
             <div className="flex items-center justify-between p-2 bg-slate-50 rounded">
-              <Label className="text-xs">Fire Fighting Facility</Label>
+              <Label className="text-xs">{BUILDING_FORM_LABELS.FIRE_FIGHTING_FACILITY}</Label>
               <Switch
                 checked={feature.properties.fire_fighting_facility}
                 onCheckedChange={(checked) => handleChange('fire_fighting_facility', checked)}
@@ -833,7 +843,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             </div>
 
             <div className="flex items-center justify-between p-2 bg-slate-50 rounded">
-              <Label className="text-xs">Rain Water Harvesting System</Label>
+              <Label className="text-xs">{BUILDING_FORM_LABELS.RAIN_WATER_HARVESTING}</Label>
               <Switch
                 checked={feature.properties.rain_water_harvesting_system}
                 onCheckedChange={(checked) => handleChange('rain_water_harvesting_system', checked)}
@@ -841,7 +851,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             </div>
 
             <div className="flex items-center justify-between p-2 bg-slate-50 rounded">
-              <Label className="text-xs">Solar Panels</Label>
+              <Label className="text-xs">{BUILDING_FORM_LABELS.SOLAR_PANELS}</Label>
               <Switch
                 checked={feature.properties.solar_panels}
                 onCheckedChange={(checked) => handleChange('solar_panels', checked)}
@@ -849,7 +859,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             </div>
 
             <div className="flex items-center justify-between p-2 bg-slate-50 rounded">
-              <Label className="text-xs">Power Backup</Label>
+              <Label className="text-xs">{BUILDING_FORM_LABELS.POWER_BACKUP}</Label>
               <Switch
                 checked={feature.properties.power_backup}
                 onCheckedChange={(checked) => handleChange('power_backup', checked)}
@@ -864,7 +874,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
             <h3 className="text-sm text-slate-700 mb-3">{COMMON.UPLOAD}</h3>
             <div className="space-y-2">
               <Label className="text-xs">
-                Building Photo <span className="text-red-600">*</span>
+                {BUILDING_FORM_LABELS.BUILDING_PHOTO} <span className="text-red-600">*</span>
               </Label>
               <input
                 type="file"
@@ -909,7 +919,7 @@ const BuildingForm = forwardRef<BuildingFormHandle, BuildingFormProps>(
 
           {isSubmitting && (
             <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
-              {COMMON.SUBMITTING}...
+              {BUILDING_FORM.SUBMITTING}
             </div>
           )}
         </div>

@@ -8,7 +8,7 @@ import { Button } from '../../ui/button';
 import { ScrollArea } from '../../ui/scroll-area';
 import { Camera } from 'lucide-react';
 import { createPortion, uploadPortionAttachments, type PortionPayload, type PortionResponse } from '../../../api/config/Portionapi';
-import { PORTION_DIALOG, FORM, COMMON, PORTION_FORM } from '../../../constants/strings';
+import { PORTION_DIALOG, FORM, COMMON, PORTION_FORM, PORTION_DIALOG_LABELS } from '../../../constants/strings';
 
 export interface PortionDialogProps {
   isOpen: boolean;
@@ -417,13 +417,13 @@ export default function PortionDialog({
               </div>
 
               <div className="space-y-2">
-                <Label>Water Connection Number</Label>
+                <Label>{PORTION_DIALOG_LABELS.WATER_CONNECTION_NUMBER}</Label>
                 <Input value={formData.water_connection_number} onChange={(e) => handleChange('water_connection_number', e.target.value)} />
               </div>
 
               <div className="space-y-2">
                 <Label>
-                  Electric Connection Number <span className="text-red-600">*</span>
+                  {PORTION_DIALOG_LABELS.ELECTRIC_CONNECTION_NUMBER} <span className="text-red-600">*</span>
                 </Label>
                 <Input value={formData.electric_connection_number} onChange={(e) => handleChange('electric_connection_number', e.target.value)} />
                 {electricConnectionError && (
@@ -432,7 +432,7 @@ export default function PortionDialog({
               </div>
 
               <div className="space-y-2">
-                <Label>Floor No</Label>
+                <Label>{PORTION_DIALOG_LABELS.FLOOR_NO}</Label>
                 <Input value={formData.floor_no} onChange={(e) => handleChange('floor_no', e.target.value)} />
               </div>
 
@@ -519,7 +519,7 @@ export default function PortionDialog({
 
               <div className="space-y-2">
                 <Label>
-                  Mobile Number <span className="text-red-600">*</span>
+                  {PORTION_DIALOG_LABELS.MOBILE_NUMBER} <span className="text-red-600">*</span>
                 </Label>
                 <Input
                   type="tel"
@@ -536,12 +536,12 @@ export default function PortionDialog({
               </div>
 
               <div className="space-y-2 col-span-2">
-                <Label>Email ID</Label>
+                <Label>{PORTION_DIALOG_LABELS.EMAIL_ID}</Label>
                 <Input type="email" value={formData.mail_id} onChange={(e) => handleChange('mail_id', e.target.value)} />
               </div>
 
               <div className="space-y-2">
-                <Label>Guardian</Label>
+                <Label>{PORTION_DIALOG_LABELS.GUARDIAN}</Label>
                 <Input value={formData.guardian} onChange={(e) => handleChange('guardian', e.target.value)} />
               </div>
 
@@ -560,32 +560,32 @@ export default function PortionDialog({
               </div>
 
               <div className="space-y-2">
-                <Label>Aadhaar No</Label>
+                <Label>{PORTION_DIALOG_LABELS.AADHAAR_NO}</Label>
                 <Input value={formData.aadhar_no} onChange={(e) => handleChange('aadhar_no', e.target.value)} maxLength={12} />
               </div>
 
               <div className="space-y-2">
-                <Label>Tenant Name</Label>
+                <Label>{PORTION_DIALOG_LABELS.TENANT_NAME}</Label>
                 <Input value={formData.tenant_name} onChange={(e) => handleChange('tenant_name', e.target.value)} placeholder={FORM.TENANT_NAME_PLACEHOLDER} />
               </div>
 
               <div className="space-y-2">
-                <Label>Building Permission</Label>
+                <Label>{PORTION_DIALOG_LABELS.BUILDING_PERMISSION}</Label>
                 <Input value={formData.building_permission} onChange={(e) => handleChange('building_permission', e.target.value)} />
               </div>
 
               <div className="space-y-2">
-                <Label>Registration Document Number</Label>
+                <Label>{PORTION_DIALOG_LABELS.REGISTRATION_DOCUMENT_NUMBER}</Label>
                 <Input value={formData.registration_document_number} onChange={(e) => handleChange('registration_document_number', e.target.value)} />
               </div>
 
               <div className="space-y-2">
-                <Label>Registration Plinth Area</Label>
+                <Label>{PORTION_DIALOG_LABELS.REGISTRATION_PLINTH_AREA}</Label>
                 <Input value={formData.registration_plinth_area} onChange={(e) => handleChange('registration_plinth_area', e.target.value)} />
               </div>
 
               <div className="space-y-2">
-                <Label>Occupancy Certificate Number</Label>
+                <Label>{PORTION_DIALOG_LABELS.OCCUPANCY_CERTIFICATE_NUMBER}</Label>
                 <Input value={formData.occupancy_certificate_number} onChange={(e) => handleChange('occupancy_certificate_number', e.target.value)} />
               </div>
             </div>
@@ -594,7 +594,7 @@ export default function PortionDialog({
               <div className="grid grid-cols-2 gap-4 mt-4">
                 <div className="space-y-2">
                   <Label>
-                    Portion Image 1 <span className="text-red-600">*</span>
+                    {PORTION_DIALOG_LABELS.PORTION_IMAGE_1} <span className="text-red-600">*</span>
                   </Label>
                   <input
                     type="file"
@@ -609,7 +609,7 @@ export default function PortionDialog({
                   />
                   <Button type="button" variant="outline" className="w-full h-20 flex flex-col gap-2" onClick={() => portionImage1Ref.current?.click()}>
                     <Camera className="w-5 h-5 text-slate-400" />
-                    <span className="text-xs text-slate-500">{portionImage1?.name || 'Upload'}</span>
+                    <span className="text-xs text-slate-500">{portionImage1?.name || PORTION_DIALOG_LABELS.UPLOAD_PLACEHOLDER}</span>
                   </Button>
                   {portionImage1Error && (
                     <p className="text-red-600 text-xs font-medium -mt-1">{portionImage1Error}</p>
@@ -618,7 +618,7 @@ export default function PortionDialog({
 
                 <div className="space-y-2">
                   <Label>
-                    Portion Image 2 <span className="text-red-600">*</span>
+                    {PORTION_DIALOG_LABELS.PORTION_IMAGE_2} <span className="text-red-600">*</span>
                   </Label>
                   <input
                     type="file"
@@ -633,7 +633,7 @@ export default function PortionDialog({
                   />
                   <Button type="button" variant="outline" className="w-full h-20 flex flex-col gap-2" onClick={() => portionImage2Ref.current?.click()}>
                     <Camera className="w-5 h-5 text-slate-400" />
-                    <span className="text-xs text-slate-500">{portionImage2?.name || 'Upload'}</span>
+                    <span className="text-xs text-slate-500">{portionImage2?.name || PORTION_DIALOG_LABELS.UPLOAD_PLACEHOLDER}</span>
                   </Button>
                   {portionImage2Error && (
                     <p className="text-red-600 text-xs font-medium -mt-1">{portionImage2Error}</p>

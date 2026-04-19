@@ -25,27 +25,27 @@ function PortionDetailsView({ feature }: { feature: Feature }) {
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
             <Label className="text-xs text-slate-500">{PORTION_DETAILS.OWNER_NAME}</Label>
-            <div className="text-slate-800 mt-1">{props.owner_name || 'N/A'}</div>
+            <div className="text-slate-800 mt-1">{props.owner_name || PORTION_DETAILS.UNKNOWN}</div>
           </div>
           <div>
             <Label className="text-xs text-slate-500">{PORTION_DETAILS.DOOR_NO}</Label>
-            <div className="text-slate-800 mt-1">{props.door_no || 'N/A'}</div>
+            <div className="text-slate-800 mt-1">{props.door_no || PORTION_DETAILS.UNKNOWN}</div>
           </div>
           <div>
             <Label className="text-xs text-slate-500">{PORTION_DETAILS.FLOOR_NUMBER}</Label>
-            <div className="text-slate-800 mt-1">{props.floor_number || 'N/A'}</div>
+            <div className="text-slate-800 mt-1">{props.floor_number || PORTION_DETAILS.UNKNOWN}</div>
           </div>
           <div>
             <Label className="text-xs text-slate-500">{PORTION_DETAILS.CATEGORY}</Label>
-            <div className="text-slate-800 mt-1">{props.category || 'N/A'}</div>
+            <div className="text-slate-800 mt-1">{props.category || PORTION_DETAILS.UNKNOWN}</div>
           </div>
           <div>
             <Label className="text-xs text-slate-500">{PORTION_DETAILS.PTIN}</Label>
-            <div className="text-slate-800 mt-1">{props.ptin || 'N/A'}</div>
+            <div className="text-slate-800 mt-1">{props.ptin || PORTION_DETAILS.UNKNOWN}</div>
           </div>
           <div>
             <Label className="text-xs text-slate-500">{PORTION_DETAILS.LOCALITY}</Label>
-            <div className="text-slate-800 mt-1">{props.locality_name || 'N/A'}</div>
+            <div className="text-slate-800 mt-1">{props.locality_name || PORTION_DETAILS.UNKNOWN}</div>
           </div>
         </div>
       </div>
@@ -58,16 +58,16 @@ function PortionDetailsView({ feature }: { feature: Feature }) {
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
             <span className="text-slate-600">{PORTION_DETAILS.WATER_CONNECTION}</span>
-            <span className="text-slate-800">{props.water_connection ? `Yes (${props.no_of_water_connections})` : 'No'}</span>
+            <span className="text-slate-800">{props.water_connection ? `Yes (${props.no_of_water_connections})` : COMMON.NO}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-slate-600">{PORTION_DETAILS.ELECTRICITY}</span>
-            <span className="text-slate-800">{props.electricity_connection ? `Yes (${props.electricity_connection_category})` : 'No'}</span>
+            <span className="text-slate-800">{props.electricity_connection ? `Yes (${props.electricity_connection_category})` : COMMON.NO}</span>
           </div>
           {props.water_connection && (
             <div className="flex justify-between">
               <span className="text-slate-600">{PORTION_DETAILS.CAN_NUMBER}</span>
-              <span className="text-slate-800">{props.can_number || 'N/A'}</span>
+              <span className="text-slate-800">{props.can_number || PORTION_DETAILS.UNKNOWN}</span>
             </div>
           )}
         </div>
@@ -102,15 +102,15 @@ function PortionDetailsView({ feature }: { feature: Feature }) {
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
             <span className="text-slate-600">{PORTION_DETAILS.SURVEYOR}</span>
-            <span className="text-slate-800">{props.surveyor_name || 'N/A'}</span>
+            <span className="text-slate-800">{props.surveyor_name || PORTION_DETAILS.UNKNOWN}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-slate-600">{PORTION_DETAILS.STATUS}</span>
-            <span className="text-slate-800 capitalize">{props.survey_status || 'Pending'}</span>
+            <span className="text-slate-800 capitalize">{props.survey_status || COMMON.PENDING}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-slate-600">{PORTION_DETAILS.START_DATE}</span>
-            <span className="text-slate-800">{props.survey_start_date || 'N/A'}</span>
+            <span className="text-slate-800">{props.survey_start_date || PORTION_DETAILS.UNKNOWN}</span>
           </div>
         </div>
       </div>
@@ -350,15 +350,15 @@ export default function FeaturePanel({
           <div className="flex items-center justify-between">
             <div className="flex-1">
               <div className="flex items-center gap-2 mb-1">
-                <h2 className="text-slate-800 capitalize">{feature.type} Details</h2>
+                <h2 className="text-slate-800 capitalize">{feature.type} {PORTION_DETAILS.DETAILS_SUFFIX}</h2>
                 {getStatusBadge()}
               </div>
               <p className="text-xs text-slate-500">
-                {feature.type === 'parcel' && (feature.properties.parcel_id || feature.properties.PCL_ID ? (feature.properties.parcel_id || feature.properties.PCL_ID) : 'New Parcel')}
-                {feature.type === 'building' && (feature.properties.BLD_ID || feature.properties.building_id || feature.properties.building_row_id || feature.id || 'Unnamed Building')}
-                {feature.type === 'portion' && (feature.properties.ptin || feature.properties.assessment_form_row_id || `Portion for ${feature.parentId || 'Unknown'}`)}
-                {feature.type === 'ward_boundary' && (feature.properties.name || feature.properties.WRD_NAME || feature.id || 'Ward Boundary')}
-                {!['parcel', 'building', 'portion', 'ward_boundary'].includes(feature.type) && (feature.properties.PCL_ID || feature.properties.name || feature.id || 'Feature')}
+                {feature.type === 'parcel' && (feature.properties.parcel_id || feature.properties.PCL_ID ? (feature.properties.parcel_id || feature.properties.PCL_ID) : PORTION_DETAILS.NEW_PARCEL)}
+                {feature.type === 'building' && (feature.properties.BLD_ID || feature.properties.building_id || feature.properties.building_row_id || feature.id || PORTION_DETAILS.UNNAMED_BUILDING)}
+                {feature.type === 'portion' && (feature.properties.ptin || feature.properties.assessment_form_row_id || `${PORTION_DETAILS.PORTION_FOR} ${feature.parentId || PORTION_DETAILS.UNKNOWN}`)}
+                {feature.type === 'ward_boundary' && (feature.properties.name || feature.properties.WRD_NAME || feature.id || PORTION_DETAILS.WARD_BOUNDARY)}
+                {!['parcel', 'building', 'portion', 'ward_boundary'].includes(feature.type) && (feature.properties.PCL_ID || feature.properties.name || feature.id || PORTION_DETAILS.FEATURE)}
               </p>
             </div>
             <button
