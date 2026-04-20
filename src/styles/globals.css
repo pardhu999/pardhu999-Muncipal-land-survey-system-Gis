@@ -28,6 +28,9 @@
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
+  /* Brand / header colors */
+  --brand-header: #1e3a5f;
+  --brand-header-border: #16304a;
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
   --radius: 0.625rem;
@@ -228,4 +231,31 @@ html {
 
 .leaflet-container .leaflet-map-pane {
   background: #ffffff !important;
+}
+
+/* User status MapPin icon — reset Leaflet's default divIcon background/border */
+.user-status-pin-icon {
+  background: none !important;
+  border: none !important;
+}
+
+/*
+ * Keep Leaflet pane order aligned with leaflet.css defaults.
+ * z-index: 10 was wrong: tilePane is ~200 and overlayPane ~400, so markers/tooltips
+ * at 10 render UNDER the basemap and GeoJSON — pins/labels look missing until
+ * stacking glitches or zoom changes how tiles layer.
+ */
+.leaflet-marker-pane {
+  z-index: 600 !important;
+}
+.leaflet-tooltip-pane {
+  z-index: 650 !important;
+}
+.leaflet-popup-pane {
+  z-index: 700 !important;
+}
+
+/* Custom pane (if used) — same band as tooltips */
+.leaflet-userStatusPane-pane {
+  z-index: 650 !important;
 }
