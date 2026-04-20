@@ -1,5 +1,3 @@
-"use client";
-
 import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { Search, Plus, Pencil, Key, RotateCw, Eye, EyeOff, Trash2, ClipboardList, LogIn, LogOut, Clock3, Download } from 'lucide-react';
@@ -43,6 +41,7 @@ import {
 import { Card, CardContent } from '../ui/card';
 import { createUser, getUsers, updateUserStatus, resetUserPassword, deleteUser, updateUser, getUserLoginLogs, type UserLoginLogItem } from '../../api/config/Userapi';
 import { hasPrivilege, getFriendlyApiError } from '../../constants/api';
+import { USER, USER_EXTENDED, COMMON, NOTIFICATIONS, TOOLTIPS, PLACEHOLDERS, USER_VIEW, ROLES_LIST, ERRORS, USER_TABLE } from '../../constants/strings';
 
 export interface UserRow {
   id: string;
@@ -57,7 +56,7 @@ export interface UserRow {
   onlineStatus: string;
 }
 
-const ROLES = ['None', 'ADMIN', 'MANAGER', 'SUPERVISOR', 'FIELD_OFFICER'];
+const ROLES = [...ROLES_LIST];
 
 export default function UserView() {
   const [activeStatus, setActiveStatus] = useState<string>('all');
@@ -120,14 +119,14 @@ export default function UserView() {
           createdAt: item.createdAt
             ? new Date(item.createdAt).toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' })
             : '',
-          createdBy: 'Admin',
+          createdBy: USER_VIEW.CREATED_BY_ADMIN,
           status: item.enabled ?? true,
           onlineStatus: '',
         }));
         setUsers(rows);
       } catch (err) {
-        setUsersError(getFriendlyApiError(err, 'Failed to load users.'));
         setUsers([]);
+        setUsersError(getFriendlyApiError(err, ERRORS.UNABLE_TO_LOAD_USERS));
       } finally {
         setUsersLoading(false);
       }
@@ -154,7 +153,7 @@ export default function UserView() {
       .catch((err) => {
         if (isCancelled) return;
         setUserLogs([]);
-        setUserLogsError(getFriendlyApiError(err, 'Unable to load user login logs.'));
+        setUserLogsError(getFriendlyApiError(err, ERRORS.UNABLE_TO_LOAD_USER_LOGS));
       })
       .finally(() => {
         if (!isCancelled) {
@@ -187,11 +186,11 @@ export default function UserView() {
 
     // Field-specific validation for Contact No (runs even if other fields are valid)
     if (!trimmedContactNo) {
-      setUserContactError('Contact No is required');
+      setUserContactError(USER.CONTACT_REQUIRED);
       return;
     }
     if (!isValidContactNo(trimmedContactNo)) {
-      setUserContactError('Please enter a vaild number');
+      setUserContactError(USER.VALID_NUMBER_REQUIRED);
       return;
     }
 
@@ -222,16 +221,16 @@ export default function UserView() {
           emailId: trimmedEmailId,
           contactNo: created.contactNo ?? contactNo.trim(),
           createdAt: created.createdAt ? new Date(created.createdAt).toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' }) : new Date().toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' }),
-          createdBy: 'Admin',
+          createdBy: USER_VIEW.CREATED_BY_ADMIN,
           status: created.enabled ?? true,
           onlineStatus: '',
         },
       ]);
-      toast.success('User created successfully');
+      toast.success(USER.USER_CREATED);
       resetUserEntryForm();
       setUserEntryOpen(false);
     } catch (err) {
-      setUserCreateError(getFriendlyApiError(err, 'Failed to create user.'));
+      setUserCreateError(getFriendlyApiError(err, USER.FAILED_TO_CREATE));
     } finally {
       setUserCreateLoading(false);
     }
@@ -248,19 +247,19 @@ export default function UserView() {
 
   const handleExportUsers = async () => {
     if (users.length === 0) {
-      toast.error('No users available to export logs');
+      toast.error(NOTIFICATIONS.NO_USERS_TO_EXPORT);
       return;
     }
 
     setExportingLogs(true);
     try {
       const headers = [
-        'Name',
-        'Username',
-        'Device Status',
-        'IMEI Number',
-        'Login Time',
-        'Logout Time',
+        USER_EXTENDED.NAME,
+        USER_EXTENDED.USER_NAME,
+        USER_EXTENDED.DEVICE_STATUS,
+        USER_EXTENDED.IMEI,
+        USER_EXTENDED.LOGIN_TIME,
+        USER_EXTENDED.LOGOUT_TIME,
       ];
       const workbook = XLSX.utils.book_new();
       const usedSheetNames = new Set<string>();
@@ -293,9 +292,9 @@ export default function UserView() {
             user.name || '—',
             log.username || user.userName || '—',
             log.deviceStatus || '—',
-            log.imeiNumber || 'N/A',
+            log.imeiNumber || USER_EXTENDED.N_A,
             formatLogDateTime(log.loginTime),
-            log.logoutTime ? formatLogDateTime(log.logoutTime) : 'Not logged out yet',
+            log.logoutTime ? formatLogDateTime(log.logoutTime) : USER_VIEW.NOT_LOGGED_OUT_YET,
           ]);
 
         if (sheetRows.length === 0) {
@@ -309,15 +308,15 @@ export default function UserView() {
       });
 
       if (totalLogs === 0) {
-        toast.error('No login logs available to export');
+        toast.error(NOTIFICATIONS.NO_LOGS_TO_EXPORT);
         return;
       }
 
       const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
       XLSX.writeFile(workbook, `user-login-logs-${timestamp}.xlsx`);
-      toast.success('User login logs exported worksheet-wise');
+      toast.success(NOTIFICATIONS.LOGS_EXPORTED);
     } catch {
-      toast.error('Failed to export user login logs');
+      toast.error(NOTIFICATIONS.FAILED_TO_EXPORT);
     } finally {
       setExportingLogs(false);
     }
@@ -376,11 +375,11 @@ export default function UserView() {
 
     // Field-specific validation for Contact No (runs even if Full Name is valid)
     if (!trimmedEditContactNo) {
-      setEditContactError('Contact No is required');
+      setEditContactError(USER.CONTACT_REQUIRED);
       return;
     }
     if (!isValidContactNo(trimmedEditContactNo)) {
-      setEditContactError('Please enter a vaild number');
+      setEditContactError(USER.VALID_NUMBER_REQUIRED);
       return;
     }
 
@@ -417,7 +416,7 @@ export default function UserView() {
         );
         setEditingUser(null);
       } catch (err) {
-        setEditError(getFriendlyApiError(err, 'Unable to update user. Please try again.'));
+        setEditError(getFriendlyApiError(err, USER.FAILED_TO_UPDATE));
       } finally {
         setEditSubmitting(false);
       }
@@ -454,7 +453,7 @@ export default function UserView() {
       setPasswordUser(null);
       resetPasswordForm();
     } catch (err) {
-      setPasswordSubmitError(getFriendlyApiError(err, 'Failed to change password.'));
+      setPasswordSubmitError(getFriendlyApiError(err, USER.FAILED_TO_CHANGE_PASSWORD));
     } finally {
       setPasswordSubmitLoading(false);
     }
@@ -482,7 +481,7 @@ export default function UserView() {
       setUsers((prev) => prev.filter((u) => u.id !== deleteConfirmUser.id));
       setDeleteConfirmUser(null);
     } catch (err) {
-      setDeleteError(getFriendlyApiError(err, 'Failed to delete user.'));
+      setDeleteError(getFriendlyApiError(err, USER.FAILED_TO_DELETE));
     } finally {
       setDeleteLoading(false);
     }
@@ -491,7 +490,7 @@ export default function UserView() {
   if (!canReadUser) {
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-50">
-        <p className="text-sm text-slate-600">You do not have permission to view users.</p>
+        <p className="text-sm text-slate-600">{USER.NO_PERMISSION}</p>
       </div>
     );
   }
@@ -502,24 +501,24 @@ export default function UserView() {
       <div className="flex flex-wrap items-center justify-between gap-4 p-4 border-b border-slate-200 bg-white">
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-slate-600">Active Status</label>
+            <label className="text-xs font-medium text-slate-600">{USER_VIEW.ACTIVE_STATUS_LABEL}</label>
             <Select value={activeStatus} onValueChange={setActiveStatus}>
               <SelectTrigger className="w-[140px] h-9">
-                <SelectValue placeholder="All" />
+                <SelectValue placeholder={PLACEHOLDERS.ALL} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="inactive">Inactive</SelectItem>
+                <SelectItem value="all">{USER_VIEW.ALL}</SelectItem>
+                <SelectItem value="active">{USER_VIEW.ACTIVE}</SelectItem>
+                <SelectItem value="inactive">{USER_VIEW.INACTIVE}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-slate-600">Smart Search</label>
+            <label className="text-xs font-medium text-slate-600">{USER_VIEW.SMART_SEARCH_LABEL}</label>
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <Input
-                placeholder="Search by Username / Email / Name"
+                placeholder={PLACEHOLDERS.SEARCH_USERNAME_EMAIL_NAME}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 w-[200px] h-9"
@@ -536,16 +535,16 @@ export default function UserView() {
             disabled={exportingLogs}
           >
             <Download className="w-3.5 h-3.5 mr-1.5" />
-            {exportingLogs ? 'Exporting...' : 'Export'}
+            {exportingLogs ? COMMON.EXPORTING : COMMON.EXPORT}
           </Button>
           <div className="text-sm text-slate-700">
-            <span className="font-medium">User</span>
+            <span className="font-medium">{USER.TITLE}</span>
           </div>
           {canCreateUser && (
             <Button
               size="icon"
               className="rounded-full w-12 h-12 bg-blue-600 hover:bg-blue-700 text-white shrink-0"
-              title="Add User"
+              title={TOOLTIPS.ADD_USER}
               onClick={() => {
                 resetUserEntryForm();
                 setUserCreateError(null);
@@ -571,23 +570,23 @@ export default function UserView() {
       >
         <DialogContent className="sm:max-w-lg rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
           <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
-            <DialogTitle className="text-lg font-semibold text-slate-800">User Entry</DialogTitle>
+          <DialogTitle className="text-lg font-semibold text-slate-800">{USER_VIEW.USER_ENTRY_TITLE}</DialogTitle>
           </DialogHeader>
           <div className="px-6 py-5">
             {/* Row 1: Full Name | Contact No. | Roles */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
               <div className="grid gap-2">
-                <Label htmlFor="fullName" className="text-sm font-medium text-slate-700">Full Name*</Label>
+                <Label htmlFor="fullName" className="text-sm font-medium text-slate-700">{USER_VIEW.FULL_NAME_LABEL}</Label>
                 <Input
                   id="fullName"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Full Name"
+                  placeholder={PLACEHOLDERS.FULL_NAME}
                   className="h-9 border-slate-200"
                 />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="contactNo" className="text-sm font-medium text-slate-700">Contact No.*</Label>
+                <Label htmlFor="contactNo" className="text-sm font-medium text-slate-700">{USER_VIEW.CONTACT_NO_LABEL}</Label>
                 <Input
                   id="contactNo"
                   value={contactNo}
@@ -596,7 +595,7 @@ export default function UserView() {
                     setContactNo(next);
                     if (userContactError && next.trim()) setUserContactError(null);
                   }}
-                  placeholder="Contact No."
+                  placeholder={PLACEHOLDERS.CONTACT_NO}
                   className="h-9 border-slate-200"
                 />
                 {userContactError && (
@@ -606,10 +605,10 @@ export default function UserView() {
                 )}
               </div>
               <div className="grid gap-2">
-                <Label className="text-sm font-medium text-slate-700">Roles*</Label>
+                <Label className="text-sm font-medium text-slate-700">{USER_VIEW.ROLES_LABEL}</Label>
                 <Select value={role} onValueChange={setRole}>
                   <SelectTrigger className="h-9 border-slate-200">
-                    <SelectValue placeholder="None" />
+                    <SelectValue placeholder={PLACEHOLDERS.NONE} />
                   </SelectTrigger>
                   <SelectContent>
                     {ROLES.map((r) => (
@@ -621,26 +620,26 @@ export default function UserView() {
             </div>
             {/* Row 2: Password */}
             <div className="grid gap-2 mb-4">
-              <Label htmlFor="password" className="text-sm font-medium text-slate-700">Password*</Label>
+              <Label htmlFor="password" className="text-sm font-medium text-slate-700">{USER_VIEW.PASSWORD_LABEL}</Label>
               <Input
                 id="password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
+                placeholder={PLACEHOLDERS.PASSWORD}
                 className="h-9 border-slate-200"
                 autoComplete="new-password"
               />
             </div>
             {/* Row 3: Email Id (full width) */}
             <div className="grid gap-2">
-              <Label htmlFor="emailId" className="text-sm font-medium text-slate-700">Email Id</Label>
+              <Label htmlFor="emailId" className="text-sm font-medium text-slate-700">{USER_VIEW.EMAIL_ID_LABEL}</Label>
               <Input
                 id="emailId"
                 type="email"
                 value={emailId}
                 onChange={(e) => setEmailId(e.target.value)}
-                placeholder="Email Id"
+                placeholder={PLACEHOLDERS.EMAIL_ID}
                 className="h-9 border-slate-200"
               />
             </div>
@@ -650,7 +649,7 @@ export default function UserView() {
           </div>
           <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex-row gap-2 justify-end">
             <Button type="button" variant="destructive" onClick={resetUserEntryForm} className="bg-red-600 hover:bg-red-700 text-white" disabled={userCreateLoading}>
-              Reset
+              {USER_VIEW.RESET}
             </Button>
             <Button
               type="button"
@@ -659,7 +658,7 @@ export default function UserView() {
               disabled={userCreateLoading}
               className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
             >
-              {userCreateLoading ? 'Saving...' : 'Save & Close'}
+              {userCreateLoading ? COMMON.SAVING : COMMON.SAVE_AND_CLOSE}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -672,22 +671,22 @@ export default function UserView() {
       >
         <DialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
           <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
-            <DialogTitle className="text-lg font-semibold text-slate-800">User Edit</DialogTitle>
+            <DialogTitle className="text-lg font-semibold text-slate-800">{USER_VIEW.USER_EDIT_TITLE}</DialogTitle>
           </DialogHeader>
           <div className="px-6 py-5">
             <div className="grid gap-4">
               <div className="grid gap-2">
-                <Label htmlFor="editFullName" className="text-sm font-medium text-slate-700">Full Name*</Label>
+                <Label htmlFor="editFullName" className="text-sm font-medium text-slate-700">{USER_VIEW.FULL_NAME_LABEL}</Label>
                 <Input
                   id="editFullName"
                   value={editFullName}
                   onChange={(e) => setEditFullName(e.target.value)}
-                  placeholder="Full Name"
+                  placeholder={PLACEHOLDERS.FULL_NAME}
                   className="h-9 border-slate-200"
                 />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="editContactNo" className="text-sm font-medium text-slate-700">Contact No.*</Label>
+                <Label htmlFor="editContactNo" className="text-sm font-medium text-slate-700">{USER_VIEW.CONTACT_NO_LABEL}</Label>
                 <Input
                   id="editContactNo"
                   value={editContactNo}
@@ -696,7 +695,7 @@ export default function UserView() {
                     setEditContactNo(next);
                     if (editContactError && next.trim()) setEditContactError(null);
                   }}
-                  placeholder="Contact No."
+                  placeholder={PLACEHOLDERS.CONTACT_NO}
                   className="h-9 border-slate-200"
                 />
                 {editContactError && (
@@ -706,26 +705,26 @@ export default function UserView() {
                 )}
               </div>
               <div className="grid gap-2">
-                <Label className="text-sm font-medium text-slate-700">Role</Label>
+                <Label className="text-sm font-medium text-slate-700">{USER_VIEW.ROLE_LABEL}</Label>
                 <Select value={editRole || undefined} onValueChange={(v) => setEditRole(v || '')}>
                   <SelectTrigger className="h-9 border-slate-200">
-                    <SelectValue placeholder="Select role" />
+                    <SelectValue placeholder={PLACEHOLDERS.SELECT_ROLE} />
                   </SelectTrigger>
                   <SelectContent>
-                    {['ADMIN', 'MANAGER', 'SUPERVISOR', 'FIELD_OFFICER'].map((r) => (
+                    {[USER_VIEW.ROLE_ADMIN, USER_VIEW.ROLE_MANAGER, USER_VIEW.ROLE_SUPERVISOR, USER_VIEW.ROLE_FIELD_OFFICER].map((r) => (
                       <SelectItem key={r} value={r}>{r}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="editEmailId" className="text-sm font-medium text-slate-700">Email Id</Label>
+                <Label htmlFor="editEmailId" className="text-sm font-medium text-slate-700">{USER_VIEW.EMAIL_ID_LABEL}</Label>
                 <Input
                   id="editEmailId"
                   type="email"
                   value={editEmailId}
                   onChange={(e) => setEditEmailId(e.target.value)}
-                  placeholder="Email Id"
+                  placeholder={PLACEHOLDERS.EMAIL_ID}
                   className="h-9 border-slate-200"
                 />
               </div>
@@ -736,10 +735,10 @@ export default function UserView() {
           </div>
           <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex-row gap-2 justify-end">
             <Button type="button" variant="destructive" onClick={resetEditForm} className="bg-red-600 hover:bg-red-700 text-white" disabled={editSubmitting}>
-              Reset
+              {USER_VIEW.RESET}
             </Button>
             <Button type="button" onClick={handleUpdateAndClose} className="bg-blue-600 hover:bg-blue-700 text-white" disabled={editSubmitting}>
-              {editSubmitting ? 'Updating...' : 'Update & Close'}
+              {editSubmitting ? COMMON.UPDATING : COMMON.UPDATE_AND_CLOSE}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -752,29 +751,29 @@ export default function UserView() {
       >
         <DialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
           <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
-            <DialogTitle className="text-lg font-semibold text-slate-800">Change Password</DialogTitle>
+          <DialogTitle className="text-lg font-semibold text-slate-800">{USER_VIEW.CHANGE_PASSWORD_TITLE}</DialogTitle>
           </DialogHeader>
           <div className="px-6 py-5">
             <div className="grid gap-4">
               <div className="grid gap-2">
-                <Label htmlFor="newPassword" className="text-sm font-medium text-slate-700">New Password*</Label>
+                <Label htmlFor="newPassword" className="text-sm font-medium text-slate-700">{USER_VIEW.NEW_PASSWORD_LABEL}</Label>
                 <Input
                   id="newPassword"
                   type={showPassword ? 'text' : 'password'}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="New Password"
+                  placeholder={PLACEHOLDERS.NEW_PASSWORD}
                   className="h-9 border-slate-200"
                 />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="confirmPassword" className="text-sm font-medium text-slate-700">Confirm Password*</Label>
+                <Label htmlFor="confirmPassword" className="text-sm font-medium text-slate-700">{USER_VIEW.CONFIRM_PASSWORD_LABEL}</Label>
                 <Input
                   id="confirmPassword"
                   type={showPassword ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Confirm Password"
+                  placeholder={PLACEHOLDERS.CONFIRM_PASSWORD}
                   className="h-9 border-slate-200"
                 />
               </div>
@@ -792,10 +791,10 @@ export default function UserView() {
               disabled={passwordSubmitLoading}
             >
               {showPassword ? <EyeOff className="w-4 h-4 mr-1.5" /> : <Eye className="w-4 h-4 mr-1.5" />}
-              {showPassword ? 'Hide Password' : 'Show Password'}
+              {showPassword ? COMMON.HIDE_PASSWORD : COMMON.SHOW_PASSWORD_BTN}
             </Button>
             <Button type="button" variant="destructive" onClick={resetPasswordForm} className="bg-red-600 hover:bg-red-700 text-white" disabled={passwordSubmitLoading}>
-              Reset
+              {USER_VIEW.RESET}
             </Button>
             <Button
               type="button"
@@ -803,7 +802,7 @@ export default function UserView() {
               disabled={!newPassword.trim() || newPassword !== confirmPassword || passwordSubmitLoading}
               className="bg-slate-600 hover:bg-slate-700 text-white"
             >
-              {passwordSubmitLoading ? 'Submitting...' : 'Submit'}
+              {passwordSubmitLoading ? COMMON.SUBMITTING : COMMON.SUBMIT}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -819,7 +818,7 @@ export default function UserView() {
       >
         <DialogContent className="sm:max-w-2xl rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
           <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
-            <DialogTitle className="text-lg font-semibold text-slate-800">User Login Logs</DialogTitle>
+            <DialogTitle className="text-lg font-semibold text-slate-800">{USER_EXTENDED.USER_LOGIN_LOGS}</DialogTitle>
             {selectedLogsUser && (
               <p className="text-sm text-slate-500">
                 {selectedLogsUser.name} ({selectedLogsUser.emailId || selectedLogsUser.userName})
@@ -852,23 +851,23 @@ export default function UserView() {
                               {isLoggedOut ? <LogOut className="h-5 w-5" /> : <LogIn className="h-5 w-5" />}
                             </div>
                             <div className="space-y-1">
-                              <p className="text-base font-semibold text-slate-800">Login Activity</p>
+                              <p className="text-base font-semibold text-slate-800">{USER_EXTENDED.LOGIN_ACTIVITY}</p>
                               <div className="grid gap-1 text-sm text-slate-700">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-medium text-slate-500">Name</span>
+                                  <span className="text-xs font-medium text-slate-500">{USER_TABLE.NAME}</span>
                                   <span>{selectedLogsUser?.name || '—'}</span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-medium text-slate-500">Username</span>
+                                  <span className="text-xs font-medium text-slate-500">{USER_TABLE.USER_NAME}</span>
                                   <span>{log.username || '—'}</span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-medium text-slate-500">Device Status</span>
+                                  <span className="text-xs font-medium text-slate-500">{USER_EXTENDED.DEVICE_STATUS}</span>
                                   <span>{log.deviceStatus || '—'}</span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-medium text-slate-500">IMEI</span>
-                                  <span>{log.imeiNumber || 'N/A'}</span>
+                                  <span className="text-xs font-medium text-slate-500">{USER_EXTENDED.IMEI}</span>
+                                  <span>{log.imeiNumber || USER_EXTENDED.N_A}</span>
                                 </div>
                               </div>
                             </div>
@@ -877,12 +876,12 @@ export default function UserView() {
                           <div className="grid gap-2 text-sm text-slate-700 sm:min-w-[260px]">
                             <div className="flex items-center gap-2">
                               <Clock3 className="h-4 w-4 text-slate-400" />
-                              <span className="text-xs font-medium text-slate-500">Login Time</span>
+                              <span className="text-xs font-medium text-slate-500">{USER_EXTENDED.LOGIN_TIME}</span>
                               <span>{formatLogDateTime(log.loginTime)}</span>
                             </div>
                             <div className="flex items-center gap-2">
                               <Clock3 className="h-4 w-4 text-slate-400" />
-                              <span className="text-xs font-medium text-slate-500">Logout Time</span>
+                              <span className="text-xs font-medium text-slate-500">{USER_EXTENDED.LOGOUT_TIME}</span>
                               <span>{formatLogDateTime(log.logoutTime)}</span>
                             </div>
                           </div>
@@ -895,9 +894,9 @@ export default function UserView() {
             ) : (
               <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
                 <ClipboardList className="mx-auto mb-3 h-10 w-10 text-slate-400" />
-                <p className="text-sm font-medium text-slate-700">No login logs available</p>
+                <p className="text-sm font-medium text-slate-700">{USER_EXTENDED.NO_LOGIN_LOGS}</p>
                 <p className="mt-1 text-sm text-slate-500">
-                  User login and logout records will be shown here in punch-in and punch-out style.
+                  {USER_EXTENDED.LOGIN_LOGS_DESC}
                 </p>
               </div>
             )}
@@ -921,16 +920,16 @@ export default function UserView() {
           <Table>
             <TableHeader>
               <TableRow className="bg-slate-50 hover:bg-slate-50">
-                <TableHead className="font-medium text-slate-700">Name</TableHead>
-                <TableHead className="font-medium text-slate-700">User Name</TableHead>
-                <TableHead className="font-medium text-slate-700">Role</TableHead>
-                <TableHead className="font-medium text-slate-700">Email Id</TableHead>
-                <TableHead className="font-medium text-slate-700">Contact No</TableHead>
-                <TableHead className="font-medium text-slate-700">Created At</TableHead>
-                <TableHead className="font-medium text-slate-700">Created By</TableHead>
-                <TableHead className="font-medium text-slate-700">Status</TableHead>
-                <TableHead className="font-medium text-slate-700">Online St...</TableHead>
-                <TableHead className="font-medium text-slate-700 text-right">Action</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.NAME}</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.USER_NAME}</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.ROLE}</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.EMAIL_ID}</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.CONTACT_NO}</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.CREATED_AT}</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.CREATED_BY}</TableHead>
+                <TableHead className="font-medium text-slate-700">{COMMON.STATUS}</TableHead>
+                <TableHead className="font-medium text-slate-700">{USER_TABLE.ONLINE_STATUS}</TableHead>
+                <TableHead className="font-medium text-slate-700 text-right">{USER_TABLE.ACTION}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -978,7 +977,7 @@ export default function UserView() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-blue-600 hover:bg-blue-50"
-                          title="Edit"
+                          title={TOOLTIPS.EDIT}
                           onClick={() => openEditPopup(row)}
                         >
                           <Pencil className="w-4 h-4" />
@@ -989,7 +988,7 @@ export default function UserView() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-violet-600 hover:bg-violet-50"
-                          title="User Login Logs"
+                          title={TOOLTIPS.USER_LOGIN_LOGS}
                           onClick={() => setSelectedLogsUser(row)}
                         >
                           <ClipboardList className="w-4 h-4" />
@@ -1000,7 +999,7 @@ export default function UserView() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-red-600 hover:bg-red-50"
-                          title="Change Password"
+                          title={TOOLTIPS.CHANGE_PASSWORD}
                           onClick={() => openChangePasswordPopup(row)}
                         >
                           <Key className="w-4 h-4" />
@@ -1011,7 +1010,7 @@ export default function UserView() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-green-600 hover:bg-green-50"
-                          title="Refresh / Log out from device"
+                          title={TOOLTIPS.REFRESH_LOGOUT}
                           onClick={() => setLogoutConfirmUser(row)}
                         >
                           <RotateCw className="w-4 h-4" />
@@ -1022,7 +1021,7 @@ export default function UserView() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-slate-600 hover:bg-slate-100"
-                          title="Delete"
+                          title={TOOLTIPS.DELETE}
                           onClick={() => { setDeleteError(null); setDeleteConfirmUser(row); }}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -1042,17 +1041,17 @@ export default function UserView() {
       <AlertDialog open={!!logoutConfirmUser} onOpenChange={(open) => { if (!open) setLogoutConfirmUser(null); }}>
         <AlertDialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-lg font-semibold text-slate-800">Confirmation</AlertDialogTitle>
+            <AlertDialogTitle className="text-lg font-semibold text-slate-800">{USER_EXTENDED.CONFIRMATION}</AlertDialogTitle>
             <AlertDialogDescription className="text-sm text-slate-600">
-              You are about to perform an action that will log this user out from their current device. Please confirm if you wish to proceed.
+              {USER_EXTENDED.LOGOUT_CONFIRM}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-row gap-2 justify-end sm:justify-end">
             <AlertDialogCancel className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50">
-              No
+              {COMMON.NO}
             </AlertDialogCancel>
             <AlertDialogAction onClick={handleLogoutConfirmYes} className="bg-blue-600 hover:bg-blue-700 text-white">
-              Yes
+              {COMMON.YES}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1062,9 +1061,9 @@ export default function UserView() {
       <AlertDialog open={!!statusConfirmUser} onOpenChange={(open) => { if (!open) setStatusConfirmUser(null); }}>
         <AlertDialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-lg font-semibold text-slate-800">Confirmation</AlertDialogTitle>
+            <AlertDialogTitle className="text-lg font-semibold text-slate-800">{USER_EXTENDED.CONFIRMATION}</AlertDialogTitle>
             <AlertDialogDescription className="text-sm text-slate-600">
-              Are you sure you want to proceed?
+              {USER_EXTENDED.STATUS_CHANGE_CONFIRM}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-row gap-2 justify-end sm:justify-end">
@@ -1072,13 +1071,13 @@ export default function UserView() {
               className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
               onClick={() => void handleStatusConfirm(false)}
             >
-              No
+              {COMMON.NO}
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={() => void handleStatusConfirm(true)}
               className="bg-blue-600 hover:bg-blue-700 text-white"
             >
-              Yes
+              {COMMON.YES}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1088,9 +1087,9 @@ export default function UserView() {
       <AlertDialog open={!!deleteConfirmUser} onOpenChange={(open) => { if (!open) { setDeleteConfirmUser(null); setDeleteError(null); } }}>
         <AlertDialogContent className="sm:max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-lg font-semibold text-slate-800">Delete User</AlertDialogTitle>
+            <AlertDialogTitle className="text-lg font-semibold text-slate-800">{USER_EXTENDED.DELETE_USER_TITLE}</AlertDialogTitle>
             <AlertDialogDescription className="text-sm text-slate-600">
-              Are you sure you want to delete this user? This action cannot be undone.
+              {USER_EXTENDED.DELETE_USER_CONFIRM}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {deleteError && (
@@ -1098,14 +1097,14 @@ export default function UserView() {
           )}
           <AlertDialogFooter className="flex-row gap-2 justify-end sm:justify-end">
             <AlertDialogCancel className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50" disabled={deleteLoading}>
-              No
+              {COMMON.NO}
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={() => void handleDeleteConfirmYes()}
               className="bg-red-600 hover:bg-red-700 text-white"
               disabled={deleteLoading}
             >
-              {deleteLoading ? 'Deleting...' : 'Yes'}
+              {deleteLoading ? COMMON.DELETING_CONFIRM : COMMON.YES}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

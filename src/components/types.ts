@@ -26,6 +26,7 @@ export interface Feature {
     | 'ward_boundary'
     | 'road'
     | 'sector'
+    | 'open_land'
     | 'special_point'
     | 'special_line'
     | 'special_polygon';

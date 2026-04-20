@@ -417,6 +417,44 @@ export const updateSpatialPoint = async (
 };
 
 /**
+ * DELETE /api/spatial/points/:id
+ */
+export const deleteSpatialPoint = async (id: number): Promise<void> => {
+  const candidateUrls = [
+    `${API_BASE_URL}/api/spatial/points/${id}`,
+    `${API_BASE_URL}/spatial/points/${id}`,
+  ];
+
+  let lastError: unknown = null;
+
+  for (const url of candidateUrls) {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'DELETE',
+        headers: {
+          accept: '*/*',
+          ...getAuthHeaders(),
+        },
+      });
+    } catch (err) {
+      lastError = err;
+      continue;
+    }
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      lastError = new Error(text || `Failed to delete spatial point: ${response.status} ${response.statusText}`);
+      continue;
+    }
+
+    return;
+  }
+
+  throw new Error(getFriendlyApiError(lastError, 'Failed to delete point.'));
+};
+
+/**
  * PUT /api/spatial/lines/:id
  */
 export const updateSpatialLine = async (
@@ -462,6 +500,44 @@ export const updateSpatialLine = async (
 };
 
 /**
+ * DELETE /api/spatial/lines/:id
+ */
+export const deleteSpatialLine = async (id: number): Promise<void> => {
+  const candidateUrls = [
+    `${API_BASE_URL}/api/spatial/lines/${id}`,
+    `${API_BASE_URL}/spatial/lines/${id}`,
+  ];
+
+  let lastError: unknown = null;
+
+  for (const url of candidateUrls) {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'DELETE',
+        headers: {
+          accept: '*/*',
+          ...getAuthHeaders(),
+        },
+      });
+    } catch (err) {
+      lastError = err;
+      continue;
+    }
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      lastError = new Error(text || `Failed to delete spatial line: ${response.status} ${response.statusText}`);
+      continue;
+    }
+
+    return;
+  }
+
+  throw new Error(getFriendlyApiError(lastError, 'Failed to delete line.'));
+};
+
+/**
  * PUT /api/spatial/polygons/:id
  */
 export const updateSpatialPolygon = async (
@@ -502,4 +578,42 @@ export const updateSpatialPolygon = async (
   }
 
   throw new Error(getFriendlyApiError(lastError, 'Failed to update polygon.'));
+};
+
+/**
+ * DELETE /api/spatial/polygons/:id
+ */
+export const deleteSpatialPolygon = async (id: number): Promise<void> => {
+  const candidateUrls = [
+    `${API_BASE_URL}/api/spatial/polygons/${id}`,
+    `${API_BASE_URL}/spatial/polygons/${id}`,
+  ];
+
+  let lastError: unknown = null;
+
+  for (const url of candidateUrls) {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'DELETE',
+        headers: {
+          accept: '*/*',
+          ...getAuthHeaders(),
+        },
+      });
+    } catch (err) {
+      lastError = err;
+      continue;
+    }
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      lastError = new Error(text || `Failed to delete spatial polygon: ${response.status} ${response.statusText}`);
+      continue;
+    }
+
+    return;
+  }
+
+  throw new Error(getFriendlyApiError(lastError, 'Failed to delete polygon.'));
 };

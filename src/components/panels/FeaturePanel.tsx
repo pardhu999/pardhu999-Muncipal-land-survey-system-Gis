@@ -2,6 +2,14 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Feature } from '../types';
 import { X, Save, Trash2, Send, Plus, Lock, CheckCircle, XCircle, Clock } from 'lucide-react';
 import { Button } from '../ui/button';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../ui/alert-dialog';
 import { ScrollArea } from '../ui/scroll-area';
 import { Separator } from '../ui/separator';
 import { Label } from '../ui/label';
@@ -11,6 +19,8 @@ import BuildingForm, { BuildingFormHandle } from './forms/BuildingForm';
 import PortionDialog from './forms/PortionDialog';
 import { deleteParcel } from '../../api/config/parcelapi';
 import { deleteBuilding } from '../../api/config/Buildingapi';
+import { FEATURE_PANEL, COMMON, TOOLTIPS, PORTION_DIALOG, CONFIRM, ERRORS, PORTION_DETAILS } from '../../constants/strings';
+import { toast } from 'sonner';
 
 // Portion Details View Component
 function PortionDetailsView({ feature }: { feature: Feature }) {
@@ -20,31 +30,31 @@ function PortionDetailsView({ feature }: { feature: Feature }) {
     <div className="space-y-4">
       {/* Basic Info */}
       <div>
-        <h3 className="text-sm text-slate-700 mb-3">Basic Information</h3>
+        <h3 className="text-sm text-slate-700 mb-3">{PORTION_DETAILS.BASIC_INFORMATION}</h3>
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
-            <Label className="text-xs text-slate-500">Owner Name</Label>
-            <div className="text-slate-800 mt-1">{props.owner_name || 'N/A'}</div>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.OWNER_NAME}</Label>
+            <div className="text-slate-800 mt-1">{props.owner_name || PORTION_DETAILS.UNKNOWN}</div>
           </div>
           <div>
-            <Label className="text-xs text-slate-500">Door No.</Label>
-            <div className="text-slate-800 mt-1">{props.door_no || 'N/A'}</div>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.DOOR_NO}</Label>
+            <div className="text-slate-800 mt-1">{props.door_no || PORTION_DETAILS.UNKNOWN}</div>
           </div>
           <div>
-            <Label className="text-xs text-slate-500">Floor Number</Label>
-            <div className="text-slate-800 mt-1">{props.floor_number || 'N/A'}</div>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.FLOOR_NUMBER}</Label>
+            <div className="text-slate-800 mt-1">{props.floor_number || PORTION_DETAILS.UNKNOWN}</div>
           </div>
           <div>
-            <Label className="text-xs text-slate-500">Category</Label>
-            <div className="text-slate-800 mt-1">{props.category || 'N/A'}</div>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.CATEGORY}</Label>
+            <div className="text-slate-800 mt-1">{props.category || PORTION_DETAILS.UNKNOWN}</div>
           </div>
           <div>
-            <Label className="text-xs text-slate-500">PTIN</Label>
-            <div className="text-slate-800 mt-1">{props.ptin || 'N/A'}</div>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.PTIN}</Label>
+            <div className="text-slate-800 mt-1">{props.ptin || PORTION_DETAILS.UNKNOWN}</div>
           </div>
           <div>
-            <Label className="text-xs text-slate-500">Locality</Label>
-            <div className="text-slate-800 mt-1">{props.locality_name || 'N/A'}</div>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.LOCALITY}</Label>
+            <div className="text-slate-800 mt-1">{props.locality_name || PORTION_DETAILS.UNKNOWN}</div>
           </div>
         </div>
       </div>
@@ -53,20 +63,20 @@ function PortionDetailsView({ feature }: { feature: Feature }) {
 
       {/* Utilities */}
       <div>
-        <h3 className="text-sm text-slate-700 mb-3">Utilities</h3>
+        <h3 className="text-sm text-slate-700 mb-3">{PORTION_DETAILS.UTILITIES}</h3>
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
-            <span className="text-slate-600">Water Connection:</span>
-            <span className="text-slate-800">{props.water_connection ? `Yes (${props.no_of_water_connections})` : 'No'}</span>
+            <span className="text-slate-600">{PORTION_DETAILS.WATER_CONNECTION}</span>
+            <span className="text-slate-800">{props.water_connection ? `Yes (${props.no_of_water_connections})` : COMMON.NO}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-600">Electricity:</span>
-            <span className="text-slate-800">{props.electricity_connection ? `Yes (${props.electricity_connection_category})` : 'No'}</span>
+            <span className="text-slate-600">{PORTION_DETAILS.ELECTRICITY}</span>
+            <span className="text-slate-800">{props.electricity_connection ? `Yes (${props.electricity_connection_category})` : COMMON.NO}</span>
           </div>
           {props.water_connection && (
             <div className="flex justify-between">
-              <span className="text-slate-600">CAN Number:</span>
-              <span className="text-slate-800">{props.can_number || 'N/A'}</span>
+              <span className="text-slate-600">{PORTION_DETAILS.CAN_NUMBER}</span>
+              <span className="text-slate-800">{props.can_number || PORTION_DETAILS.UNKNOWN}</span>
             </div>
           )}
         </div>
@@ -76,18 +86,18 @@ function PortionDetailsView({ feature }: { feature: Feature }) {
 
       {/* Areas */}
       <div>
-        <h3 className="text-sm text-slate-700 mb-3">Area Details</h3>
+        <h3 className="text-sm text-slate-700 mb-3">{PORTION_DETAILS.AREA_DETAILS}</h3>
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
-            <Label className="text-xs text-slate-500">Residential Area (sq.ft)</Label>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.RESIDENTIAL_AREA}</Label>
             <div className="text-slate-800 mt-1">{props.residential_area_sq_ft || 0}</div>
           </div>
           <div>
-            <Label className="text-xs text-slate-500">Non-Residential Area (sq.ft)</Label>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.NON_RESIDENTIAL_AREA}</Label>
             <div className="text-slate-800 mt-1">{props.non_residential_area_sq_ft || 0}</div>
           </div>
           <div>
-            <Label className="text-xs text-slate-500">Total Buildup Area (sq.ft)</Label>
+            <Label className="text-xs text-slate-500">{PORTION_DETAILS.TOTAL_BUILDUP_AREA}</Label>
             <div className="text-slate-800 mt-1">{props.total_buildup_area_sq_ft || 0}</div>
           </div>
         </div>
@@ -97,19 +107,19 @@ function PortionDetailsView({ feature }: { feature: Feature }) {
 
       {/* Survey Info */}
       <div>
-        <h3 className="text-sm text-slate-700 mb-3">Survey Information</h3>
+        <h3 className="text-sm text-slate-700 mb-3">{PORTION_DETAILS.SURVEY_INFORMATION}</h3>
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
-            <span className="text-slate-600">Surveyor:</span>
-            <span className="text-slate-800">{props.surveyor_name || 'N/A'}</span>
+            <span className="text-slate-600">{PORTION_DETAILS.SURVEYOR}</span>
+            <span className="text-slate-800">{props.surveyor_name || PORTION_DETAILS.UNKNOWN}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-600">Status:</span>
-            <span className="text-slate-800 capitalize">{props.survey_status || 'Pending'}</span>
+            <span className="text-slate-600">{PORTION_DETAILS.STATUS}</span>
+            <span className="text-slate-800 capitalize">{props.survey_status || COMMON.PENDING}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-600">Start Date:</span>
-            <span className="text-slate-800">{props.survey_start_date || 'N/A'}</span>
+            <span className="text-slate-600">{PORTION_DETAILS.START_DATE}</span>
+            <span className="text-slate-800">{props.survey_start_date || PORTION_DETAILS.UNKNOWN}</span>
           </div>
         </div>
       </div>
@@ -124,29 +134,29 @@ function GenericFeatureView({ feature }: { feature: Feature }) {
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-sm text-slate-700 mb-3">Feature Information</h3>
+        <h3 className="text-sm text-slate-700 mb-3">{PORTION_DETAILS.FEATURE_INFORMATION}</h3>
         <div className="space-y-3 text-sm">
           {props.PCL_ID && (
             <div className="flex justify-between">
-              <span className="text-slate-600">PCL ID:</span>
+              <span className="text-slate-600">{PORTION_DETAILS.PCL_ID}</span>
               <span className="text-slate-800 font-medium">{props.PCL_ID}</span>
             </div>
           )}
           {props.name && (
             <div className="flex justify-between">
-              <span className="text-slate-600">Name:</span>
+              <span className="text-slate-600">{PORTION_DETAILS.NAME}</span>
               <span className="text-slate-800">{props.name}</span>
             </div>
           )}
           {props.wardNumber && (
             <div className="flex justify-between">
-              <span className="text-slate-600">Ward Number:</span>
+              <span className="text-slate-600">{PORTION_DETAILS.WARD_NUMBER}</span>
               <span className="text-slate-800">{props.wardNumber}</span>
             </div>
           )}
           {props.fileType && (
             <div className="flex justify-between">
-              <span className="text-slate-600">Type:</span>
+              <span className="text-slate-600">{PORTION_DETAILS.TYPE}</span>
               <span className="text-slate-800">{props.fileType}</span>
             </div>
           )}
@@ -183,6 +193,8 @@ export default function FeaturePanel({
   const [hasSaved, setHasSaved] = useState(false);
   const parcelFormRef = useRef<ParcelFormHandle | null>(null);
   const buildingFormRef = useRef<BuildingFormHandle | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteSaving, setDeleteSaving] = useState(false);
   const isParcel = feature?.type === 'parcel';
   const isParcelAlreadyCreated = isParcel && !!(feature.properties?.parcel_id || feature.properties?.PCL_ID);
 
@@ -254,11 +266,8 @@ export default function FeaturePanel({
     }
   };
 
-  const handleDelete = async () => {
-    if (!confirm(`Are you sure you want to delete this ${feature.type}?`)) {
-      return;
-    }
-
+  const performDelete = async () => {
+    setDeleteSaving(true);
     try {
       if (feature.type === 'parcel') {
         const parcelId =
@@ -281,12 +290,15 @@ export default function FeaturePanel({
       }
 
       onDelete(feature.id);
+      setDeleteDialogOpen(false);
     } catch (error) {
       const baseMessage =
         feature.type === 'building'
-          ? 'Failed to delete building.'
-          : 'Failed to delete parcel.';
-      alert(error instanceof Error ? error.message || baseMessage : baseMessage);
+          ? ERRORS.FAILED_TO_DELETE_BUILDING
+          : ERRORS.FAILED_TO_DELETE_PARCEL;
+      toast.error(error instanceof Error ? error.message || baseMessage : baseMessage);
+    } finally {
+      setDeleteSaving(false);
     }
   };
 
@@ -300,28 +312,28 @@ export default function FeaturePanel({
         return (
           <Badge variant="outline" className="gap-1 bg-slate-50 text-slate-700 border-slate-300">
             <Clock className="w-3 h-3" />
-            Draft
+            {PORTION_DETAILS.STATUS_DRAFT}
           </Badge>
         );
       case 'pending_qaqc':
         return (
           <Badge variant="outline" className="gap-1 bg-yellow-50 text-yellow-700 border-yellow-300">
             <Clock className="w-3 h-3" />
-            Pending QA/QC
+            {PORTION_DETAILS.STATUS_PENDING_QAQC}
           </Badge>
         );
       case 'approved':
         return (
           <Badge variant="outline" className="gap-1 bg-green-50 text-green-700 border-green-300">
             <CheckCircle className="w-3 h-3" />
-            Approved
+            {PORTION_DETAILS.STATUS_APPROVED}
           </Badge>
         );
       case 'rejected':
         return (
           <Badge variant="outline" className="gap-1 bg-red-50 text-red-700 border-red-300">
             <XCircle className="w-3 h-3" />
-            Rejected
+            {PORTION_DETAILS.STATUS_REJECTED}
           </Badge>
         );
       default:
@@ -349,21 +361,21 @@ export default function FeaturePanel({
           <div className="flex items-center justify-between">
             <div className="flex-1">
               <div className="flex items-center gap-2 mb-1">
-                <h2 className="text-slate-800 capitalize">{feature.type} Details</h2>
+                <h2 className="text-slate-800 capitalize">{feature.type} {PORTION_DETAILS.DETAILS_SUFFIX}</h2>
                 {getStatusBadge()}
               </div>
               <p className="text-xs text-slate-500">
-                {feature.type === 'parcel' && (feature.properties.parcel_id || feature.properties.PCL_ID ? (feature.properties.parcel_id || feature.properties.PCL_ID) : 'New Parcel')}
-                {feature.type === 'building' && (feature.properties.BLD_ID || feature.properties.building_id || feature.properties.building_row_id || feature.id || 'Unnamed Building')}
-                {feature.type === 'portion' && (feature.properties.ptin || feature.properties.assessment_form_row_id || `Portion for ${feature.parentId || 'Unknown'}`)}
-                {feature.type === 'ward_boundary' && (feature.properties.name || feature.properties.WRD_NAME || feature.id || 'Ward Boundary')}
-                {!['parcel', 'building', 'portion', 'ward_boundary'].includes(feature.type) && (feature.properties.PCL_ID || feature.properties.name || feature.id || 'Feature')}
+                {feature.type === 'parcel' && (feature.properties.parcel_id || feature.properties.PCL_ID ? (feature.properties.parcel_id || feature.properties.PCL_ID) : PORTION_DETAILS.NEW_PARCEL)}
+                {feature.type === 'building' && (feature.properties.BLD_ID || feature.properties.building_id || feature.properties.building_row_id || feature.id || PORTION_DETAILS.UNNAMED_BUILDING)}
+                {feature.type === 'portion' && (feature.properties.ptin || feature.properties.assessment_form_row_id || `${PORTION_DETAILS.PORTION_FOR} ${feature.parentId || PORTION_DETAILS.UNKNOWN}`)}
+                {feature.type === 'ward_boundary' && (feature.properties.name || feature.properties.WRD_NAME || feature.id || PORTION_DETAILS.WARD_BOUNDARY)}
+                {!['parcel', 'building', 'portion', 'ward_boundary'].includes(feature.type) && (feature.properties.PCL_ID || feature.properties.name || feature.id || PORTION_DETAILS.FEATURE)}
               </p>
             </div>
             <button
               onClick={onClose}
               className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors"
-              title="Close Panel"
+              title={TOOLTIPS.CLOSE_PANEL}
             >
               <X className="w-5 h-5 text-slate-600" />
             </button>
@@ -374,14 +386,14 @@ export default function FeaturePanel({
             <div className="mt-3 p-2 bg-yellow-50 border border-yellow-200 rounded-lg">
               <p className="text-xs text-yellow-800 flex items-center gap-1">
                 <Lock className="w-3 h-3" />
-                This feature is locked for QA/QC review. Editing is disabled.
+                {FEATURE_PANEL.LOCKED_FOR_QAQC}
               </p>
             </div>
           )}
           
           {feature.status === 'rejected' && feature.qaqc_remarks && (
             <div className="mt-3 p-2 bg-red-50 border border-red-200 rounded-lg">
-              <p className="text-xs text-red-800 font-medium">Rejected by QA/QC:</p>
+              <p className="text-xs text-red-800 font-medium">{FEATURE_PANEL.REJECTED_BY_QAQC}</p>
               <p className="text-xs text-red-700 mt-1">{feature.qaqc_remarks}</p>
             </div>
           )}
@@ -390,7 +402,7 @@ export default function FeaturePanel({
             <div className="mt-3 p-2 bg-green-50 border border-green-200 rounded-lg">
               <p className="text-xs text-green-800 flex items-center gap-1">
                 <CheckCircle className="w-3 h-3" />
-                Approved {feature.qaqc_approved_by && `by ${feature.qaqc_approved_by}`}
+                {FEATURE_PANEL.APPROVED_BY} {feature.qaqc_approved_by && `by ${feature.qaqc_approved_by}`}
                 {feature.qaqc_approved_at && ` on ${new Date(feature.qaqc_approved_at).toLocaleString()}`}
               </p>
             </div>
@@ -401,7 +413,7 @@ export default function FeaturePanel({
         {feature.area && (
           <div className="px-4 py-3 bg-linear-to-r from-blue-50 to-indigo-50 border-b border-blue-100">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600">Calculated Area:</span>
+              <span className="text-slate-600">{FEATURE_PANEL.CALCULATED_AREA}</span>
               <span className="text-blue-900 font-medium">{feature.area.toFixed(2)} m²</span>
             </div>
           </div>
@@ -474,10 +486,10 @@ export default function FeaturePanel({
                 className="w-full gap-2 bg-linear-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800"
               >
                 <Plus className="w-4 h-4" />
-                Add Portion (Property Unit)
+                {PORTION_DIALOG.ADD_PORTION}
               </Button>
               <p className="text-xs text-slate-500 text-center">
-                Portions are property units within this building
+                {FEATURE_PANEL.PORTIONS_ARE_UNITS}
               </p>
             </>
           )}
@@ -492,28 +504,28 @@ export default function FeaturePanel({
                 <Save className="w-4 h-4" />
                 {isSaving
                   ? hasSaved
-                    ? 'Submitting...'
-                    : 'Saving...'
+                    ? COMMON.SUBMITTING
+                    : COMMON.SAVING
                   : hasSaved
-                    ? 'Submit'
-                    : 'Save'}
+                    ? COMMON.SUBMIT
+                    : COMMON.SAVE}
               </Button>
 
               <Button
-                onClick={handleDelete}
+                onClick={() => setDeleteDialogOpen(true)}
                 variant="destructive"
                 className="w-full gap-2"
               >
                 <Trash2 className="w-4 h-4" />
-                Delete {feature.type}
+                {COMMON.DELETE} {feature.type}
               </Button>
             </>
           ) : feature.status === 'pending_qaqc' ? (
             <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-center">
               <Lock className="w-5 h-5 text-yellow-600 mx-auto mb-2" />
-              <p className="text-sm text-yellow-800 font-medium">Awaiting QA/QC Review</p>
+              <p className="text-sm text-yellow-800 font-medium">{FEATURE_PANEL.AWAITING_QAQC}</p>
               <p className="text-xs text-yellow-700 mt-1">
-                This feature is locked and cannot be edited until review is complete.
+                {FEATURE_PANEL.LOCKED_UNTIL_REVIEW}
               </p>
             </div>
           ) : feature.status === 'approved' ? (
@@ -524,10 +536,10 @@ export default function FeaturePanel({
                 disabled={isSaving}
               >
                 <Save className="w-4 h-4" />
-                {isSaving ? 'Saving...' : (hasSaved ? 'Submit Changes' : 'Save Changes')}
+                {isSaving ? COMMON.SAVING : (hasSaved ? FEATURE_PANEL.SUBMIT_CHANGES : FEATURE_PANEL.SAVE_CHANGES)}
               </Button>
               <p className="text-xs text-slate-500 text-center">
-                This approved feature can still be edited if needed
+                {FEATURE_PANEL.APPROVED_CAN_EDIT}
               </p>
             </>
           ) : null}
@@ -537,6 +549,32 @@ export default function FeaturePanel({
       </div>
 
       {/* Portion Dialog - when building selected, or when portion selected (open Add/Edit Portion form directly) */}
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent className="sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {COMMON.DELETE} {feature.type}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="mt-1">
+              {CONFIRM.DELETE_FEATURE} {feature.type}? {CONFIRM.ACTION_CANNOT_BE_UNDONE}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col sm:flex-row gap-2">
+            <Button type="button" variant="outline" disabled={deleteSaving} onClick={() => setDeleteDialogOpen(false)}>
+              {COMMON.CANCEL}
+            </Button>
+            <Button
+              type="button"
+              className="bg-red-600 hover:bg-red-700 text-white"
+              disabled={deleteSaving}
+              onClick={() => void performDelete()}
+            >
+              {deleteSaving ? COMMON.DELETING : COMMON.DELETE}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {(feature.type === 'building' || (feature.type === 'portion' && parentBuildingForPortion)) && (
         <PortionDialog
           isOpen={isPortionDialogOpen}

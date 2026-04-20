@@ -1,6 +1,7 @@
 import React from 'react';
 import { Button } from '../ui/button';
 import { Map as MapIcon, Satellite } from 'lucide-react';
+import { TOOLTIPS } from '../../constants/strings';
 
 export type BasemapOption = 'osm' | 'satellite';
 
@@ -26,7 +27,7 @@ export default function BasemapSwitcher({ value, onChange, className = '' }: Bas
         size="sm"
         className={value === 'osm' ? 'bg-blue-600 hover:bg-blue-700 text-white' : ''}
         onClick={() => onChange('osm')}
-        title="OpenStreetMap streets (like Google Maps street view)"
+        title={TOOLTIPS.OSM_STREETS}
       >
         <MapIcon className="w-4 h-4 mr-1.5" />
         OSM
@@ -37,7 +38,7 @@ export default function BasemapSwitcher({ value, onChange, className = '' }: Bas
         size="sm"
         className={value === 'satellite' ? 'bg-blue-600 hover:bg-blue-700 text-white' : ''}
         onClick={() => onChange('satellite')}
-        title="Satellite (GeoServer WMS TIFF)"
+        title={TOOLTIPS.SATELLITE_WMS}
       >
         <Satellite className="w-4 h-4 mr-1.5" />
         Satellite
