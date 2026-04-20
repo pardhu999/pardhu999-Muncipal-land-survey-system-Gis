@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useState, useMemo, forwardRef, useImperativeH
 import { Feature, Point, DrawMode, Layer, LatLngTuple } from '../types';
 import L from 'leaflet';
 import { GEOSERVER_WMS_URL, GEOSERVER_WMS_LAYERS, GEOSERVER_WMS_BOUNDS } from '../../constants/geoserver';
+import type { UserStatusItem } from '../../api/config/userstatusapi';
 
 export interface MapCanvasRef {
   zoomIn: () => void;
@@ -38,6 +39,8 @@ interface MapCanvasProps {
   onSpecialLineClick?: (featureId: string) => void;
   /** Called when user clicks a special_point marker; receives the feature id (e.g. "special-point-1") */
   onSpecialPointClick?: (featureId: string) => void;
+  /** User status markers to show on map */
+  userStatusMarkers?: UserStatusItem[];
 }
 
 const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
@@ -59,8 +62,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   onSpecialPolygonClick,
   onSpecialLineClick,
   onSpecialPointClick,
-}, ref) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  userStatusMarkers = [],
+}, ref) {  const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const onFeatureClickRef = useRef<MapCanvasProps['onFeatureClick']>(onFeatureClick);
@@ -87,6 +90,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   const baseLayerRef = useRef<L.TileLayer | null>(null);
   const tiffNativeZoomRef = useRef<number | null>(null);
   const geoJsonLayersRef = useRef<Map<string, L.GeoJSON>>(new Map());
+  const userMarkerLayerRef = useRef<L.LayerGroup | null>(null);
   const TIFF_OVERLAY_OPACITY = 1;
   const TRANSPARENT_TILE =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -1678,6 +1682,82 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       if (tilePane) tilePane.style.backgroundColor = dark ? '#000000' : '';
     }
   }, [baseMap, tileLayerUrl]);
+
+  // Render user status markers on the map
+  useEffect(() => {
+    if (!mapRef.current || !isMapReady) return;
+
+    // Remove old layer group
+    if (userMarkerLayerRef.current) {
+      mapRef.current.removeLayer(userMarkerLayerRef.current);
+      userMarkerLayerRef.current = null;
+    }
+
+    if (!userStatusMarkers || userStatusMarkers.length === 0) return;
+
+    const group = L.layerGroup();
+
+    userStatusMarkers.forEach(u => {
+      if (u.latitude == null || u.longitude == null) return;
+      const isOnline = u.status === 'ONLINE';
+      const initials = u.fullName.slice(0, 2).toUpperCase();
+      const dotColor = isOnline ? '#22c55e' : '#ef4444';
+      const html = `
+        <div style="position:relative;display:inline-flex;flex-direction:column;align-items:center;">
+          <div style="
+            width:32px;height:32px;border-radius:9999px;
+            background:#1e40af;border:2px solid #fff;
+            box-shadow:0 2px 6px rgba(0,0,0,0.35);
+            display:flex;align-items:center;justify-content:center;
+            font-size:11px;font-weight:700;color:#fff;font-family:sans-serif;
+          ">${initials}</div>
+          <div style="
+            width:0;height:0;
+            border-left:6px solid transparent;
+            border-right:6px solid transparent;
+            border-top:8px solid #1e40af;
+            margin-top:-1px;
+          "></div>
+          <div style="
+            position:absolute;bottom:6px;right:-2px;
+            width:10px;height:10px;border-radius:9999px;
+            background:${dotColor};border:2px solid #fff;
+          "></div>
+        </div>
+      `;
+      const marker = L.marker([u.latitude, u.longitude], {
+        icon: L.divIcon({
+          className: '',
+          html,
+          iconSize: [32, 44],
+          iconAnchor: [16, 44],
+          popupAnchor: [0, -44],
+        }),
+      });
+      marker.bindPopup(`
+        <div style="font-family:sans-serif;min-width:140px;">
+          <div style="font-weight:600;font-size:13px;">${u.fullName}</div>
+          <div style="font-size:11px;color:#6b7280;">${u.role}</div>
+          <div style="margin-top:4px;font-size:11px;display:flex;align-items:center;gap:4px;">
+            <span style="width:8px;height:8px;border-radius:50%;background:${dotColor};display:inline-block;"></span>
+            ${isOnline ? 'Online' : 'Offline'}
+          </div>
+          ${u.lastSeen ? `<div style="font-size:10px;color:#9ca3af;margin-top:2px;">Last seen: ${new Date(u.lastSeen).toLocaleString()}</div>` : ''}
+        </div>
+      `);
+      group.addLayer(marker);
+    });
+
+    group.addTo(mapRef.current);
+    userMarkerLayerRef.current = group;
+
+    return () => {
+      if (mapRef.current && userMarkerLayerRef.current) {
+        mapRef.current.removeLayer(userMarkerLayerRef.current);
+        userMarkerLayerRef.current = null;
+      }
+    };
+  }, [userStatusMarkers, isMapReady]);
 
   // Canvas is only interactive during draw/edit modes.
   // In view/select mode, pointer events pass through to Leaflet for native smooth pan/zoom.

@@ -52,6 +52,7 @@ import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } fro
 import { getPortionsByFloor, updatePortion, uploadPortionAttachments, uploadPortionVideo, type PortionDetailsResponse, type PortionPayload, type PortionUploadAttachmentsParams } from '../../api/config/Portionapi';
 import { getOpenLands, getOpenLandById, updateOpenLand, uploadOpenLandMedia, deleteOpenLand, type OpenLandData, type OpenLandRecord } from '../../api/config/openlandapi';
 import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
+import { getAllUserStatus, type UserStatusItem } from '../../api/config/userstatusapi';
 import { isPointInPolygonLatLng } from '../../utils/geometry';
 import {
   getSpatialPoints,
@@ -292,6 +293,26 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [assignDeleteSaving, setAssignDeleteSaving] = useState(false);
   const [assignDeleteError, setAssignDeleteError] = useState<string | null>(null);
   const [showAssignAreasOnMap, setShowAssignAreasOnMap] = useState(false);
+  const [userStatusMarkers, setUserStatusMarkers] = useState<UserStatusItem[]>([]);
+  const [showUserStatus, setShowUserStatus] = useState(false);
+
+  // Poll user status every 10 seconds when active
+  useEffect(() => {
+    if (!showUserStatus) {
+      setUserStatusMarkers([]);
+      return;
+    }
+    const fetchStatus = async () => {
+      try {
+        const data = await getAllUserStatus();
+        setUserStatusMarkers(data.filter(u => u.latitude != null && u.longitude != null));
+      } catch { /* ignore */ }
+    };
+    fetchStatus(); // immediate first fetch
+    const interval = setInterval(fetchStatus, 10_000);
+    return () => clearInterval(interval);
+  }, [showUserStatus]);
+
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [photoPreviewError, setPhotoPreviewError] = useState<string | null>(null);
   const [photoPreviewLoading, setPhotoPreviewLoading] = useState(false);
@@ -2648,6 +2669,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 onToggleAssignDelete={() => setAssignDeleteModeOn((on) => !on)}
                 specialFeatureModes={specialFeatureModes}
                 onSpecialFeatureModeToggle={handleSpecialFeatureToggle}
+                onUserStatusToggle={() => setShowUserStatus(v => !v)}
+                userStatusMarkersOn={showUserStatus}
               />
             </div>
           </div>
@@ -3951,6 +3974,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 assignDeleteModeOn ||
                 (drawMode !== null && !infoMode)
               }
+              userStatusMarkers={userStatusMarkers}
             />
 
           </div>

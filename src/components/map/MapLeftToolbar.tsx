@@ -15,6 +15,7 @@ import {
   MapPinned,
   HelpCircle,
   Info,
+  UserCircle2,
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -80,9 +81,33 @@ interface MapLeftToolbarProps {
   specialFeatureModes?: { point: boolean; line: boolean; polygon: boolean };
   /** Toggle individual special feature mode */
   onSpecialFeatureModeToggle?: (mode: 'point' | 'line' | 'polygon') => void;
+  /** Called when user clicks the user status icon */
+  onUserStatusToggle?: () => void;
+  /** Whether user status markers are currently shown on map */
+  userStatusMarkersOn?: boolean;
 }
 
 const formatWardLabel = (n: number) => `Ward ${String(n).padStart(2, '0')}`;
+
+function UserStatusButton({ onToggle, isOn }: { onToggle?: () => void; isOn?: boolean }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onToggle}
+          className={cn(ICON_BTN, isOn && 'bg-blue-500! hover:bg-blue-600!')}
+          title="User Status"
+        >
+          <UserCircle2 className={ICON_SZ} />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="right">
+        <p>{isOn ? 'Hide user locations' : 'Show user locations'}</p>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export default function MapLeftToolbar({
   onZoomIn,
@@ -112,6 +137,8 @@ export default function MapLeftToolbar({
   onOpenSpecialFeatures,
   specialFeatureModes = { point: false, line: false, polygon: false },
   onSpecialFeatureModeToggle,
+  onUserStatusToggle,
+  userStatusMarkersOn = false,
 }: MapLeftToolbarProps) {
   const canCreateParcel = hasPrivilege('PARCEL_CREATE');
   const canUpdateParcel = hasPrivilege('PARCEL_UPDATE');
@@ -452,6 +479,10 @@ export default function MapLeftToolbar({
               </div>
             </DropdownMenuContent>
           </DropdownMenu>
+
+          {/* User Status */}
+          <UserStatusButton onToggle={onUserStatusToggle} isOn={userStatusMarkersOn} />
+
           </div>
         </div>
       </div>
