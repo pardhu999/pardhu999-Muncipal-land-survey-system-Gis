@@ -46,7 +46,7 @@ import {
 import { createAssignArea, getAssignAreas, getUsersByRole, assignAreaToUsers, deleteAssignArea, type AssignAreaRecord, type UserByRoleItem } from '../../api/config/Assignarea';
 import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } from '../../api/config/Gobalsearch';
 import { getPortionsByFloor, updatePortion, uploadPortionAttachments, type PortionDetailsResponse, type PortionPayload, type PortionUploadAttachmentsParams } from '../../api/config/Portionapi';
-import { getSpatialLineById, getSpatialLines, getSpatialPointById, getSpatialPoints, getSpatialPolygonById, getSpatialPolygons, parseSpatialCoordinates, parseSpatialPolygonCoordinates, parseSpatialPolygonGeometry, type SpatialLineItem, type SpatialPointItem, type SpatialPolygonItem } from '../../api/config/specialfeaturesapi';
+import { getSpatialLineById, getSpatialLines, getSpatialPointById, getSpatialPoints, getSpatialPolygonById, getSpatialPolygons, parseSpatialCoordinates, parseSpatialPolygonCoordinates, parseSpatialPolygonGeometry, updateSpatialLine, updateSpatialPoint, updateSpatialPolygon, type SpatialLineItem, type SpatialPointItem, type SpatialPolygonItem } from '../../api/config/specialfeaturesapi';
 import { getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 import { isPointInPolygonLatLng } from '../../utils/geometry';
 import { Input } from '../ui/input';
@@ -301,6 +301,12 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     line: false,
     polygon: false,
   });
+  // Edit state for spatial feature info popups
+  const [editingSpatialPoint, setEditingSpatialPoint] = useState<Partial<SpatialPointItem> | null>(null);
+  const [editingSpatialLine, setEditingSpatialLine] = useState<Partial<SpatialLineItem> | null>(null);
+  const [editingSpatialPolygon, setEditingSpatialPolygon] = useState<Partial<SpatialPolygonItem> | null>(null);
+  const [spatialUpdateLoading, setSpatialUpdateLoading] = useState(false);
+  const [spatialUpdateError, setSpatialUpdateError] = useState<string | null>(null);
 
   const handleSpecialFeatureToggle = (mode: 'point' | 'line' | 'polygon') => {
     setSpecialFeatureModes((prev) => {
@@ -380,6 +386,71 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       setIsSpatialPolygonDetailsLoading(false);
     }
   }, []);
+
+  const handleUpdateSpatialPoint = async () => {
+    if (!clickedSpatialPoint || !editingSpatialPoint) return;
+    setSpatialUpdateLoading(true);
+    setSpatialUpdateError(null);
+    try {
+      const updated = await updateSpatialPoint(clickedSpatialPoint.id, {
+        latitude: editingSpatialPoint.latitude ?? clickedSpatialPoint.latitude,
+        longitude: editingSpatialPoint.longitude ?? clickedSpatialPoint.longitude,
+        remarks: editingSpatialPoint.remarks ?? clickedSpatialPoint.remarks ?? '',
+      });
+      setClickedSpatialPoint(updated);
+      setSpecialPointItems(prev => prev.map(p => p.id === updated.id ? updated : p));
+      setEditingSpatialPoint(null);
+      toast.success('Point updated successfully.');
+    } catch (err) {
+      setSpatialUpdateError(getFriendlyApiError(err, 'Failed to update point.'));
+    } finally {
+      setSpatialUpdateLoading(false);
+    }
+  };
+
+  const handleUpdateSpatialLine = async () => {
+    if (!clickedSpatialLine || !editingSpatialLine) return;
+    setSpatialUpdateLoading(true);
+    setSpatialUpdateError(null);
+    try {
+      const updated = await updateSpatialLine(clickedSpatialLine.id, {
+        fieldname: editingSpatialLine.fieldName ?? clickedSpatialLine.fieldName,
+        description: editingSpatialLine.description ?? clickedSpatialLine.description ?? '',
+        remarks: editingSpatialLine.remarks ?? clickedSpatialLine.remarks ?? '',
+      });
+      setClickedSpatialLine(updated);
+      setSpecialLineItems(prev => prev.map(l => l.id === updated.id ? updated : l));
+      setEditingSpatialLine(null);
+      toast.success('Line updated successfully.');
+    } catch (err) {
+      setSpatialUpdateError(getFriendlyApiError(err, 'Failed to update line.'));
+    } finally {
+      setSpatialUpdateLoading(false);
+    }
+  };
+
+  const handleUpdateSpatialPolygon = async () => {
+    if (!clickedSpatialPolygon || !editingSpatialPolygon) return;
+    setSpatialUpdateLoading(true);
+    setSpatialUpdateError(null);
+    try {
+      const updated = await updateSpatialPolygon(clickedSpatialPolygon.id, {
+        fieldName: editingSpatialPolygon.fieldName ?? clickedSpatialPolygon.fieldName,
+        description: editingSpatialPolygon.description ?? clickedSpatialPolygon.description ?? '',
+        remarks: editingSpatialPolygon.remarks ?? clickedSpatialPolygon.remarks ?? '',
+        latitude: editingSpatialPolygon.latitude ?? clickedSpatialPolygon.latitude ?? '',
+        longitude: editingSpatialPolygon.longitude ?? clickedSpatialPolygon.longitude ?? '',
+      });
+      setClickedSpatialPolygon(updated);
+      setSpecialPolygonItems(prev => prev.map(p => p.id === updated.id ? updated : p));
+      setEditingSpatialPolygon(null);
+      toast.success('Polygon updated successfully.');
+    } catch (err) {
+      setSpatialUpdateError(getFriendlyApiError(err, 'Failed to update polygon.'));
+    } finally {
+      setSpatialUpdateLoading(false);
+    }
+  };
 
   const focusSpatialFeatureOnMap = useCallback((featureId: string) => {
     setSearchSelectedFeatureId(featureId);
@@ -2122,7 +2193,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             )}
 
             {/* Spatial Feature list panels (Point / Line / Polygon) */}
-            {openSpatialFeaturePanel === 'point' && (
+            {openSpatialFeaturePanel === 'point' && !clickedSpatialPoint && (
               <div className="absolute top-44 right-4 z-30 w-80 max-h-[60vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
                   <h3 className="font-semibold text-white text-sm">Spatial Feature - Point</h3>
@@ -2171,7 +2242,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               </div>
             )}
 
-            {openSpatialFeaturePanel === 'line' && (
+            {openSpatialFeaturePanel === 'line' && !clickedSpatialLine && (
               <div className="absolute top-44 right-4 z-30 w-80 max-h-[60vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
                   <h3 className="font-semibold text-white text-sm">Spatial Feature - Line</h3>
@@ -2224,7 +2295,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               </div>
             )}
 
-            {openSpatialFeaturePanel === 'polygon' && (
+            {openSpatialFeaturePanel === 'polygon' && !clickedSpatialPolygon && (
               <div className="absolute top-44 right-4 z-30 w-80 max-h-[60vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
                   <h3 className="font-semibold text-white text-sm">Spatial Feature - Polygon</h3>
@@ -2447,17 +2518,38 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
 
             {/* Spatial Point info popup */}
             {clickedSpatialPoint && (
-              <div className="absolute top-4 right-4 z-30 w-72 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
+              <div className="absolute top-44 right-4 z-30 w-72 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f]">
                   <h3 className="font-semibold text-white text-sm truncate pr-2">{clickedSpatialPoint.fieldName}</h3>
-                  <button
-                    type="button"
-                    onClick={() => setClickedSpatialPoint(null)}
-                    className="p-1 rounded hover:bg-white/20 text-white transition-colors shrink-0"
-                    aria-label="Close"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!editingSpatialPoint && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingSpatialPoint({
+                            latitude: clickedSpatialPoint.latitude ?? '',
+                            longitude: clickedSpatialPoint.longitude ?? '',
+                            remarks: clickedSpatialPoint.remarks ?? '',
+                          })
+                        }
+                        className="px-2 py-1 rounded hover:bg-white/20 text-white text-[11px] transition-colors"
+                      >
+                        Edit
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClickedSpatialPoint(null);
+                        setEditingSpatialPoint(null);
+                        setSpatialUpdateError(null);
+                      }}
+                      className="p-1 rounded hover:bg-white/20 text-white transition-colors"
+                      aria-label="Close"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
                 <div className="p-3 space-y-2 text-xs">
                   <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
@@ -2472,17 +2564,53 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                   )}
                   <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
                     <span className="text-slate-500 shrink-0">Latitude</span>
-                    <span className="text-slate-800 font-mono">{clickedSpatialPoint.latitude}</span>
+                    {editingSpatialPoint ? (
+                      <Input
+                        value={editingSpatialPoint.latitude ?? ''}
+                        onChange={(e) =>
+                          setEditingSpatialPoint((prev) => ({ ...(prev ?? {}), latitude: e.target.value }))
+                        }
+                        className="h-7 text-xs font-mono text-right"
+                        placeholder="Enter latitude"
+                      />
+                    ) : (
+                      <span className="text-slate-800 font-mono">{clickedSpatialPoint.latitude}</span>
+                    )}
                   </div>
                   <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
                     <span className="text-slate-500 shrink-0">Longitude</span>
-                    <span className="text-slate-800 font-mono">{clickedSpatialPoint.longitude}</span>
+                    {editingSpatialPoint ? (
+                      <Input
+                        value={editingSpatialPoint.longitude ?? ''}
+                        onChange={(e) =>
+                          setEditingSpatialPoint((prev) => ({ ...(prev ?? {}), longitude: e.target.value }))
+                        }
+                        className="h-7 text-xs font-mono text-right"
+                        placeholder="Enter longitude"
+                      />
+                    ) : (
+                      <span className="text-slate-800 font-mono">{clickedSpatialPoint.longitude}</span>
+                    )}
                   </div>
-                  {clickedSpatialPoint.remarks && (
+                  {(clickedSpatialPoint.remarks || editingSpatialPoint) && (
                     <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
                       <span className="text-slate-500 shrink-0">Remarks</span>
-                      <span className="text-slate-800 text-right">{clickedSpatialPoint.remarks}</span>
+                      {editingSpatialPoint ? (
+                        <Input
+                          value={editingSpatialPoint.remarks ?? ''}
+                          onChange={(e) =>
+                            setEditingSpatialPoint((prev) => ({ ...(prev ?? {}), remarks: e.target.value }))
+                          }
+                          className="h-7 text-xs text-right"
+                          placeholder="Enter remarks"
+                        />
+                      ) : (
+                        <span className="text-slate-800 text-right">{clickedSpatialPoint.remarks}</span>
+                      )}
                     </div>
+                  )}
+                  {spatialUpdateError && (
+                    <div className="text-[11px] text-red-600">{spatialUpdateError}</div>
                   )}
                   {clickedSpatialPoint.photoUrl && (
                     <div className="pt-1">
@@ -2498,33 +2626,104 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                   {isSpatialPointDetailsLoading && (
                     <div className="text-[11px] text-slate-500 pt-1">Refreshing point details...</div>
                   )}
+                  {editingSpatialPoint && (
+                    <div className="pt-2 flex items-center justify-end gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setEditingSpatialPoint(null);
+                          setSpatialUpdateError(null);
+                        }}
+                        disabled={spatialUpdateLoading}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => void handleUpdateSpatialPoint()}
+                        disabled={spatialUpdateLoading}
+                      >
+                        {spatialUpdateLoading ? 'Updating...' : 'Update'}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
             {/* Spatial Line info popup */}
             {clickedSpatialLine && (
-              <div className="absolute top-4 right-4 z-30 w-72 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
+              <div className="absolute top-44 right-4 z-30 w-72 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f]">
                   <h3 className="font-semibold text-white text-sm truncate pr-2">{clickedSpatialLine.fieldName}</h3>
-                  <button
-                    type="button"
-                    onClick={() => setClickedSpatialLine(null)}
-                    className="p-1 rounded hover:bg-white/20 text-white transition-colors shrink-0"
-                    aria-label="Close"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!editingSpatialLine && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingSpatialLine({
+                            fieldName: clickedSpatialLine.fieldName ?? '',
+                            description: clickedSpatialLine.description ?? '',
+                            remarks: clickedSpatialLine.remarks ?? '',
+                          })
+                        }
+                        className="px-2 py-1 rounded hover:bg-white/20 text-white text-[11px] transition-colors"
+                      >
+                        Edit
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClickedSpatialLine(null);
+                        setEditingSpatialLine(null);
+                        setSpatialUpdateError(null);
+                      }}
+                      className="p-1 rounded hover:bg-white/20 text-white transition-colors"
+                      aria-label="Close"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
                 <div className="p-3 space-y-2 text-xs">
                   <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
                     <span className="text-slate-500 shrink-0">ID</span>
                     <span className="text-slate-800">{clickedSpatialLine.id}</span>
                   </div>
-                  {clickedSpatialLine.description && (
+                  <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                    <span className="text-slate-500 shrink-0">Field Name</span>
+                    {editingSpatialLine ? (
+                      <Input
+                        value={editingSpatialLine.fieldName ?? ''}
+                        onChange={(e) =>
+                          setEditingSpatialLine((prev) => ({ ...(prev ?? {}), fieldName: e.target.value }))
+                        }
+                        className="h-7 text-xs text-right"
+                        placeholder="Enter field name"
+                      />
+                    ) : (
+                      <span className="text-slate-800 text-right">{clickedSpatialLine.fieldName || '—'}</span>
+                    )}
+                  </div>
+                  {(clickedSpatialLine.description || editingSpatialLine) && (
                     <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
                       <span className="text-slate-500 shrink-0">Description</span>
-                      <span className="text-slate-800 text-right">{clickedSpatialLine.description}</span>
+                      {editingSpatialLine ? (
+                        <Input
+                          value={editingSpatialLine.description ?? ''}
+                          onChange={(e) =>
+                            setEditingSpatialLine((prev) => ({ ...(prev ?? {}), description: e.target.value }))
+                          }
+                          className="h-7 text-xs text-right"
+                          placeholder="Enter description"
+                        />
+                      ) : (
+                        <span className="text-slate-800 text-right">{clickedSpatialLine.description}</span>
+                      )}
                     </div>
                   )}
                   <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
@@ -2533,14 +2732,52 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                       {parseSpatialCoordinates(clickedSpatialLine.coordinates).length >= 2 ? 'Available' : 'Not available'}
                     </span>
                   </div>
-                  {clickedSpatialLine.remarks && (
+                  {(clickedSpatialLine.remarks || editingSpatialLine) && (
                     <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
                       <span className="text-slate-500 shrink-0">Remarks</span>
-                      <span className="text-slate-800 text-right">{clickedSpatialLine.remarks}</span>
+                      {editingSpatialLine ? (
+                        <Input
+                          value={editingSpatialLine.remarks ?? ''}
+                          onChange={(e) =>
+                            setEditingSpatialLine((prev) => ({ ...(prev ?? {}), remarks: e.target.value }))
+                          }
+                          className="h-7 text-xs text-right"
+                          placeholder="Enter remarks"
+                        />
+                      ) : (
+                        <span className="text-slate-800 text-right">{clickedSpatialLine.remarks}</span>
+                      )}
                     </div>
+                  )}
+                  {spatialUpdateError && (
+                    <div className="text-[11px] text-red-600">{spatialUpdateError}</div>
                   )}
                   {isSpatialLineDetailsLoading && (
                     <div className="text-[11px] text-slate-500 pt-1">Refreshing line details...</div>
+                  )}
+                  {editingSpatialLine && (
+                    <div className="pt-2 flex items-center justify-end gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setEditingSpatialLine(null);
+                          setSpatialUpdateError(null);
+                        }}
+                        disabled={spatialUpdateLoading}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => void handleUpdateSpatialLine()}
+                        disabled={spatialUpdateLoading}
+                      >
+                        {spatialUpdateLoading ? 'Updating...' : 'Update'}
+                      </Button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -2548,43 +2785,160 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
 
             {/* Spatial Polygon info popup */}
             {clickedSpatialPolygon && (
-              <div className="absolute top-4 right-4 z-30 w-72 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
+              <div className="absolute top-44 right-4 z-30 w-72 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f]">
                   <h3 className="font-semibold text-white text-sm truncate pr-2">{clickedSpatialPolygon.fieldName}</h3>
-                  <button
-                    type="button"
-                    onClick={() => setClickedSpatialPolygon(null)}
-                    className="p-1 rounded hover:bg-white/20 text-white transition-colors shrink-0"
-                    aria-label="Close"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!editingSpatialPolygon && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingSpatialPolygon({
+                            fieldName: clickedSpatialPolygon.fieldName ?? '',
+                            description: clickedSpatialPolygon.description ?? '',
+                            remarks: clickedSpatialPolygon.remarks ?? '',
+                            latitude: clickedSpatialPolygon.latitude ?? '',
+                            longitude: clickedSpatialPolygon.longitude ?? '',
+                          })
+                        }
+                        className="px-2 py-1 rounded hover:bg-white/20 text-white text-[11px] transition-colors"
+                      >
+                        Edit
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClickedSpatialPolygon(null);
+                        setEditingSpatialPolygon(null);
+                        setSpatialUpdateError(null);
+                      }}
+                      className="p-1 rounded hover:bg-white/20 text-white transition-colors"
+                      aria-label="Close"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
                 <div className="p-3 space-y-2 text-xs">
                   <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
                     <span className="text-slate-500 shrink-0">ID</span>
                     <span className="text-slate-800">{clickedSpatialPolygon.id}</span>
                   </div>
-                  {clickedSpatialPolygon.description && (
+                  <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                    <span className="text-slate-500 shrink-0">Field Name</span>
+                    {editingSpatialPolygon ? (
+                      <Input
+                        value={editingSpatialPolygon.fieldName ?? ''}
+                        onChange={(e) =>
+                          setEditingSpatialPolygon((prev) => ({ ...(prev ?? {}), fieldName: e.target.value }))
+                        }
+                        className="h-7 text-xs text-right"
+                        placeholder="Enter field name"
+                      />
+                    ) : (
+                      <span className="text-slate-800 text-right">{clickedSpatialPolygon.fieldName || '—'}</span>
+                    )}
+                  </div>
+                  {(clickedSpatialPolygon.description || editingSpatialPolygon) && (
                     <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
                       <span className="text-slate-500 shrink-0">Description</span>
-                      <span className="text-slate-800 text-right">{clickedSpatialPolygon.description}</span>
+                      {editingSpatialPolygon ? (
+                        <Input
+                          value={editingSpatialPolygon.description ?? ''}
+                          onChange={(e) =>
+                            setEditingSpatialPolygon((prev) => ({ ...(prev ?? {}), description: e.target.value }))
+                          }
+                          className="h-7 text-xs text-right"
+                          placeholder="Enter description"
+                        />
+                      ) : (
+                        <span className="text-slate-800 text-right">{clickedSpatialPolygon.description}</span>
+                      )}
                     </div>
                   )}
+                  <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                    <span className="text-slate-500 shrink-0">Latitude</span>
+                    {editingSpatialPolygon ? (
+                      <Input
+                        value={editingSpatialPolygon.latitude ?? ''}
+                        onChange={(e) =>
+                          setEditingSpatialPolygon((prev) => ({ ...(prev ?? {}), latitude: e.target.value }))
+                        }
+                        className="h-7 text-xs font-mono text-right"
+                        placeholder="Enter latitude"
+                      />
+                    ) : (
+                      <span className="text-slate-800 font-mono">{clickedSpatialPolygon.latitude || '—'}</span>
+                    )}
+                  </div>
+                  <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
+                    <span className="text-slate-500 shrink-0">Longitude</span>
+                    {editingSpatialPolygon ? (
+                      <Input
+                        value={editingSpatialPolygon.longitude ?? ''}
+                        onChange={(e) =>
+                          setEditingSpatialPolygon((prev) => ({ ...(prev ?? {}), longitude: e.target.value }))
+                        }
+                        className="h-7 text-xs font-mono text-right"
+                        placeholder="Enter longitude"
+                      />
+                    ) : (
+                      <span className="text-slate-800 font-mono">{clickedSpatialPolygon.longitude || '—'}</span>
+                    )}
+                  </div>
                   <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
                     <span className="text-slate-500 shrink-0">Geometry</span>
                     <span className="text-slate-800 text-right">
                       {getSpatialPolygonLatLngGeometry(clickedSpatialPolygon).length >= 3 ? 'Polygon' : 'Not available'}
                     </span>
                   </div>
-                  {clickedSpatialPolygon.remarks && (
+                  {(clickedSpatialPolygon.remarks || editingSpatialPolygon) && (
                     <div className="flex justify-between gap-2 py-1 border-b border-slate-100">
                       <span className="text-slate-500 shrink-0">Remarks</span>
-                      <span className="text-slate-800 text-right">{clickedSpatialPolygon.remarks}</span>
+                      {editingSpatialPolygon ? (
+                        <Input
+                          value={editingSpatialPolygon.remarks ?? ''}
+                          onChange={(e) =>
+                            setEditingSpatialPolygon((prev) => ({ ...(prev ?? {}), remarks: e.target.value }))
+                          }
+                          className="h-7 text-xs text-right"
+                          placeholder="Enter remarks"
+                        />
+                      ) : (
+                        <span className="text-slate-800 text-right">{clickedSpatialPolygon.remarks}</span>
+                      )}
                     </div>
+                  )}
+                  {spatialUpdateError && (
+                    <div className="text-[11px] text-red-600">{spatialUpdateError}</div>
                   )}
                   {isSpatialPolygonDetailsLoading && (
                     <div className="text-[11px] text-slate-500 pt-1">Refreshing polygon details...</div>
+                  )}
+                  {editingSpatialPolygon && (
+                    <div className="pt-2 flex items-center justify-end gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setEditingSpatialPolygon(null);
+                          setSpatialUpdateError(null);
+                        }}
+                        disabled={spatialUpdateLoading}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => void handleUpdateSpatialPolygon()}
+                        disabled={spatialUpdateLoading}
+                      >
+                        {spatialUpdateLoading ? 'Updating...' : 'Update'}
+                      </Button>
+                    </div>
                   )}
                 </div>
               </div>

@@ -366,3 +366,140 @@ export const getSpatialPolygonById = async (id: number): Promise<SpatialPolygonI
     getFriendlyApiError(lastError, 'Unable to fetch polygon details. Please try again.')
   );
 };
+
+/**
+ * PUT /api/spatial/points/:id
+ */
+export const updateSpatialPoint = async (
+  id: number,
+  payload: { latitude: string; longitude: string; remarks: string }
+): Promise<SpatialPointItem> => {
+  const candidateUrls = [
+    `${API_BASE_URL}/spatial/points/${id}`,
+    `${API_BASE_URL}/api/spatial/points/${id}`,
+  ];
+
+  let lastError: unknown = null;
+
+  for (const url of candidateUrls) {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          accept: '*/*',
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      lastError = err;
+      continue;
+    }
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      lastError = new Error(text || `Failed to update spatial point: ${response.status} ${response.statusText}`);
+      continue;
+    }
+
+    const data = (await response.json().catch(() => null)) as SpatialPointItem | null;
+    if (!data || typeof data.id !== 'number') {
+      throw new Error('Invalid response from server.');
+    }
+    return data;
+  }
+
+  throw new Error(
+    getFriendlyApiError(lastError, 'Failed to update point.')
+  );
+};
+
+/**
+ * PUT /api/spatial/lines/:id
+ */
+export const updateSpatialLine = async (
+  id: number,
+  payload: { fieldname: string; description: string; remarks: string }
+): Promise<SpatialLineItem> => {
+  const candidateUrls = [
+    `${API_BASE_URL}/spatial/lines/${id}`,
+    `${API_BASE_URL}/api/spatial/lines/${id}`,
+  ];
+
+  let lastError: unknown = null;
+
+  for (const url of candidateUrls) {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          accept: '*/*',
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      lastError = err;
+      continue;
+    }
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      lastError = new Error(text || `Failed to update spatial line: ${response.status} ${response.statusText}`);
+      continue;
+    }
+
+    const data = (await response.json().catch(() => null)) as SpatialLineItem | null;
+    if (!data || typeof data.id !== 'number') throw new Error('Invalid response from server.');
+    return data;
+  }
+
+  throw new Error(getFriendlyApiError(lastError, 'Failed to update line.'));
+};
+
+/**
+ * PUT /api/spatial/polygons/:id
+ */
+export const updateSpatialPolygon = async (
+  id: number,
+  payload: { fieldName: string; description: string; remarks: string; latitude: string; longitude: string }
+): Promise<SpatialPolygonItem> => {
+  const candidateUrls = [
+    `${API_BASE_URL}/api/spatial/polygons/${id}`,
+    `${API_BASE_URL}/spatial/polygons/${id}`,
+  ];
+
+  let lastError: unknown = null;
+
+  for (const url of candidateUrls) {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          accept: '*/*',
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      lastError = err;
+      continue;
+    }
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      lastError = new Error(text || `Failed to update spatial polygon: ${response.status} ${response.statusText}`);
+      continue;
+    }
+    const data = (await response.json().catch(() => null)) as SpatialPolygonItem | null;
+    if (!data || typeof data.id !== 'number') throw new Error('Invalid response from server.');
+    return data;
+  }
+
+  throw new Error(getFriendlyApiError(lastError, 'Failed to update polygon.'));
+};
