@@ -340,7 +340,6 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       photoObjectUrlRef.current = objectUrl;
       setPhotoPreviewUrl(objectUrl);
     } catch (err) {
-      console.error('Failed to load preview image', err);
       setPhotoPreviewError('Unable to load image preview.');
     } finally {
       setPhotoPreviewLoading(false);
@@ -385,7 +384,6 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       videoObjectUrlRef.current = objectUrl;
       setVideoPreviewUrl(objectUrl);
     } catch (err) {
-      console.error('Failed to load preview video', err);
       setVideoPreviewError('Unable to load video preview.');
     } finally {
       setVideoPreviewLoading(false);
@@ -1446,12 +1444,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         })
         .filter((u) => u.latitude !== null && u.longitude !== null);
       setUserStatusItems(normalized);
-    } catch (err) {
-      // Backend can intermittently reset connection (ERR_CONNECTION_RESET).
-      // Keep the last successful markers and avoid noisy console spam during background polling.
-      if (withLoader) {
-        console.warn('User status request failed; showing last known locations.', err);
-      }
+    } catch {
+      // Keep last successful markers when polling fails intermittently.
     } finally {
       if (withLoader) setUserStatusLoading(false);
       userStatusFetchInFlightRef.current = false;
@@ -1487,6 +1481,14 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     setUserStatusDetailsError(null);
     setIsUserStatusDetailsLoading(false);
   };
+
+  // Keep open user-status card synced with latest polled marker data.
+  useEffect(() => {
+    if (!selectedUserStatus) return;
+    const latest = userStatusItems.find((u) => u.userId === selectedUserStatus.userId);
+    if (!latest) return;
+    setSelectedUserStatus((prev) => (prev ? { ...prev, ...latest } : prev));
+  }, [userStatusItems, selectedUserStatus]);
 
   // Poll user status every 10 seconds while status mode is ON.
   useEffect(() => {

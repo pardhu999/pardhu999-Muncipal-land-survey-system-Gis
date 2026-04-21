@@ -105,8 +105,7 @@ export default function Qaqcforms({
       .then((rows) => {
         if (!cancelled) setParcelApiRows(rows);
       })
-      .catch((err) => {
-        console.error('Failed to load QA/QC parcels', err);
+      .catch(() => {
         if (!cancelled) {
           setParcelApiRows([]);
           setParcelError(QAQC_TABLE.SOMETHING_WENT_WRONG);
@@ -126,8 +125,7 @@ export default function Qaqcforms({
       .then((rows) => {
         if (!cancelled) setBuildingApiRows(rows);
       })
-      .catch((err) => {
-        console.error('Failed to load QA/QC buildings', err);
+      .catch(() => {
         if (!cancelled) {
           setBuildingApiRows([]);
           setBuildingError(QAQC_TABLE.SOMETHING_WENT_WRONG);
@@ -154,8 +152,7 @@ export default function Qaqcforms({
         }));
         setPortionApiRows(rows);
       })
-      .catch((err) => {
-        console.error('Failed to load QA/QC portions', err);
+      .catch(() => {
         if (!cancelled) {
           setPortionApiRows([]);
           setPortionError(QAQC_TABLE.SOMETHING_WENT_WRONG);
@@ -782,7 +779,7 @@ export default function Qaqcforms({
   const portionColumns = [
     { key: 'pclId', label: QAQC_TABLE.PARCEL_ID },
     { key: 'bldId', label: QAQC_TABLE.BUILDING_ID },
-    { key: 'portionId', label: QAQC_TABLE.PORTION_ID },
+    { key: 'portionId', label: 'Portion ID' },
     { key: 'assmNo', label: QAQC_TABLE_HEADERS.ASSESSMENT_NO },
     { key: 'ownName', label: QAQC_TABLE_HEADERS.OWNER_NAME },
     { key: 'waterUsg', label: QAQC_TABLE_HEADERS.WATER_USAGE },

@@ -770,6 +770,7 @@ export const DASHBOARD_CHARTS = {
   BY_ROLE: 'By role',
   USERS: 'Users',
   TOTAL: 'Total',
+  POWERED_BY: 'Powered by Port Blair Municipal Council',
 } as const;
 
 // User Management Extended
@@ -1325,6 +1326,7 @@ export const QAQC_TABLE = {
   RECORD_STATUS: 'Record Status',
   // Building columns
   BUILDING_ID: 'Building ID',
+  PORTION_ID: 'Portion ID',
   BUILDING_TYPE: 'Building Type',
   TOTAL_PLINTH_AREA: 'Total Plinth Area',
   TOTAL_FLOORS: 'Total Floors',
