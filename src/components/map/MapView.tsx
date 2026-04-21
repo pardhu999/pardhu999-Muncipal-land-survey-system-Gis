@@ -802,8 +802,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       const objectUrl = URL.createObjectURL(blob);
       photoObjectUrlRef.current = objectUrl;
       setPhotoPreviewUrl(objectUrl);
-    } catch (err) {
-      console.error('Failed to load preview image', err);
+    } catch {
       setPhotoPreviewError(PREVIEW_ERRORS.UNABLE_TO_LOAD_IMAGE);
     } finally {
       setPhotoPreviewLoading(false);
@@ -847,8 +846,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       const objectUrl = URL.createObjectURL(blob);
       videoObjectUrlRef.current = objectUrl;
       setVideoPreviewUrl(objectUrl);
-    } catch (err) {
-      console.error('Failed to load preview video', err);
+    } catch {
       setVideoPreviewError(PREVIEW_ERRORS.UNABLE_TO_LOAD_VIDEO);
     } finally {
       setVideoPreviewLoading(false);
