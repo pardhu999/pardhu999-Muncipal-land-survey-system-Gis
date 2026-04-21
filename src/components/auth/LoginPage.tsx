@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { loginUser, type LoginApiResponse } from '../../api/config/loginapi';
 import { saveOfflineLoginRecord, tryOfflineLogin } from '../../utils/offlineAuth';
 import { Mail, Lock, FileText, Eye, EyeOff } from 'lucide-react';
+import { AUTH, A11Y, PLACEHOLDERS, STORAGE_KEYS } from '../../constants/strings';
 
 interface LoginPageProps {
   onLoginSuccess: (tokenOrUser: any, email: string) => void;
@@ -43,20 +44,20 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
       let hasValidationError = false;
 
       if (!trimmedEmail) {
-        setEmailError('Email or Mobile number is required');
+        setEmailError(AUTH.EMAIL_REQUIRED);
         hasValidationError = true;
       } else {
         const isMobileInput = /^\d+$/.test(trimmedEmail);
         if (isMobileInput && !mobileRegex.test(trimmedEmail)) {
-          setEmailError('Enter a valid mobile number');
+          setEmailError(AUTH.VALID_MOBILE);
           hasValidationError = true;
         } else if (!isMobileInput && !emailRegex.test(trimmedEmail)) {
-          setEmailError('Enter a valid email address');
+          setEmailError(AUTH.VALID_EMAIL);
           hasValidationError = true;
         }
       }
       if (!trimmedPassword) {
-        setPasswordError('Password is required');
+        setPasswordError(AUTH.PASSWORD_REQUIRED);
         hasValidationError = true;
       }
 
@@ -70,22 +71,22 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
       await saveOfflineLoginRecord(trimmedEmail, trimmedPassword, result);
 
       if (result.token) {
-        localStorage.setItem('auth_token', result.token);
+        localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, result.token);
       }
       if (result.username != null) {
-        localStorage.setItem('auth_username', result.username);
+        localStorage.setItem(STORAGE_KEYS.AUTH_USERNAME, result.username);
       }
       if (result.role != null) {
-        localStorage.setItem('auth_role', result.role);
+        localStorage.setItem(STORAGE_KEYS.AUTH_ROLE, result.role);
       }
       if (Array.isArray(result.privileges)) {
-        localStorage.setItem('auth_privileges', JSON.stringify(result.privileges));
+        localStorage.setItem(STORAGE_KEYS.AUTH_PRIVILEGES, JSON.stringify(result.privileges));
       }
       if (Array.isArray(result.assignedAreas)) {
-        localStorage.setItem('auth_assigned_areas', JSON.stringify(result.assignedAreas));
+        localStorage.setItem(STORAGE_KEYS.AUTH_ASSIGNED_AREAS, JSON.stringify(result.assignedAreas));
       }
       if (result.loginLogId != null) {
-        localStorage.setItem('auth_login_log_id', String(result.loginLogId));
+        localStorage.setItem(STORAGE_KEYS.AUTH_LOGIN_LOG_ID, String(result.loginLogId));
       }
 
       onLoginSuccess(result, result.username ?? email);
@@ -102,22 +103,22 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
         const offlineResult = await tryOfflineLogin(trimmedEmail, trimmedPassword);
         if (offlineResult?.token) {
           if (offlineResult.username != null) {
-            localStorage.setItem('auth_username', offlineResult.username);
+            localStorage.setItem(STORAGE_KEYS.AUTH_USERNAME, offlineResult.username);
           }
           if (offlineResult.role != null) {
-            localStorage.setItem('auth_role', offlineResult.role);
+            localStorage.setItem(STORAGE_KEYS.AUTH_ROLE, offlineResult.role);
           }
           if (Array.isArray(offlineResult.privileges)) {
-            localStorage.setItem('auth_privileges', JSON.stringify(offlineResult.privileges));
+            localStorage.setItem(STORAGE_KEYS.AUTH_PRIVILEGES, JSON.stringify(offlineResult.privileges));
           }
           if (Array.isArray(offlineResult.assignedAreas)) {
-            localStorage.setItem('auth_assigned_areas', JSON.stringify(offlineResult.assignedAreas));
+            localStorage.setItem(STORAGE_KEYS.AUTH_ASSIGNED_AREAS, JSON.stringify(offlineResult.assignedAreas));
           }
           if (offlineResult.loginLogId != null) {
-            localStorage.setItem('auth_login_log_id', String(offlineResult.loginLogId));
+            localStorage.setItem(STORAGE_KEYS.AUTH_LOGIN_LOG_ID, String(offlineResult.loginLogId));
           }
-          localStorage.setItem('auth_token', offlineResult.token);
-          toast.success('Offline login successful');
+          localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, offlineResult.token);
+          toast.success(AUTH.OFFLINE_LOGIN_SUCCESS);
           onLoginSuccess(offlineResult, offlineResult.username ?? trimmedEmail);
           return;
         }
@@ -126,7 +127,7 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
       setError(
         err instanceof Error
           ? err.message
-          : 'Unable to login. Please check your credentials and try again.'
+          : AUTH.LOGIN_FAILED
       );
     } finally {
       setIsSubmitting(false);
@@ -150,17 +151,17 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
             <FileText className="w-7 h-7 text-white" />
           </div>
           <div className="relative z-10">
-            <p className="text-xs text-blue-100 uppercase tracking-[0.14em] font-medium">Municipal GIS</p>
-            <p className="text-lg font-semibold text-white leading-tight">Municipal Land Survey System</p>
+            <p className="text-xs text-blue-100 uppercase tracking-[0.14em] font-medium">{AUTH.SUBTITLE}</p>
+            <p className="text-lg font-semibold text-white leading-tight">{AUTH.TITLE}</p>
           </div>
         </div>
 
         <CardHeader className="pb-4 pt-6 bg-gradient-to-b from-white to-slate-50/50">
           <CardTitle className="text-2xl font-semibold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent tracking-tight">
-            Welcome
+            {AUTH.WELCOME}
           </CardTitle>
           <CardDescription className="text-slate-600 text-sm mt-1">
-            Enter your credentials to access the system.
+            {AUTH.ENTER_CREDENTIALS}
           </CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit} noValidate>
@@ -175,7 +176,7 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
 
             <div className="space-y-2">
               <Label htmlFor="email" className="text-indigo-700 text-xs font-semibold">
-                Email or Mobile Number <span className="text-red-600">*</span>
+                {AUTH.EMAIL_OR_MOBILE} <span className="text-red-600">*</span>
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-indigo-500">
@@ -192,7 +193,7 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
                     if (emailError && next.trim()) setEmailError(null);
                   }}
                   className="pl-9 bg-gradient-to-br from-blue-50 to-indigo-50 border-indigo-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-indigo-500 focus-visible:ring-2 focus-visible:border-indigo-400 focus-visible:bg-white transition-all rounded-xl h-11"
-                  placeholder="Enter email or mobile number"
+                  placeholder={PLACEHOLDERS.ENTER_EMAIL_MOBILE}
                 />
               </div>
               {emailError && (
@@ -202,7 +203,7 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
 
             <div className="space-y-1.5 mb-3">
               <Label htmlFor="password" className="text-indigo-700 text-xs font-semibold">
-                Password <span className="text-red-600">*</span>
+                {AUTH.PASSWORD} <span className="text-red-600">*</span>
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-indigo-500">
@@ -225,7 +226,7 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-indigo-500 hover:text-indigo-700 transition-colors  rounded p-1"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? A11Y.HIDE_PASSWORD : A11Y.SHOW_PASSWORD}
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4" />
@@ -245,7 +246,7 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
               className="w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-500 hover:via-indigo-500 hover:to-purple-500 text-white text-sm font-semibold shadow-[0_10px_30px_rgba(99,102,241,0.4)] hover:shadow-[0_14px_40px_rgba(99,102,241,0.6)] transition-all duration-300 rounded-full h-11 transform hover:scale-[1.02] active:scale-[0.98]"
               disabled={isSubmitting}
             >
-              {isSubmitting ? 'Signing in…' : 'Sign in'}
+              {isSubmitting ? AUTH.SIGNING_IN : AUTH.SIGN_IN}
             </Button>
 
           </CardFooter>

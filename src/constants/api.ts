@@ -2,9 +2,9 @@
 
 
 // Central location for API base URL + endpoints
-const DEFAULT_API_BASE_URL = 'http://192.168.100.172:8080';
-
-export const API_BASE_URL: string = DEFAULT_API_BASE_URL;
+// Override via VITE_API_BASE_URL in your .env file (e.g. VITE_API_BASE_URL=http://192.168.100.172:8080)
+const env = typeof import.meta !== 'undefined' ? (import.meta as { env?: Record<string, string> }).env : undefined;
+export const API_BASE_URL: string = env?.VITE_API_BASE_URL ?? 'http://192.168.100.172:8082';
 
 export const getAuthHeaders = (): Record<string, string> => {
   if (typeof window === 'undefined') return {};

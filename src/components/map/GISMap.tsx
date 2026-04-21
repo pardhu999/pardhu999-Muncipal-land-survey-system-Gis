@@ -8,6 +8,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { apiService, Job } from '../../api/mapViewapi';
 import { hasPrivilege, getFriendlyApiError } from '../../constants/api';
+import { A11Y, GIS_MAP_UI } from '../../constants/strings';
 
 
 interface GISMapProps {
@@ -204,7 +205,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
         }
       }
     } catch (error) {
-      setWardError('Unable to load ward data. Please retry.');
+      setWardError(GIS_MAP_UI.UNABLE_TO_LOAD_WARD_DATA);
     } finally {
       setWardLoading(false);
     }
@@ -232,7 +233,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
         setWardOptionsError(null);
         const res = await apiService.getWardGeoJson([], 'ward_boundary');
         if (!res.success || !res.data) {
-          setWardOptionsError('Unable to load wards.');
+          setWardOptionsError(GIS_MAP_UI.UNABLE_TO_LOAD_WARDS);
           return;
         }
 
@@ -260,7 +261,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
           });
         }
       } catch (error) {
-        setWardOptionsError(getFriendlyApiError(error, 'Unable to load wards.'));
+        setWardOptionsError(getFriendlyApiError(error, GIS_MAP_UI.UNABLE_TO_LOAD_WARDS));
       } finally {
         setWardOptionsLoading(false);
       }
@@ -299,7 +300,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
           setSelectedJob(completedJobs[0]);
         }
       } catch (error) {
-        setJobsError(getFriendlyApiError(error, 'Unable to load jobs.'));
+        setJobsError(getFriendlyApiError(error, GIS_MAP_UI.UNABLE_TO_LOAD_JOBS));
       } finally {
         setJobsLoading(false);
       }
@@ -360,7 +361,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
   if (!canReadTile && !canReadGeoJson) {
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-50">
-        <p className="text-sm text-slate-600">You do not have permission to view the GIS map.</p>
+        <p className="text-sm text-slate-600">{GIS_MAP_UI.NO_PERMISSION}</p>
       </div>
     );
   }
@@ -379,12 +380,12 @@ export function GISMap({ onNavigate }: GISMapProps) {
       <div className="absolute top-0 left-0 right-0 h-16 bg-white border-b border-[#E1E4E8] z-[1000] flex items-center px-6">
         <button
           onClick={() => onNavigate?.('dashboard')}
-          aria-label="Go back"
+          aria-label={A11Y.GO_BACK}
           className="flex items-center justify-center w-9 h-9 text-[#4E5D78] hover:text-[#1F2937] hover:bg-[#F5F7FA] rounded-lg transition-colors mr-4 relative z-[1001]"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <h2 className="text-lg font-semibold text-[#1F2937] relative z-[1001]">GIS Map Module</h2>
+        <h2 className="text-lg font-semibold text-[#1F2937] relative z-[1001]">{GIS_MAP_UI.TITLE}</h2>
       </div>
 
       <div className="relative h-full pt-16">
@@ -400,7 +401,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
         >
           {selectedJob && selectedJob.tilesBaseUrlPattern && (
             <TileLayer
-              attribution={`TIFF Tiles - ${selectedJob.originalFilename}`}
+              attribution={`${GIS_MAP_UI.TIFF_TILES_PREFIX}${selectedJob.originalFilename}`}
               url={selectedJob.tilesBaseUrlPattern}
               tileSize={512}
               zoomOffset={-1}
@@ -418,9 +419,9 @@ export function GISMap({ onNavigate }: GISMapProps) {
 
             const styleConfig = {
               ward_boundary: { color: '#3B82F6', weight: 3, fillOpacity: 0.05, fillColor: '#3B82F6' },
-              parcel: { color: '#EF4444', weight: 2, fillOpacity: 0.2, fillColor: '#EF4444' },
+              parcel: { color: '#4ade80', weight: 2, fillOpacity: 0.2, fillColor: '#86efac' },
               sector: { color: '#93C5FD', weight: 2, fillOpacity: 0.15, fillColor: '#93C5FD' },
-              building: { color: '#F97316', weight: 2, fillOpacity: 0.25, fillColor: '#F97316' },
+              building: { color: '#16a34a', weight: 2, fillOpacity: 0.25, fillColor: '#22c55e' },
               road: { color: '#86EFAC', weight: 4, fillOpacity: 0, fillColor: '#86EFAC' }
             };
 
@@ -466,14 +467,14 @@ export function GISMap({ onNavigate }: GISMapProps) {
           <Card>
             <div className="flex items-center gap-2 mb-4">
               <Layers className="w-5 h-5 text-[#1B4DFF]" />
-              <h4>Map Layers</h4>
+              <h4>{GIS_MAP_UI.MAP_LAYERS}</h4>
             </div>
             
             <div className="mb-4 space-y-2">
-              <div className="text-sm font-medium text-[#1F2937]">Ward Numbers</div>
+              <div className="text-sm font-medium text-[#1F2937]">{GIS_MAP_UI.WARD_NUMBERS}</div>
               <div className="space-y-2 relative">
                 {wardOptionsLoading ? (
-                  <div className="text-xs text-gray-600">Loading wards…</div>
+                  <div className="text-xs text-gray-600">{GIS_MAP_UI.LOADING_WARDS}</div>
                 ) : wardOptionsError ? (
                   <div className="text-xs text-red-600">{wardOptionsError}</div>
                 ) : (
@@ -485,7 +486,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
                     >
                       <span>
                         {selectedWards.length === 0
-                          ? 'Select ward'
+                          ? GIS_MAP_UI.SELECT_WARD
                           : `${selectedWards.length} ward${selectedWards.length > 1 ? 's' : ''} selected`}
                       </span>
                       <span className="text-gray-500">
@@ -519,7 +520,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
                           </label>
                         ))}
                         {wardOptions.length === 0 && (
-                          <div className="px-2 py-2 text-xs text-gray-500">No wards available</div>
+                          <div className="px-2 py-2 text-xs text-gray-500">{GIS_MAP_UI.NO_WARDS_AVAILABLE}</div>
                         )}
                       </div>
                     )}
@@ -540,7 +541,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
                     disabled={selectedWards.length === 0}
                     className="w-4 h-4"
                   />
-                  <span>Ward boundary</span>
+                  <span>{GIS_MAP_UI.WARD_BOUNDARY}</span>
                 </label>
                 <label className={`flex items-center gap-2 ${selectedWards.length === 0 ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
                   <input
@@ -550,7 +551,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
                     disabled={selectedWards.length === 0}
                     className="w-4 h-4"
                   />
-                  <span>Parcel</span>
+                  <span>{GIS_MAP_UI.PARCEL}</span>
                 </label>
                 <label className={`flex items-center gap-2 ${selectedWards.length === 0 ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
                   <input
@@ -560,7 +561,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
                     disabled={selectedWards.length === 0}
                     className="w-4 h-4"
                   />
-                  <span>Sector</span>
+                  <span>{GIS_MAP_UI.SECTOR}</span>
                 </label>
                 <label className={`flex items-center gap-2 ${selectedWards.length === 0 ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
                   <input
@@ -570,7 +571,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
                     disabled={selectedWards.length === 0}
                     className="w-4 h-4"
                   />
-                  <span>Building</span>
+                  <span>{GIS_MAP_UI.BUILDING}</span>
                 </label>
                 <label className={`flex items-center gap-2 ${selectedWards.length === 0 ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
                   <input
@@ -580,7 +581,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
                     disabled={selectedWards.length === 0}
                     className="w-4 h-4"
                   />
-                  <span>Road</span>
+                  <span>{GIS_MAP_UI.ROAD}</span>
                 </label>
               </div>
               <Button
@@ -589,7 +590,7 @@ export function GISMap({ onNavigate }: GISMapProps) {
                 onClick={handleLoadWards}
                 disabled={wardLoading || wardOptionsLoading || wardOptions.length === 0}
               >
-                {wardLoading ? 'Loading wards...' : 'Load wards'}
+                {wardLoading ? GIS_MAP_UI.LOADING_WARDS : GIS_MAP_UI.LOAD_WARDS}
               </Button>
             </div>
           </Card>

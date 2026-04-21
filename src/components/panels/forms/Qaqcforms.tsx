@@ -1,5 +1,3 @@
-"use client";
-
 import React, { useState, useMemo, useEffect } from 'react';
 import { Label } from '../../ui/label';
 import { Button } from '../../ui/button';
@@ -31,6 +29,7 @@ import {
   type QaqcUpdateStatus,
 } from '../../../api/config/Qaqcapi';
 import { getPortionsByStatus, type PortionQaqcStatus } from '../../../api/config/Qaqcapi';
+import { QAQC_FORMS, COMMON, ERRORS, NOTIFICATIONS, DASHBOARD_CHARTS, A11Y, QAQC_TABLE, QAQC_TABLE_HEADERS } from '../../../constants/strings';
 
 export interface QaqcformsProps {
   features: Feature[];
@@ -106,11 +105,10 @@ export default function Qaqcforms({
       .then((rows) => {
         if (!cancelled) setParcelApiRows(rows);
       })
-      .catch((err) => {
-        console.error('Failed to load QA/QC parcels', err);
+      .catch(() => {
         if (!cancelled) {
           setParcelApiRows([]);
-          setParcelError('Something went wrong. Please try again later.');
+          setParcelError(QAQC_TABLE.SOMETHING_WENT_WRONG);
         }
       });
     request.finally(() => {
@@ -127,11 +125,10 @@ export default function Qaqcforms({
       .then((rows) => {
         if (!cancelled) setBuildingApiRows(rows);
       })
-      .catch((err) => {
-        console.error('Failed to load QA/QC buildings', err);
+      .catch(() => {
         if (!cancelled) {
           setBuildingApiRows([]);
-          setBuildingError('Something went wrong. Please try again later.');
+          setBuildingError(QAQC_TABLE.SOMETHING_WENT_WRONG);
         }
       });
     request.finally(() => {
@@ -155,11 +152,10 @@ export default function Qaqcforms({
         }));
         setPortionApiRows(rows);
       })
-      .catch((err) => {
-        console.error('Failed to load QA/QC portions', err);
+      .catch(() => {
         if (!cancelled) {
           setPortionApiRows([]);
-          setPortionError('Something went wrong. Please try again later.');
+          setPortionError(QAQC_TABLE.SOMETHING_WENT_WRONG);
         }
       });
     request.finally(() => {
@@ -195,38 +191,38 @@ export default function Qaqcforms({
 
   const exportParcelRowsToCsv = () => {
     if (!parcelRows.length) {
-      alert('No parcel data to export.');
+      alert(NOTIFICATIONS.NO_PARCEL_DATA);
       return;
     }
 
     const headers = [
-      'Parcel ID',
-      'Locality',
-      'Revenue Ward',
-      'Zone No',
-      'Land Type',
-      'Total Plot Area',
-      'Road Name',
-      'PIN Code',
-      'Government Type',
-      'Department Name',
-      'Landmark',
-      'Latitude',
-      'Longitude',
-      'ULB Code',
-      'Time Stamp',
-      'Land Subtype',
-      'GIS Id',
-      'Property Usage',
-      'Survey No',
-      'Election Ward',
-      'Old House Number',
-      'New House Number',
-      'Plot No',
-      'Unauthorised',
-      'Other Department',
-      'Status',
-      'Record Status',
+      QAQC_TABLE.PARCEL_ID,
+      QAQC_TABLE.LOCALITY,
+      QAQC_TABLE.REVENUE_WARD,
+      QAQC_TABLE.ZONE_NO,
+      QAQC_TABLE.LAND_TYPE,
+      QAQC_TABLE.TOTAL_PLOT_AREA,
+      QAQC_TABLE.ROAD_NAME,
+      QAQC_TABLE.PIN_CODE,
+      QAQC_TABLE.GOVERNMENT_TYPE,
+      QAQC_TABLE.DEPARTMENT_NAME,
+      QAQC_TABLE.LANDMARK,
+      QAQC_TABLE.LATITUDE,
+      QAQC_TABLE.LONGITUDE,
+      QAQC_TABLE.ULB_CODE,
+      QAQC_TABLE.TIME_STAMP,
+      QAQC_TABLE.LAND_SUBTYPE,
+      QAQC_TABLE.GIS_ID,
+      QAQC_TABLE.PROPERTY_USAGE,
+      QAQC_TABLE.SURVEY_NO,
+      QAQC_TABLE.ELECTION_WARD,
+      QAQC_TABLE.OLD_HOUSE_NUMBER,
+      QAQC_TABLE.NEW_HOUSE_NUMBER,
+      QAQC_TABLE.PLOT_NO,
+      QAQC_TABLE.UNAUTHORISED,
+      QAQC_TABLE.OTHER_DEPARTMENT,
+      QAQC_TABLE.STATUS,
+      QAQC_TABLE.RECORD_STATUS,
     ];
 
     const rows = parcelRows.map((f) => {
@@ -290,38 +286,38 @@ export default function Qaqcforms({
 
   const exportBuildingRowsToCsv = () => {
     if (!buildingRows.length) {
-      alert('No building data to export.');
+      alert(NOTIFICATIONS.NO_BUILDING_DATA);
       return;
     }
 
     const headers = [
-      'Building ID',
-      'Building Type',
-      'Total Plinth Area',
-      'Total Floors',
-      'Assessment Count',
-      'Lift',
-      'Parking',
-      'Parking Area',
-      'Fire Fighting',
-      'Rain Water Harvesting',
-      'Solar',
-      'Power Backup',
-      'Height',
-      'Age',
-      'Latitude',
-      'Longitude',
-      'ULB Code',
-      'Time Stamp',
-      'Ground Floor Plinth',
-      'Total Res Area',
-      'Total Non-Res Area',
-      'Sewerage',
-      'Sewer No',
-      'Total Self Res Area',
-      'Total Self Non-Res Area',
-      'Status',
-      'Record Status',
+      QAQC_TABLE.BUILDING_ID,
+      QAQC_TABLE.BUILDING_TYPE,
+      QAQC_TABLE.TOTAL_PLINTH_AREA,
+      QAQC_TABLE.TOTAL_FLOORS,
+      QAQC_TABLE.ASSESSMENT_COUNT,
+      QAQC_TABLE.LIFT,
+      QAQC_TABLE.PARKING,
+      QAQC_TABLE.PARKING_AREA,
+      QAQC_TABLE.FIRE_FIGHTING,
+      QAQC_TABLE.RAIN_WATER_HARVESTING,
+      QAQC_TABLE.SOLAR,
+      QAQC_TABLE.POWER_BACKUP,
+      QAQC_TABLE.HEIGHT,
+      QAQC_TABLE.AGE,
+      QAQC_TABLE.LATITUDE,
+      QAQC_TABLE.LONGITUDE,
+      QAQC_TABLE.ULB_CODE,
+      QAQC_TABLE.TIME_STAMP,
+      QAQC_TABLE.GROUND_FLOOR_PLINTH,
+      QAQC_TABLE.TOTAL_RES_AREA,
+      QAQC_TABLE.TOTAL_NON_RES_AREA,
+      QAQC_TABLE.SEWERAGE,
+      QAQC_TABLE.SEWER_NO,
+      QAQC_TABLE.TOTAL_SELF_RES_AREA,
+      QAQC_TABLE.TOTAL_SELF_NON_RES_AREA,
+      QAQC_TABLE.STATUS,
+      QAQC_TABLE.RECORD_STATUS,
     ];
 
     const rows = buildingRows.map((f) => {
@@ -385,7 +381,7 @@ export default function Qaqcforms({
 
   const exportPortionRowsToCsv = () => {
     if (!portionRows.length) {
-      alert('No PTIN data to export.');
+      alert(NOTIFICATIONS.NO_PTIN_DATA);
       return;
     }
 
@@ -476,36 +472,36 @@ export default function Qaqcforms({
                 <Checkbox
                   checked={allSelected}
                   onCheckedChange={() => toggleSelectAll(ids)}
-                  aria-label="Select all"
+                  aria-label={A11Y.SELECT_ALL}
                 />
               </TableHead>
-              <TableHead>ID</TableHead>
-              <TableHead>Locality</TableHead>
-              <TableHead>Ward</TableHead>
-              <TableHead>Zone No</TableHead>
-              <TableHead>Land Type</TableHead>
-              <TableHead>Total Plot Area</TableHead>
-              <TableHead>Road Name</TableHead>
-              <TableHead>PIN Code</TableHead>
-              <TableHead>Govt Type</TableHead>
-              <TableHead>Dept Name</TableHead>
-              <TableHead>Landmark</TableHead>
-              <TableHead>Latitude</TableHead>
-              <TableHead>Longitude</TableHead>
-              <TableHead>ULB Code</TableHead>
-              <TableHead>Time Stamp</TableHead>
-              <TableHead>Land Sub-type</TableHead>
-              <TableHead>GIS Id</TableHead>
-              <TableHead>Property Usage</TableHead>
-              <TableHead>Survey No</TableHead>
-              <TableHead>Elec Ward</TableHead>
-              <TableHead>Old H.No</TableHead>
-              <TableHead>New H.No</TableHead>
-              <TableHead>Plot No</TableHead>
-              <TableHead>Unauth</TableHead>
-              <TableHead>Other Dept</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Record Status</TableHead>
+              <TableHead>{QAQC_TABLE_HEADERS.ID}</TableHead>
+              <TableHead>{QAQC_TABLE.LOCALITY}</TableHead>
+              <TableHead>{QAQC_TABLE.REVENUE_WARD}</TableHead>
+              <TableHead>{QAQC_TABLE.ZONE_NO}</TableHead>
+              <TableHead>{QAQC_TABLE.LAND_TYPE}</TableHead>
+              <TableHead>{QAQC_TABLE.TOTAL_PLOT_AREA}</TableHead>
+              <TableHead>{QAQC_TABLE.ROAD_NAME}</TableHead>
+              <TableHead>{QAQC_TABLE.PIN_CODE}</TableHead>
+              <TableHead>{QAQC_TABLE_HEADERS.GOVT_TYPE}</TableHead>
+              <TableHead>{QAQC_TABLE_HEADERS.DEPT_NAME}</TableHead>
+              <TableHead>{QAQC_TABLE.LANDMARK}</TableHead>
+              <TableHead>{QAQC_TABLE.LATITUDE}</TableHead>
+              <TableHead>{QAQC_TABLE.LONGITUDE}</TableHead>
+              <TableHead>{QAQC_TABLE.ULB_CODE}</TableHead>
+              <TableHead>{QAQC_TABLE.TIME_STAMP}</TableHead>
+              <TableHead>{QAQC_TABLE_HEADERS.LAND_SUBTYPE}</TableHead>
+              <TableHead>{QAQC_TABLE.GIS_ID}</TableHead>
+              <TableHead>{QAQC_TABLE.PROPERTY_USAGE}</TableHead>
+              <TableHead>{QAQC_TABLE.SURVEY_NO}</TableHead>
+              <TableHead>{QAQC_TABLE_HEADERS.ELEC_WARD}</TableHead>
+              <TableHead>{QAQC_TABLE_HEADERS.OLD_H_NO}</TableHead>
+              <TableHead>{QAQC_TABLE_HEADERS.NEW_H_NO}</TableHead>
+              <TableHead>{QAQC_TABLE.PLOT_NO}</TableHead>
+              <TableHead>{QAQC_TABLE_HEADERS.UNAUTH}</TableHead>
+              <TableHead>{QAQC_TABLE_HEADERS.OTHER_DEPT}</TableHead>
+              <TableHead>{QAQC_TABLE.STATUS}</TableHead>
+              <TableHead>{QAQC_TABLE.RECORD_STATUS}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -514,7 +510,7 @@ export default function Qaqcforms({
                 <TableCell colSpan={29} className="text-center text-slate-500 py-8">
                   <div className="flex items-center justify-center gap-3">
                     <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
-                    <span className="text-sm font-medium">Loading...</span>
+                    <span className="text-sm font-medium">{COMMON.LOADING}</span>
                   </div>
                 </TableCell>
               </TableRow>
@@ -527,7 +523,7 @@ export default function Qaqcforms({
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={29} className="text-center text-slate-500 py-8">
-                  No parcel data.
+                  {QAQC_FORMS.NO_PARCEL_DATA}
                 </TableCell>
               </TableRow>
             ) : (
@@ -579,7 +575,7 @@ export default function Qaqcforms({
                         onValueChange={async (value) => {
                           if (value !== 'COMPLETED' && value !== 'REJECTED') return;
                           if (!rowParcelId || rowParcelId.startsWith('parcel-')) {
-                            alert('Invalid parcel ID.');
+                            alert(ERRORS.INVALID_PARCEL_ID);
                             return;
                           }
                           setUpdatingParcelId(rowParcelId);
@@ -595,7 +591,7 @@ export default function Qaqcforms({
                               })
                             );
                           } catch (err) {
-                            alert(err instanceof Error ? err.message : 'Failed to update status.');
+                            alert(err instanceof Error ? err.message : ERRORS.FAILED_TO_UPDATE_STATUS);
                           } finally {
                             setUpdatingParcelId(null);
                           }
@@ -603,11 +599,11 @@ export default function Qaqcforms({
                         disabled={updatingParcelId === rowParcelId}
                       >
                         <SelectTrigger className="h-8 w-[120px] text-xs">
-                          <SelectValue placeholder={p.status || 'Select'} />
+                          <SelectValue placeholder={p.status || QAQC_FORMS.SELECT_STATUS} />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="COMPLETED">Completed</SelectItem>
-                          <SelectItem value="REJECTED">Rejected</SelectItem>
+                          <SelectItem value="COMPLETED">{QAQC_TABLE_HEADERS.COMPLETED}</SelectItem>
+                          <SelectItem value="REJECTED">{QAQC_TABLE_HEADERS.REJECTED}</SelectItem>
                         </SelectContent>
                       </Select>
                     </TableCell>
@@ -636,36 +632,36 @@ export default function Qaqcforms({
                 <Checkbox
                   checked={allSelected}
                   onCheckedChange={() => toggleSelectAll(ids)}
-                  aria-label="Select all"
+                  aria-label={A11Y.SELECT_ALL}
                 />
               </TableHead>
-              <TableHead>ID</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Total Plinth Area</TableHead>
-              <TableHead>Total Floors</TableHead>
-              <TableHead>Assessment Count</TableHead>
-              <TableHead>Lift</TableHead>
-              <TableHead>Parking</TableHead>
-              <TableHead>Parking Area</TableHead>
-              <TableHead>Fire Fighting</TableHead>
-              <TableHead>Rain Water Harvesting</TableHead>
-              <TableHead>Solar</TableHead>
-              <TableHead>Power Backup</TableHead>
-              <TableHead>Height</TableHead>
-              <TableHead>Age</TableHead>
-              <TableHead>Latitude</TableHead>
-              <TableHead>Longitude</TableHead>
-              <TableHead>ULB Code</TableHead>
-              <TableHead>Time Stamp</TableHead>
-              <TableHead>Ground Floor Plinth</TableHead>
-              <TableHead>Total Res Area</TableHead>
-              <TableHead>Total Non-Res Area</TableHead>
-              <TableHead>Sewerage</TableHead>
-              <TableHead>Sewer No</TableHead>
-              <TableHead>Total Self Res Area</TableHead>
-              <TableHead>Total Self Non-Res Area</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Record Status</TableHead>
+              <TableHead>{QAQC_TABLE_HEADERS.ID}</TableHead>
+              <TableHead>{QAQC_TABLE_HEADERS.TYPE}</TableHead>
+              <TableHead>{QAQC_TABLE.TOTAL_PLINTH_AREA}</TableHead>
+              <TableHead>{QAQC_TABLE.TOTAL_FLOORS}</TableHead>
+              <TableHead>{QAQC_TABLE.ASSESSMENT_COUNT}</TableHead>
+              <TableHead>{QAQC_TABLE.LIFT}</TableHead>
+              <TableHead>{QAQC_TABLE.PARKING}</TableHead>
+              <TableHead>{QAQC_TABLE.PARKING_AREA}</TableHead>
+              <TableHead>{QAQC_TABLE.FIRE_FIGHTING}</TableHead>
+              <TableHead>{QAQC_TABLE.RAIN_WATER_HARVESTING}</TableHead>
+              <TableHead>{QAQC_TABLE.SOLAR}</TableHead>
+              <TableHead>{QAQC_TABLE.POWER_BACKUP}</TableHead>
+              <TableHead>{QAQC_TABLE.HEIGHT}</TableHead>
+              <TableHead>{QAQC_TABLE.AGE}</TableHead>
+              <TableHead>{QAQC_TABLE.LATITUDE}</TableHead>
+              <TableHead>{QAQC_TABLE.LONGITUDE}</TableHead>
+              <TableHead>{QAQC_TABLE.ULB_CODE}</TableHead>
+              <TableHead>{QAQC_TABLE.TIME_STAMP}</TableHead>
+              <TableHead>{QAQC_TABLE.GROUND_FLOOR_PLINTH}</TableHead>
+              <TableHead>{QAQC_TABLE.TOTAL_RES_AREA}</TableHead>
+              <TableHead>{QAQC_TABLE.TOTAL_NON_RES_AREA}</TableHead>
+              <TableHead>{QAQC_TABLE.SEWERAGE}</TableHead>
+              <TableHead>{QAQC_TABLE.SEWER_NO}</TableHead>
+              <TableHead>{QAQC_TABLE.TOTAL_SELF_RES_AREA}</TableHead>
+              <TableHead>{QAQC_TABLE.TOTAL_SELF_NON_RES_AREA}</TableHead>
+              <TableHead>{QAQC_TABLE.STATUS}</TableHead>
+              <TableHead>{QAQC_TABLE.RECORD_STATUS}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -674,7 +670,7 @@ export default function Qaqcforms({
                 <TableCell colSpan={28} className="text-center text-slate-500 py-8">
                   <div className="flex items-center justify-center gap-3">
                     <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
-                    <span className="text-sm font-medium">Loading...</span>
+                    <span className="text-sm font-medium">{COMMON.LOADING}</span>
                   </div>
                 </TableCell>
               </TableRow>
@@ -687,7 +683,7 @@ export default function Qaqcforms({
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={28} className="text-center text-slate-500 py-8">
-                  No building data.
+                  {QAQC_FORMS.NO_BUILDING_DATA}
                 </TableCell>
               </TableRow>
             ) : (
@@ -736,7 +732,7 @@ export default function Qaqcforms({
                         onValueChange={async (value) => {
                           if (value !== 'COMPLETED' && value !== 'REJECTED') return;
                           if (!rowBuildingId || rowBuildingId.startsWith('building-')) {
-                            alert('Invalid building ID.');
+                            alert(ERRORS.INVALID_BUILDING_ID);
                             return;
                           }
                           setUpdatingBuildingId(rowBuildingId);
@@ -752,7 +748,7 @@ export default function Qaqcforms({
                               })
                             );
                           } catch (err) {
-                            alert(err instanceof Error ? err.message : 'Failed to update status.');
+                            alert(err instanceof Error ? err.message : ERRORS.FAILED_TO_UPDATE_STATUS);
                           } finally {
                             setUpdatingBuildingId(null);
                           }
@@ -760,11 +756,11 @@ export default function Qaqcforms({
                         disabled={updatingBuildingId === rowBuildingId}
                       >
                         <SelectTrigger className="h-8 w-[120px] text-xs">
-                          <SelectValue placeholder={p.status || 'Select'} />
+                          <SelectValue placeholder={p.status || QAQC_FORMS.SELECT_STATUS} />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="COMPLETED">Completed</SelectItem>
-                          <SelectItem value="REJECTED">Rejected</SelectItem>
+                          <SelectItem value="COMPLETED">{QAQC_TABLE_HEADERS.COMPLETED}</SelectItem>
+                          <SelectItem value="REJECTED">{QAQC_TABLE_HEADERS.REJECTED}</SelectItem>
                         </SelectContent>
                       </Select>
                     </TableCell>
@@ -781,36 +777,36 @@ export default function Qaqcforms({
 
   // PTIN table: portion fields with full names (images intentionally hidden)
   const portionColumns = [
-    { key: 'pclId', label: 'Parcel ID' },
-    { key: 'bldId', label: 'Building ID' },
+    { key: 'pclId', label: QAQC_TABLE.PARCEL_ID },
+    { key: 'bldId', label: QAQC_TABLE.BUILDING_ID },
     { key: 'portionId', label: 'Portion ID' },
-    { key: 'assmNo', label: 'Assessment No' },
-    { key: 'ownName', label: 'Owner Name' },
-    { key: 'waterUsg', label: 'Water Usage' },
-    { key: 'wcnType', label: 'Water Connection Type' },
-    { key: 'wcnTapNo', label: 'Water Connection Number' },
-    { key: 'elcNo', label: 'Electric Connection Number' },
-    { key: 'floorNo', label: 'Floor No' },
-    { key: 'occSt', label: 'Occupancy Status' },
-    { key: 'consType', label: 'Construction Type' },
-    { key: 'flUse', label: 'Floor Usage' },
-    { key: 'flDet', label: 'Floor Details' },
-    { key: 'floorAr', label: 'Floor Area' },
-    { key: 'mobNo', label: 'Mobile Number' },
-    { key: 'emailId', label: 'Mail ID' },
-    { key: 'gisId', label: 'GIS ID' },
-    { key: 'guardian', label: 'Guardian' },
-    { key: 'gender', label: 'Gender' },
-    { key: 'oaadharNo', label: 'OAADHAR No' },
-    { key: 'tenName', label: 'Tenant Name' },
-    { key: 'buildPNo', label: 'Building Permission' },
-    { key: 'regDocNo', label: 'Registration Document Number' },
-    { key: 'regPlAr', label: 'Registration Plinth Area' },
-    { key: 'occDocNo', label: 'Occupancy Certificate Number' },
-    { key: 'propCat', label: 'Property Category' },
-    { key: 'catDet', label: 'Category Details' },
-    { key: 'status', label: 'Status' },
-    { key: 'recordStatus', label: 'Record Status' },
+    { key: 'assmNo', label: QAQC_TABLE_HEADERS.ASSESSMENT_NO },
+    { key: 'ownName', label: QAQC_TABLE_HEADERS.OWNER_NAME },
+    { key: 'waterUsg', label: QAQC_TABLE_HEADERS.WATER_USAGE },
+    { key: 'wcnType', label: QAQC_TABLE_HEADERS.WATER_CONNECTION_TYPE },
+    { key: 'wcnTapNo', label: QAQC_TABLE_HEADERS.WATER_CONNECTION_NUMBER },
+    { key: 'elcNo', label: QAQC_TABLE_HEADERS.ELECTRIC_CONNECTION_NUMBER },
+    { key: 'floorNo', label: QAQC_TABLE_HEADERS.FLOOR_NO },
+    { key: 'occSt', label: QAQC_TABLE_HEADERS.OCCUPANCY_STATUS },
+    { key: 'consType', label: QAQC_TABLE_HEADERS.CONSTRUCTION_TYPE },
+    { key: 'flUse', label: QAQC_TABLE_HEADERS.FLOOR_USAGE },
+    { key: 'flDet', label: QAQC_TABLE_HEADERS.FLOOR_DETAILS },
+    { key: 'floorAr', label: QAQC_TABLE_HEADERS.FLOOR_AREA },
+    { key: 'mobNo', label: QAQC_TABLE_HEADERS.MOBILE_NUMBER },
+    { key: 'emailId', label: QAQC_TABLE_HEADERS.MAIL_ID },
+    { key: 'gisId', label: QAQC_TABLE_HEADERS.GIS_ID },
+    { key: 'guardian', label: QAQC_TABLE_HEADERS.GUARDIAN },
+    { key: 'gender', label: QAQC_TABLE_HEADERS.GENDER },
+    { key: 'oaadharNo', label: QAQC_TABLE_HEADERS.OAADHAR_NO },
+    { key: 'tenName', label: QAQC_TABLE_HEADERS.TENANT_NAME },
+    { key: 'buildPNo', label: QAQC_TABLE_HEADERS.BUILDING_PERMISSION },
+    { key: 'regDocNo', label: QAQC_TABLE_HEADERS.REGISTRATION_DOCUMENT_NUMBER },
+    { key: 'regPlAr', label: QAQC_TABLE_HEADERS.REGISTRATION_PLINTH_AREA },
+    { key: 'occDocNo', label: QAQC_TABLE_HEADERS.OCCUPANCY_CERTIFICATE_NUMBER },
+    { key: 'propCat', label: QAQC_TABLE_HEADERS.PROPERTY_CATEGORY },
+    { key: 'catDet', label: QAQC_TABLE_HEADERS.CATEGORY_DETAILS },
+    { key: 'status', label: QAQC_TABLE_HEADERS.STATUS },
+    { key: 'recordStatus', label: QAQC_TABLE_HEADERS.RECORD_STATUS },
   ] as const;
 
   const renderPortionTable = (rows: Feature[]) => {
@@ -830,7 +826,7 @@ export default function Qaqcforms({
                 <Checkbox
                   checked={allSelected}
                   onCheckedChange={() => toggleSelectAll(ids)}
-                  aria-label="Select all"
+                  aria-label={A11Y.SELECT_ALL}
                 />
               </TableHead>
               {portionColumns.map((c) => (
@@ -849,7 +845,7 @@ export default function Qaqcforms({
                 >
                   <div className="flex items-center justify-center gap-3">
                     <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
-                    <span className="text-sm font-medium">Loading...</span>
+                    <span className="text-sm font-medium">{COMMON.LOADING}</span>
                   </div>
                 </TableCell>
               </TableRow>
@@ -865,7 +861,7 @@ export default function Qaqcforms({
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={portionColumns.length + 1} className="text-center text-slate-500 py-8">
-                  No ptin data.
+                  {QAQC_FORMS.NO_PTIN_DATA}
                 </TableCell>
               </TableRow>
             ) : (
@@ -901,7 +897,7 @@ export default function Qaqcforms({
                           onValueChange={async (value) => {
                             if (value !== 'COMPLETED' && value !== 'REJECTED') return;
                             if (!rowPortionId || rowPortionId.startsWith('portion-')) {
-                              alert('Invalid portion ID.');
+                              alert(ERRORS.INVALID_PORTION_ID);
                               return;
                             }
                             setUpdatingPortionId(rowPortionId);
@@ -917,7 +913,7 @@ export default function Qaqcforms({
                                 })
                               );
                             } catch (err) {
-                              alert(err instanceof Error ? err.message : 'Failed to update status.');
+                              alert(err instanceof Error ? err.message : ERRORS.FAILED_TO_UPDATE_STATUS);
                             } finally {
                               setUpdatingPortionId(null);
                             }
@@ -925,11 +921,11 @@ export default function Qaqcforms({
                           disabled={updatingPortionId === rowPortionId}
                         >
                           <SelectTrigger className="h-8 w-[120px] text-xs">
-                            <SelectValue placeholder={(currentStatus as string) || 'Select'} />
+                            <SelectValue placeholder={(currentStatus as string) || QAQC_FORMS.SELECT_STATUS} />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="COMPLETED">Completed</SelectItem>
-                            <SelectItem value="REJECTED">Rejected</SelectItem>
+                            <SelectItem value="COMPLETED">{QAQC_TABLE_HEADERS.COMPLETED}</SelectItem>
+                            <SelectItem value="REJECTED">{QAQC_TABLE_HEADERS.REJECTED}</SelectItem>
                           </SelectContent>
                         </Select>
                       </TableCell>
@@ -949,19 +945,19 @@ export default function Qaqcforms({
       {/* Filter bar */}
       <div className="shrink-0 flex flex-wrap items-center gap-3 px-4 py-3 bg-white border-b border-slate-200">
         <div className="flex items-center gap-2">
-          <Label className="text-xs text-slate-600 whitespace-nowrap">Status</Label>
+          <Label className="text-xs text-slate-600 whitespace-nowrap">{QAQC_FORMS.RECORD_STATUS}</Label>
           <Select value={status} onValueChange={setStatus}>
             <SelectTrigger className="h-8 w-32 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {/* "All" means no filter (calls API without status param) */}
-              <SelectItem value="ALL">All</SelectItem>
-              <SelectItem value="ACTIVE">ACTIVE</SelectItem>
-              <SelectItem value="INACTIVE">INACTIVE</SelectItem>
-              <SelectItem value="PENDING">PENDING</SelectItem>
-              <SelectItem value="COMPLETED">COMPLETED</SelectItem>
-              <SelectItem value="REJECTED">REJECTED</SelectItem>
+              <SelectItem value="ALL">{QAQC_FORMS.ALL}</SelectItem>
+              <SelectItem value="ACTIVE">{QAQC_FORMS.ACTIVE}</SelectItem>
+              <SelectItem value="INACTIVE">{QAQC_FORMS.INACTIVE}</SelectItem>
+              <SelectItem value="PENDING">{QAQC_FORMS.PENDING}</SelectItem>
+              <SelectItem value="COMPLETED">{QAQC_FORMS.COMPLETED}</SelectItem>
+              <SelectItem value="REJECTED">{QAQC_FORMS.REJECTED}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -972,9 +968,9 @@ export default function Qaqcforms({
         <Tabs value={dataTab} onValueChange={(v) => setDataTab(v as typeof dataTab)} className="w-full">
           <div className="px-4 pt-3 pb-2 flex flex-wrap items-center justify-between gap-2">
             <TabsList className="h-9">
-              <TabsTrigger value="parcel" className="text-xs">Parcel</TabsTrigger>
-              <TabsTrigger value="building" className="text-xs">Building</TabsTrigger>
-              <TabsTrigger value="ptin" className="text-xs">PTIN</TabsTrigger>
+              <TabsTrigger value="parcel" className="text-xs">{QAQC_FORMS.PARCEL_TAB}</TabsTrigger>
+              <TabsTrigger value="building" className="text-xs">{QAQC_FORMS.BUILDING_TAB}</TabsTrigger>
+              <TabsTrigger value="ptin" className="text-xs">{QAQC_FORMS.PTIN_TAB}</TabsTrigger>
             </TabsList>
             {dataTab === 'parcel' && (
               <button
@@ -982,7 +978,7 @@ export default function Qaqcforms({
                 onClick={exportParcelRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                Export
+                {QAQC_FORMS.EXPORT_CSV}
               </button>
             )}
             {dataTab === 'building' && (
@@ -991,7 +987,7 @@ export default function Qaqcforms({
                 onClick={exportBuildingRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                Export
+                {QAQC_FORMS.EXPORT_CSV}
               </button>
             )}
             {dataTab === 'ptin' && (
@@ -1000,7 +996,7 @@ export default function Qaqcforms({
                 onClick={exportPortionRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                Export
+                {QAQC_FORMS.EXPORT_CSV}
               </button>
             )}
           </div>
@@ -1017,7 +1013,7 @@ export default function Qaqcforms({
           </div>
         </Tabs>
         <div className="px-4 pb-2 text-right text-[10px] text-slate-400">
-          Powered By NSUSPATIAL
+          {DASHBOARD_CHARTS.POWERED_BY}
         </div>
       </div>
 

@@ -1,123 +1,191 @@
- # Municipal Land Survey System (Portblair Project)
+# Municipal Land Survey System — Portblair
 
- A production‑ready Web GIS application for municipal land surveying and field data collection.
+A production-ready Web GIS application for municipal land surveying and field data collection, built for the **Portblair Municipal Council**.
 
- This repository contains the frontend for the **Municipal Land Survey System**, adapted from the original Portblair Figma design.
+---
 
- ---
+## Tech Stack
 
- ## Tech Stack
+| Layer | Technology |
+|---|---|
+| Framework | React 18 + TypeScript |
+| Build Tool | Vite 6 |
+| Map Rendering | Leaflet 1.9 + HTML5 Canvas hybrid (`MapCanvas`) |
+| Styling | Tailwind CSS v4 |
+| UI Components | shadcn/ui (Radix UI primitives) |
+| Forms | React Hook Form |
+| Data Fetching | TanStack React Query v5 |
+| Charts | Recharts |
+| Export | xlsx (Excel export) |
 
- - **Framework**: React 18 + TypeScript  
- - **Map Rendering**: Leaflet (via a custom `MapCanvas` using HTML5 Canvas + Leaflet base layers)  
- - **Styling**: Tailwind CSS v4, custom design system  
- - **UI Library**: shadcn/ui  
- - **State Management**: React hooks (`useState`, `useEffect`, `useMemo`, etc.)  
- - **Data Storage**: REST APIs + `localStorage` for some client state  
+---
 
- Detailed functional and UI documentation lives in:
+## Features
 
- - `src/PROJECT_DOCUMENTATION.md` – complete product + UI/UX documentation  
- - `src/README.md` – feature‑oriented overview  
- - `PARCEL_API_INTEGRATION.md` – parcel API + ward loading flow  
+### Map View
+- Satellite TIFF basemap served via GeoServer WMS (default)
+- OSM / Streets basemap switcher
+- Vector overlays rendered as Leaflet GeoJSON layers:
+  - **Ward Boundary** — gray outline
+  - **Roads** — thick yellow lines
+  - **Open Land** — pink fill
+  - **Sectors** — light blue
+  - **Parcels** — green outline only (no fill)
+  - **Buildings** — dark green outline only (no fill)
+- Tile seam fix applied (sub-pixel gap elimination)
+- Smooth pan/zoom via native Leaflet; canvas only intercepts events during draw/edit modes
 
- ---
+### Parcel & Building Management
+- Draw parcels and buildings directly on the map
+- Auto-generated hierarchical IDs (e.g. `P00001`, `P00001-B01`)
+- Real-time area calculation (m²) with centroid lat/lng
+- Constraint enforcement: buildings must stay inside their parent parcel
+- Edit vertices in edit mode with drag support
 
- ## Features Overview
+### Portion Management
+- Data-only portion records linked to buildings (no geometry required)
 
- - **Interactive Map View**
-   - Satellite TIFF basemap (GeoServer WMS) as default
-   - Vector overlays for ward boundaries, roads, sectors, parcels, buildings
-   - High‑performance canvas overlay (`MapCanvas`) for selection, drawing, and editing
- - **Parcel & Building Editing**
-   - Draw parcels and buildings with auto‑generated hierarchical IDs  
-   - Real‑time area calculation and label rendering  
-   - Constraint enforcement: buildings must remain inside parent parcels
- - **Portion Management**
-   - Data‑only “portion” records linked to buildings (no geometry)
- - **QA/QC Workflow**
-   - Draft → Pending QA/QC → Approved / Rejected lifecycle
-   - Dedicated QA/QC view for reviewers
- - **Data Tables**
-   - Tabular views for parcels, buildings, and portions with search/filtering
+### QA/QC Workflow
+- Lifecycle: `Draft → Pending QA/QC → Approved / Rejected`
+- Dedicated QA/QC review view for reviewers
+- "Edit in Map View" navigation from QA/QC table zooms directly to the feature
 
- For a full end‑to‑end workflow description, see `src/PROJECT_DOCUMENTATION.md`.
+### Data Tables
+- Tabular views for parcels, buildings, and portions
+- Search, filter, and pagination
 
- ---
+### User & Upload
+- User management view
+- GeoJSON / TIFF upload tools
 
- ## API Integration (High Level)
+---
 
- The app talks to multiple backend APIs (see `src/api/**` and `PARCEL_API_INTEGRATION.md`):
+## Project Structure
 
- - **Ward GeoJSON / Base Layers**
-   - Wards and other base layers are fetched from `/api/geojson` and rendered as Leaflet GeoJSON layers.
- - **Parcels (Status = NEW)**
-   - After ward data loads, `getParcelsWithStatusNew()` (in `src/api/config/parcelapi.ts`) is called.
-   - Response items are converted into internal `Feature` objects and displayed as parcel polygons.
- - **Buildings / Portions / QA/QC**
-   - Buildings, portions, and QA/QC actions use dedicated APIs in `src/api/config/**` (see those files and docs for details).
+```
+src/
+├── App.tsx                        # Root shell, auth gate, top-level tabs
+├── api/
+│   ├── ApiService.ts              # Base HTTP client
+│   ├── mapViewapi.ts              # Ward/GeoJSON layer API
+│   └── config/
+│       ├── parcelapi.ts           # Parcel CRUD + status APIs
+│       ├── Buildingapi.ts         # Building CRUD
+│       ├── Portionapi.ts          # Portion CRUD
+│       ├── Qaqcapi.ts             # QA/QC workflow APIs
+│       ├── loginapi.ts            # Auth
+│       ├── Userapi.ts             # User management
+│       └── ...
+├── components/
+│   ├── map/
+│   │   ├── MapView.tsx            # Main map experience, data wiring
+│   │   ├── MapCanvas.tsx          # Leaflet + Canvas hybrid renderer
+│   │   ├── MapToolbar.tsx         # Draw/edit/select toolbar
+│   │   ├── MapLeftToolbar.tsx     # Left-side tool buttons
+│   │   └── BasemapSwitcher.tsx    # OSM / Satellite / Streets toggle
+│   ├── panels/
+│   │   ├── FeaturePanel.tsx       # Right-hand parcel/building/portion forms
+│   │   ├── LayerPanel.tsx         # Layer list + feature search
+│   │   └── forms/                 # Individual form components
+│   ├── qaqc/QAQCView.tsx          # QA/QC review UI
+│   ├── user/UserView.tsx          # User management
+│   ├── upload/UploadView.tsx      # Upload tools
+│   └── ui/                        # shadcn/ui component library
+├── constants/
+│   ├── api.ts                     # API base URL, auth helpers
+│   └── geoserver.ts               # GeoServer WMS config + TIFF bounds
+├── hooks/
+│   └── useDataQueries.ts          # TanStack Query hooks
+├── utils/
+│   ├── geometry.ts                # Spatial helpers
+│   ├── portionFeatures.ts         # Portion data helpers
+│   └── offlineAuth.ts             # Offline auth fallback
+└── index.css                      # Tailwind v4 entry + Leaflet tile gap fix
+```
 
- Authentication is handled via JWT stored in `localStorage` (`auth_token`); `API_BASE_URL` and helpers live in `src/constants/api.ts`.
+---
 
- ---
+## Getting Started
 
- ## Running the App
+### 1. Install dependencies
 
- ### 1. Install dependencies
+```bash
+npm install
+```
 
- ```bash
- npm install
- ```
+### 2. Configure API base URL
 
- ### 2. Configure API base URL (optional)
+Edit `src/constants/api.ts` and set your backend URL:
 
- By default, the frontend uses the base URL defined in `src/constants/api.ts`:
+```ts
+const DEFAULT_API_BASE_URL = 'http://your-backend-host';
+```
 
- ```ts
- const DEFAULT_API_BASE_URL = 'http://52.226.246.79';
- ```
+### 3. Start the development server
 
- If your backend runs elsewhere (e.g. local dev), update this constant accordingly.
+```bash
+npm run dev
+```
 
- ### 3. Start the development server
+Open `http://localhost:3000`. If no auth token is found in `localStorage`, the login page is shown automatically.
 
- ```bash
- npm run dev
- ```
+### 4. Build for production
 
- Then open `http://localhost:3000` in your browser.
+```bash
+npm run build
+```
 
- - If **no token** is present in `localStorage`, you’ll see the **login page**.  
- - After a successful login, subsequent refreshes keep you on the **dashboard** until you log out.
+Output goes to `dist/`. See `Dockerfile` and `k8s/` for containerised deployment.
 
- ---
+---
 
- ## Project Structure (Frontend)
+## API Integration
 
- Key files and directories:
+| Resource | File | Notes |
+|---|---|---|
+| Auth (login/logout) | `src/api/config/loginapi.ts` | JWT stored in `localStorage` as `auth_token` |
+| Ward / GeoJSON layers | `src/api/mapViewapi.ts` | Fetched on map load, rendered as Leaflet GeoJSON |
+| Parcels | `src/api/config/parcelapi.ts` | `getParcelsWithStatusNew()` called after ward load |
+| Buildings | `src/api/config/Buildingapi.ts` | Linked to parent parcel via `parent_parcel_id` |
+| Portions | `src/api/config/Portionapi.ts` | Data-only records, no geometry |
+| QA/QC | `src/api/config/Qaqcapi.ts` | Status transitions + reviewer actions |
+| Users | `src/api/config/Userapi.ts` | Admin user management |
+| Upload | `src/api/config/Uploaddata.ts` | GeoJSON / TIFF ingestion |
 
- - `src/App.tsx` – root app shell, authentication gate, top‑level tabs (Map / QA/QC / User / Upload)
- - `src/components/map/MapView.tsx` – main map experience; wires data loading, toolbars, panels, and `MapCanvas`
- - `src/components/map/MapCanvas.tsx` – Leaflet + Canvas hybrid renderer (drawing, hit‑testing, labels, constraints)
- - `src/components/panels/LayerPanel.tsx` – layer list + feature search and selection
- - `src/components/panels/FeaturePanel.tsx` – right‑hand forms for parcels/buildings/portions
- - `src/components/qaqc/QAQCView.tsx` – QA/QC review UI
- - `src/components/user/UserView.tsx` – user management
- - `src/components/upload/UploadView.tsx` – GeoJSON/TIFF upload tools
- - `src/api/**` – API service modules and typed client calls
- - `src/constants/api.ts` – base URL, auth header helpers, API error helper
+See `PARCEL_API_INTEGRATION.md` for the full parcel + ward loading flow.
 
- ---
+---
 
- ## Development Notes
+## Map Layer Styles
 
- - **Styling**: Tailwind v4 is generated via `src/index.css`. Avoid editing the generated utilities; add custom overrides at the bottom of that file (as done for the Leaflet background).
- - **Map Behavior**:
-   - Default basemap is **satellite**; OSM switching has been disabled in `BasemapSwitcher.tsx` based on current requirements.
-   - When selecting a parcel/building from the Layers panel, the map zooms in and only that feature is rendered (other parcels/buildings are hidden for clarity).
-   - When external tile services fail (Azure blob TIFF or GeoServer WMS), the app falls back gracefully (see `MapCanvas.tsx` error handling).
- - **Auth & Session**:
-   - Login stores `auth_token` and metadata in `localStorage`.
-   - Logout clears all auth keys and returns to the login screen.
+| Layer | Color | Style |
+|---|---|---|
+| Ward Boundary | Gray `#9ca3af` | Outline only, weight 3 |
+| Road | Yellow `#facc15` | Line, weight 4 |
+| Open Land | Pink `#ec4899` | Fill opacity 0.35 |
+| Sector | Light blue `#93c5fd` | Outline |
+| Parcel | Green `#4ade80` | Outline only, no fill |
+| Building | Dark green `#16a34a` | Outline only, no fill |
 
- For deeper technical details, see the in‑repo docs mentioned above.
+---
+
+## Deployment
+
+Docker and Kubernetes manifests are included:
+
+```bash
+# Build and run with Docker
+docker build -t municipal-land-survey .
+docker run -p 3000:3000 municipal-land-survey
+```
+
+See `DOCKER_GUIDE.md` and `k8s/` for full deployment instructions.
+
+---
+
+## Additional Docs
+
+- `src/PROJECT_DOCUMENTATION.md` — complete product + UI/UX documentation
+- `src/README.md` — feature-oriented overview
+- `PARCEL_API_INTEGRATION.md` — parcel API + ward loading flow
+- `DOCKER_GUIDE.md` — Docker build and deployment guide

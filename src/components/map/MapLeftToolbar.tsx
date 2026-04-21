@@ -15,6 +15,8 @@ import {
   MapPinned,
   HelpCircle,
   Info,
+  UserCircle2,
+  Loader2,
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -30,6 +32,7 @@ import { cn } from '../ui/utils';
 import type { WardLayerVisibility, WardLayerKey } from './MapToolbar';
 import BasemapSwitcher from './BasemapSwitcher';
 import { hasPrivilege } from '../../constants/api';
+import { TOOLTIPS, UI_STATE, MAP_TOOLBAR } from '../../constants/strings';
 
 const defaultWardLayerVisibility: WardLayerVisibility = {
   ward_boundary: true,
@@ -80,9 +83,42 @@ interface MapLeftToolbarProps {
   specialFeatureModes?: { point: boolean; line: boolean; polygon: boolean };
   /** Toggle individual special feature mode */
   onSpecialFeatureModeToggle?: (mode: 'point' | 'line' | 'polygon') => void;
+  /** Called when user clicks the user status icon */
+  onUserStatusToggle?: () => void;
+  /** Whether user status markers are currently shown on map */
+  userStatusMarkersOn?: boolean;
+  /** True while user status request is in progress */
+  userStatusLoading?: boolean;
 }
 
 const formatWardLabel = (n: number) => `Ward ${String(n).padStart(2, '0')}`;
+
+function UserStatusButton({ onToggle, isOn, isLoading }: { onToggle?: () => void; isOn?: boolean; isLoading?: boolean }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onToggle}
+          disabled={isLoading}
+          className={cn(ICON_BTN, isOn && 'bg-blue-500! hover:bg-blue-600!')}
+          title={isLoading ? MAP_TOOLBAR.USER_STATUS_SHOWING : MAP_TOOLBAR.USER_STATUS}
+        >
+          {isLoading ? <Loader2 className={cn(ICON_SZ, 'animate-spin')} /> : <UserCircle2 className={ICON_SZ} />}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="right">
+        <p>
+          {isLoading
+            ? MAP_TOOLBAR.USER_STATUS_SHOWING
+            : isOn
+              ? MAP_TOOLBAR.USER_STATUS_HIDE_LOCATIONS
+              : MAP_TOOLBAR.USER_STATUS_SHOW_LOCATIONS}
+        </p>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export default function MapLeftToolbar({
   onZoomIn,
@@ -112,6 +148,9 @@ export default function MapLeftToolbar({
   onOpenSpecialFeatures,
   specialFeatureModes = { point: false, line: false, polygon: false },
   onSpecialFeatureModeToggle,
+  onUserStatusToggle,
+  userStatusMarkersOn = false,
+  userStatusLoading = false,
 }: MapLeftToolbarProps) {
   const canCreateParcel = hasPrivilege('PARCEL_CREATE');
   const canUpdateParcel = hasPrivilege('PARCEL_UPDATE');
@@ -135,10 +174,10 @@ export default function MapLeftToolbar({
       <div className="flex flex-col w-12 shrink-0 py-1.5 bg-transparent gap-2">
         {/* Zoom */}
         <div className="flex flex-col items-center gap-2 mb-1">
-          <button type="button" onClick={onZoomIn} className={ICON_BTN} title="Zoom In">
+          <button type="button" onClick={onZoomIn} className={ICON_BTN} title={TOOLTIPS.ZOOM_IN}>
             <ZoomIn className={ICON_SZ} />
           </button>
-          <button type="button" onClick={onZoomOut} className={ICON_BTN} title="Zoom Out">
+          <button type="button" onClick={onZoomOut} className={ICON_BTN} title={TOOLTIPS.ZOOM_OUT}>
             <ZoomOut className={ICON_SZ} />
           </button>
         </div>
@@ -147,192 +186,8 @@ export default function MapLeftToolbar({
 
         {/* Tools + Map Layers */}
         <div className="flex flex-col gap-1">
-        {/* Layers panel toggle */}
         <div className="flex flex-col items-center gap-2">
-          {/* Layers */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" onClick={onLayersToggle} className={ICON_BTN} title="Layers">
-                <Layers className={ICON_SZ} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right"><p>Layers</p></TooltipContent>
-          </Tooltip>
-
-          {/* Info – click parcel/building to show details popup */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={() => onInfoModeChange?.(!infoMode)}
-                className={cn(ICON_BTN, infoMode && 'bg-blue-500! hover:bg-blue-600!')}
-                title={infoMode ? 'Info On' : 'Info'}
-              >
-                <Info className={ICON_SZ} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right">
-              <p>{infoMode ? 'Info On' : 'Info'}</p>
-              <p className="text-xs text-slate-400 mt-0.5">Click a parcel or building for details</p>
-            </TooltipContent>
-          </Tooltip>
-
-          {/* Spatial Feature */}
-          <DropdownMenu>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      className={cn(
-                        ICON_BTN,
-                        (specialFeatureModes.point || specialFeatureModes.line || specialFeatureModes.polygon) &&
-                          'bg-pink-500! hover:bg-pink-600!'
-                      )}
-                      title="Spatial Feature"
-                    >
-                      <Stars className={ICON_SZ} />
-                    </button>
-                  </DropdownMenuTrigger>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="right"><p>Spatial Feature</p></TooltipContent>
-            </Tooltip>
-            <DropdownMenuContent side="right" align="start" className="w-40 p-0">
-              <div className="py-2">
-                <button
-                  type="button"
-                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
-                  onClick={() => onSpecialFeatureModeToggle?.('point')}
-                >
-                  <CircleDot className="w-3.5 h-3.5 shrink-0" />
-                  Point {specialFeatureModes.point ? '(On)' : '(Off)'}
-                </button>
-                <button
-                  type="button"
-                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
-                  onClick={() => onSpecialFeatureModeToggle?.('line')}
-                >
-                  <Route className="w-3.5 h-3.5 shrink-0" />
-                  Line {specialFeatureModes.line ? '(On)' : '(Off)'}
-                </button>
-                <button
-                  type="button"
-                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
-                  onClick={() => onSpecialFeatureModeToggle?.('polygon')}
-                >
-                  <Pentagon className="w-3.5 h-3.5 shrink-0" />
-                  Polygon {specialFeatureModes.polygon ? '(On)' : '(Off)'}
-                </button>
-              </div>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {/* Draw / Edit – one icon with dropdown (Draw Parcel, Draw Building, Edit) */}
-          {(canCreateParcel || canCreateBuilding || canUpdateParcel || canUpdateBuilding) && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className={cn(
-                    ICON_BTN,
-                    (drawMode === 'parcel' || drawMode === 'building' || drawMode === 'edit') && 'bg-pink-500! hover:bg-pink-600!'
-                  )}
-                  title="Draw & Edit"
-                >
-                  <Pentagon className={ICON_SZ} />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="right" align="start" className="w-44 p-0">
-                <div className="py-2">
-                  {canCreateParcel && (
-                    <button
-                      type="button"
-                      className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
-                      onClick={() => onDrawModeChange(drawMode === 'parcel' ? null : 'parcel')}
-                    >
-                      <Pentagon className="w-3.5 h-3.5 shrink-0" />
-                      Draw Parcel {drawMode === 'parcel' ? '(On)' : '(Off)'}
-                    </button>
-                  )}
-                  {canCreateBuilding && (
-                    <button
-                      type="button"
-                      className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
-                      onClick={() => onDrawModeChange(drawMode === 'building' ? null : 'building')}
-                    >
-                      <Square className="w-3.5 h-3.5 shrink-0" />
-                      Draw Building {drawMode === 'building' ? '(On)' : '(Off)'}
-                    </button>
-                  )}
-                  {(canUpdateParcel || canUpdateBuilding) && (
-                    <button
-                      type="button"
-                      className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2 disabled:opacity-50 disabled:pointer-events-none"
-                      disabled={!selectedFeature || selectedFeature.type === 'portion' || selectedFeature.status === 'pending_qaqc'}
-                      onClick={() => onDrawModeChange(drawMode === 'edit' ? null : 'edit')}
-                    >
-                      <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                      Edit {drawMode === 'edit' ? '(On)' : '(Off)'}
-                    </button>
-                  )}
-                </div>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-
-          {/* Area Assign - menu with View & Draw */}
-          {canAssignArea && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className={cn(
-                    ICON_BTN,
-                    (isAssignViewOn || isAssignDrawOn || isAssignDeleteOn) && 'bg-pink-500! hover:bg-pink-600!'
-                  )}
-                  title="Area Assign"
-                >
-                  <UserMinus className={ICON_SZ} />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="right" align="start" className="w-40 p-0">
-                <div className="py-2">
-                  <button
-                    type="button"
-                    className="w-full text-left px-2 py-1 text-xs hover:bg-slate-100"
-                    onClick={() => onOpenAssignAreas?.()}
-                  >
-                    View assign areas {isAssignViewOn ? '(On)' : '(Off)'}
-                  </button>
-                  <button
-                    type="button"
-                    className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100"
-                    onClick={() => {
-                      const nextMode: DrawMode =
-                        drawMode === 'area_assign' ? null : 'area_assign';
-                      onDrawModeChange(nextMode);
-                    }}
-                  >
-                    {isAssignDrawOn ? 'Draw assign area (On)' : 'Draw assign area (Off)'}
-                  </button>
-                  <button
-                    type="button"
-                    className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100"
-                    onClick={() => onToggleAssignDelete?.()}
-                  >
-                    Delete assign area {isAssignDeleteOn ? '(On)' : '(Off)'}
-                  </button>
-                </div>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </div>
-
-          <div className="w-6 h-px bg-slate-400/40 mx-auto" />
-          {/* Map Layers / Basemap */}
-          <div className="flex flex-col items-center gap-2">
+          {/* Map Layers / Basemap - moved to top */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" className={ICON_BTN} title="Map Layers">
@@ -342,8 +197,6 @@ export default function MapLeftToolbar({
             <DropdownMenuContent side="right" align="start" className="w-72 p-0">
               <div className="p-4 space-y-4">
                 <h4 className="font-medium text-slate-800">Map Layers</h4>
-
-                {/* Ward Numbers - expandable like screenshot */}
                 <div className="space-y-2">
                   <label className="text-xs font-medium text-slate-600">Ward Numbers</label>
                   <Collapsible open={wardNumbersOpen} onOpenChange={setWardNumbersOpen}>
@@ -391,7 +244,6 @@ export default function MapLeftToolbar({
                     </CollapsibleContent>
                   </Collapsible>
                 </div>
-
                 {onWardLayerVisibilityChange && wardLayerVisibility && (
                   <>
                     <div className="space-y-2">
@@ -439,25 +291,210 @@ export default function MapLeftToolbar({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {/* Help */}
+          {/* Info – click parcel/building to show details popup */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => onInfoModeChange?.(!infoMode)}
+                className={cn(ICON_BTN, infoMode && 'bg-blue-500! hover:bg-blue-600!')}
+                title={infoMode ? MAP_TOOLBAR.INFO_ON : MAP_TOOLBAR.INFO_OFF}
+              >
+                <Info className={ICON_SZ} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">
+              <p>{infoMode ? MAP_TOOLBAR.INFO_ON : MAP_TOOLBAR.INFO_OFF}</p>
+              <p className="text-xs text-slate-400 mt-0.5">{MAP_TOOLBAR.INFO_CLICK_HINT}</p>
+            </TooltipContent>
+          </Tooltip>
+
+          {/* Spatial Feature */}
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      className={cn(
+                        ICON_BTN,
+                        (specialFeatureModes.point || specialFeatureModes.line || specialFeatureModes.polygon) &&
+                          'bg-pink-500! hover:bg-pink-600!'
+                      )}
+                      title={TOOLTIPS.SPATIAL_FEATURE}
+                    >
+                      <Stars className={ICON_SZ} />
+                    </button>
+                  </DropdownMenuTrigger>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="right"><p>{TOOLTIPS.SPATIAL_FEATURE}</p></TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent side="right" align="start" className="w-40 p-0">
+              <div className="py-2">
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
+                  onClick={() => onSpecialFeatureModeToggle?.('point')}
+                >
+                  <CircleDot className="w-3.5 h-3.5 shrink-0" />
+                  {specialFeatureModes.point ? MAP_TOOLBAR.POINT_ON : MAP_TOOLBAR.POINT_OFF}
+                </button>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
+                  onClick={() => onSpecialFeatureModeToggle?.('line')}
+                >
+                  <Route className="w-3.5 h-3.5 shrink-0" />
+                  {specialFeatureModes.line ? MAP_TOOLBAR.LINE_ON : MAP_TOOLBAR.LINE_OFF}
+                </button>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
+                  onClick={() => onSpecialFeatureModeToggle?.('polygon')}
+                >
+                  <Pentagon className="w-3.5 h-3.5 shrink-0" />
+                  {specialFeatureModes.polygon ? MAP_TOOLBAR.POLYGON_ON : MAP_TOOLBAR.POLYGON_OFF}
+                </button>
+              </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* User Status - keep as 4th icon in main stack */}
+          <UserStatusButton onToggle={onUserStatusToggle} isOn={userStatusMarkersOn} isLoading={userStatusLoading} />
+
+          {/* Draw / Edit – one icon with dropdown (Draw Parcel, Draw Building, Edit) */}
+          {(canCreateParcel || canCreateBuilding || canUpdateParcel || canUpdateBuilding) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className={cn(
+                    ICON_BTN,
+                    (drawMode === 'parcel' || drawMode === 'building' || drawMode === 'edit') && 'bg-pink-500! hover:bg-pink-600!'
+                  )}
+                  title={TOOLTIPS.DRAW_AND_EDIT}
+                >
+                  <Pentagon className={ICON_SZ} />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="right" align="start" className="w-44 p-0">
+                <div className="py-2">
+                  {canCreateParcel && (
+                    <button
+                      type="button"
+                      className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
+                      onClick={() => onDrawModeChange(drawMode === 'parcel' ? null : 'parcel')}
+                    >
+                      <Pentagon className="w-3.5 h-3.5 shrink-0" />
+                      {drawMode === 'parcel' ? MAP_TOOLBAR.DRAW_PARCEL_ON : MAP_TOOLBAR.DRAW_PARCEL_OFF}
+                    </button>
+                  )}
+                  {canCreateBuilding && (
+                    <button
+                      type="button"
+                      className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2"
+                      onClick={() => onDrawModeChange(drawMode === 'building' ? null : 'building')}
+                    >
+                      <Square className="w-3.5 h-3.5 shrink-0" />
+                      {drawMode === 'building' ? MAP_TOOLBAR.DRAW_BUILDING_ON : MAP_TOOLBAR.DRAW_BUILDING_OFF}
+                    </button>
+                  )}
+                  {(canUpdateParcel || canUpdateBuilding) && (
+                    <button
+                      type="button"
+                      className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100 flex items-center gap-2 disabled:opacity-50 disabled:pointer-events-none"
+                      disabled={!selectedFeature || selectedFeature.type === 'portion' || selectedFeature.status === 'pending_qaqc'}
+                      onClick={() => onDrawModeChange(drawMode === 'edit' ? null : 'edit')}
+                    >
+                      <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                      {drawMode === 'edit' ? MAP_TOOLBAR.EDIT_ON : MAP_TOOLBAR.EDIT_OFF}
+                    </button>
+                  )}
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+
+          {/* Area Assign - menu with View & Draw */}
+          {canAssignArea && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className={cn(
+                    ICON_BTN,
+                    (isAssignViewOn || isAssignDrawOn || isAssignDeleteOn) && 'bg-pink-500! hover:bg-pink-600!'
+                  )}
+                  title={TOOLTIPS.AREA_ASSIGN}
+                >
+                  <UserMinus className={ICON_SZ} />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="right" align="start" className="w-40 p-0">
+                <div className="py-2">
+                  <button
+                    type="button"
+                    className="w-full text-left px-2 py-1 text-xs hover:bg-slate-100"
+                    onClick={() => onOpenAssignAreas?.()}
+                  >
+                    {isAssignViewOn ? MAP_TOOLBAR.VIEW_ASSIGN_AREAS_ON : MAP_TOOLBAR.VIEW_ASSIGN_AREAS_OFF}
+                  </button>
+                  <button
+                    type="button"
+                    className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100"
+                    onClick={() => {
+                      const nextMode: DrawMode =
+                        drawMode === 'area_assign' ? null : 'area_assign';
+                      onDrawModeChange(nextMode);
+                    }}
+                  >
+                    {isAssignDrawOn ? UI_STATE.DRAW_ASSIGN_AREA_ON : UI_STATE.DRAW_ASSIGN_AREA_OFF}
+                  </button>
+                  <button
+                    type="button"
+                    className="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-100"
+                    onClick={() => onToggleAssignDelete?.()}
+                  >
+                    {isAssignDeleteOn ? MAP_TOOLBAR.DELETE_ASSIGN_AREA_ON : MAP_TOOLBAR.DELETE_ASSIGN_AREA_OFF}
+                  </button>
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+
+          <div className="w-6 h-px bg-slate-400/40 mx-auto" />
+          {/* Layers panel toggle + Help - at the bottom */}
+          <div className="flex flex-col items-center gap-2">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button type="button" onClick={onLayersToggle} className={ICON_BTN} title="Layers">
+                <Layers className={ICON_SZ} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right"><p>Layers</p></TooltipContent>
+          </Tooltip>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" className={ICON_BTN} title="Help">
+              <button type="button" className={ICON_BTN} title={TOOLTIPS.HELP}>
                 <HelpCircle className={ICON_SZ} />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent side="right" align="start" className="w-80">
               <div className="p-4 space-y-3 text-sm">
-                <h4 className="font-medium">How to Use</h4>
+                <h4 className="font-medium">{TOOLTIPS.HELP}</h4>
                 <p className="text-slate-600 text-xs">
-                  Draw parcels and buildings on the map. Select a feature to edit or add portions.
+                  {MAP_TOOLBAR.HELP_DRAW_HINT}
                 </p>
                 <p className="text-slate-600 text-xs">
-                  <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border text-xs">Esc</kbd> deselect · <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border text-xs">Del</kbd> delete
+                  <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border text-xs">{MAP_TOOLBAR.HELP_KEYBOARD_ESC}</kbd> {MAP_TOOLBAR.HELP_KEYBOARD_HINT}<kbd className="px-1.5 py-0.5 bg-slate-100 rounded border text-xs">{MAP_TOOLBAR.HELP_KEYBOARD_DEL}</kbd> {MAP_TOOLBAR.HELP_KEYBOARD_DELETE_HINT}
                 </p>
               </div>
             </DropdownMenuContent>
           </DropdownMenu>
+
           </div>
         </div>
       </div>
