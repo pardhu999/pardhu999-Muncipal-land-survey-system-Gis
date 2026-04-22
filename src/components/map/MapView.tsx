@@ -1095,7 +1095,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     mapCanvasRef.current?.flyToLatLng?.(ll, 17);
   }, []);
 
-  /** When Info is turned on, open spatial point/line card if that feature was already focused. */
+  /** When Info is turned on, auto-open only point card if a point was already focused. */
   useEffect(() => {
     if (!infoMode) return;
     const sid = searchSelectedFeatureId;
@@ -1106,12 +1106,6 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       const fallback = uniqueSpecialPointItems.find((p) => p.id === numId);
       void handleSpatialPointSelect(numId, fallback);
       return;
-    }
-    if (sid.startsWith('special-line-')) {
-      const numId = getSpatialNumericId(sid);
-      if (numId == null) return;
-      const fallback = specialLineItems.find((l) => l.id === numId);
-      void handleSpatialLineSelect(numId, fallback);
     }
   }, [infoMode]);
 
