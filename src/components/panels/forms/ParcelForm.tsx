@@ -48,6 +48,24 @@ function getCentroidFromLatLng(latLngs: [number, number][] | undefined): { lat: 
 
 const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
   ({ feature, onUpdate, readOnly = false }, ref) => {
+    const storedUiLabels = (() => {
+      if (typeof window === 'undefined') return {};
+      const raw = localStorage.getItem('gis_ui_labels');
+      if (!raw) return {};
+      try {
+        const parsed = JSON.parse(raw) as Record<string, string>;
+        return parsed ?? {};
+      } catch {
+        return {};
+      }
+    })();
+    const t = (keys: string[], fallback: string) => {
+      for (const key of keys) {
+        const value = storedUiLabels[key];
+        if (value && value.trim()) return value;
+      }
+      return fallback;
+    };
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [apiError, setApiError] = useState<string | null>(null);
     const [apiSuccess, setApiSuccess] = useState(false);
@@ -258,21 +276,21 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
 
         {/* Parcel Information */}
         <div>
-          <h3 className="text-sm text-slate-700 mb-3">{FORM.PARCEL_ID}</h3>
+          <h3 className="text-sm text-slate-700 mb-3">{t(['FORM_PARCEL_ID'], FORM.PARCEL_ID)}</h3>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">{FORM.PARCEL_ID}</Label>
+              <Label className="text-xs">{t(['FORM_PARCEL_ID'], FORM.PARCEL_ID)}</Label>
               <Input
                 type="text"
                 value={feature.properties.parcel_id || createdParcelId || ''}
-                placeholder={createdParcelId ? '' : FORM.PARCEL_ID_PLACEHOLDER}
+                placeholder={createdParcelId ? '' : t(['FORM_PARCEL_ID_PLACEHOLDER'], FORM.PARCEL_ID_PLACEHOLDER)}
                 disabled
                 className="h-9 text-xs bg-slate-50"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">{FORM.LOCALITY}</Label>
+              <Label className="text-xs">{t(['FORM_LOCALITY'], FORM.LOCALITY)}</Label>
               <Input
                 type="text"
                 value={feature.properties.locality || ''}
@@ -284,7 +302,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
 
             <div className="space-y-1.5">
               <Label className="text-xs">
-                {PARCEL_FORM.WARD_ID_LABEL} <span className="text-red-600">*</span>
+                {t(['PARCEL_FORM_WARD_ID_LABEL', 'FORM_WARD_ID'], PARCEL_FORM.WARD_ID_LABEL)} <span className="text-red-600">*</span>
               </Label>
               <Input
                 type="text"
@@ -302,7 +320,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">{PARCEL_FORM.ZONE_NO_LABEL}</Label>
+              <Label className="text-xs">{t(['PARCEL_FORM_ZONE_NO_LABEL', 'FORM_ZONE_NO'], PARCEL_FORM.ZONE_NO_LABEL)}</Label>
               <Input
                 type="text"
                 value={feature.properties.zone_no || ''}
@@ -314,7 +332,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
 
             <div className="space-y-1.5">
               <Label className="text-xs">
-                {PARCEL_FORM.LAND_TYPE_LABEL} <span className="text-red-600">*</span>
+                {t(['PARCEL_FORM_LAND_TYPE_LABEL', 'FORM_LAND_TYPE'], PARCEL_FORM.LAND_TYPE_LABEL)} <span className="text-red-600">*</span>
               </Label>
               <Input
                 type="text"
@@ -332,7 +350,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">{PARCEL_FORM.TOTAL_PLOT_AREA_LABEL}</Label>
+              <Label className="text-xs">{t(['PARCEL_FORM_TOTAL_PLOT_AREA_LABEL', 'FORM_TOTAL_PLOT_AREA'], PARCEL_FORM.TOTAL_PLOT_AREA_LABEL)}</Label>
               <Input
                 type="number"
                 value={feature.properties.total_plot_area || feature.area?.toFixed(2) || '0'}
@@ -343,7 +361,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">{PARCEL_FORM.ROAD_NAME_LABEL}</Label>
+              <Label className="text-xs">{t(['PARCEL_FORM_ROAD_NAME_LABEL', 'FORM_ROAD_NAME'], PARCEL_FORM.ROAD_NAME_LABEL)}</Label>
               <Input
                 type="text"
                 value={feature.properties.road_name || ''}
@@ -354,7 +372,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">{PARCEL_FORM.PIN_CODE_LABEL}</Label>
+              <Label className="text-xs">{t(['PARCEL_FORM_PIN_CODE_LABEL', 'FORM_PIN_CODE'], PARCEL_FORM.PIN_CODE_LABEL)}</Label>
               <Input
                 type="text"
                 value={feature.properties.pin_code || ''}
@@ -366,7 +384,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
 
             <div className="space-y-1.5">
               <Label className="text-xs">
-                {PARCEL_FORM.GOVERNMENT_TYPE_LABEL} <span className="text-red-600">*</span>
+                {t(['PARCEL_FORM_GOVERNMENT_TYPE_LABEL', 'FORM_GOVERNMENT_TYPE'], PARCEL_FORM.GOVERNMENT_TYPE_LABEL)} <span className="text-red-600">*</span>
               </Label>
               <Input
                 type="text"
@@ -384,7 +402,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">{PARCEL_FORM.DEPARTMENT_NAME_LABEL}</Label>
+              <Label className="text-xs">{t(['PARCEL_FORM_DEPARTMENT_NAME_LABEL', 'FORM_DEPARTMENT_NAME'], PARCEL_FORM.DEPARTMENT_NAME_LABEL)}</Label>
               <Input
                 type="text"
                 value={feature.properties.department_name || ''}
@@ -395,7 +413,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">{PARCEL_FORM.LANDMARK_LABEL}</Label>
+              <Label className="text-xs">{t(['PARCEL_FORM_LANDMARK_LABEL', 'FORM_LANDMARK'], PARCEL_FORM.LANDMARK_LABEL)}</Label>
               <Input
                 type="text"
                 value={feature.properties.landmark || ''}
@@ -406,7 +424,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">{PARCEL_FORM.LATITUDE_LABEL}</Label>
+              <Label className="text-xs">{t(['PARCEL_FORM_LATITUDE_LABEL', 'FORM_LATITUDE'], PARCEL_FORM.LATITUDE_LABEL)}</Label>
               <Input
                 type="text"
                 value={feature.properties.latitude || centroidFromGeometry?.lat || ''}
@@ -417,7 +435,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">{PARCEL_FORM.LONGITUDE_LABEL}</Label>
+              <Label className="text-xs">{t(['PARCEL_FORM_LONGITUDE_LABEL', 'FORM_LONGITUDE'], PARCEL_FORM.LONGITUDE_LABEL)}</Label>
               <Input
                 type="text"
                 value={feature.properties.longitude || centroidFromGeometry?.lng || ''}
@@ -428,7 +446,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">{PARCEL_FORM.TIME_STAMP_LABEL}</Label>
+              <Label className="text-xs">{t(['PARCEL_FORM_TIME_STAMP_LABEL', 'FORM_TIME_STAMP'], PARCEL_FORM.TIME_STAMP_LABEL)}</Label>
               <Input
                 type="text"
                 value={feature.properties.time_st || ''}
@@ -445,14 +463,14 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                 className="flex items-center justify-between w-full text-left mb-2"
                 disabled={readOnly}
               >
-                <Label className="text-xs font-semibold cursor-pointer">{FORM.ADDITIONAL_FIELDS}</Label>
+                <Label className="text-xs font-semibold cursor-pointer">{t(['FORM_ADDITIONAL_FIELDS'], FORM.ADDITIONAL_FIELDS)}</Label>
                 {isCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
               </button>
               
               {!isCollapsed && (
                 <div className="space-y-3 mt-3">
                   <div className="space-y-1.5">
-                    <Label className="text-xs">{PARCEL_FORM.PROPERTY_USAGE_LABEL}</Label>
+                    <Label className="text-xs">{t(['PARCEL_FORM_PROPERTY_USAGE_LABEL', 'FORM_PROPERTY_USAGE'], PARCEL_FORM.PROPERTY_USAGE_LABEL)}</Label>
                     <Input
                       type="text"
                       value={feature.properties.property_usage || ''}
@@ -463,7 +481,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">{PARCEL_FORM.SURVEY_NUMBER_LABEL}</Label>
+                    <Label className="text-xs">{t(['PARCEL_FORM_SURVEY_NUMBER_LABEL', 'FORM_SURVEY_NUMBER'], PARCEL_FORM.SURVEY_NUMBER_LABEL)}</Label>
                     <Input
                       type="text"
                       value={feature.properties.survey_number || ''}
@@ -474,7 +492,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">{PARCEL_FORM.ELECTION_WARD_NO_LABEL}</Label>
+                    <Label className="text-xs">{t(['PARCEL_FORM_ELECTION_WARD_NO_LABEL', 'FORM_ELECTION_WARD_NO'], PARCEL_FORM.ELECTION_WARD_NO_LABEL)}</Label>
                     <Input
                       type="text"
                       value={feature.properties.election_ward_no || ''}
@@ -485,7 +503,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">{PARCEL_FORM.EXISTING_HOUSE_NUMBER_LABEL}</Label>
+                    <Label className="text-xs">{t(['PARCEL_FORM_EXISTING_HOUSE_NUMBER_LABEL', 'FORM_EXISTING_HOUSE_NUMBER'], PARCEL_FORM.EXISTING_HOUSE_NUMBER_LABEL)}</Label>
                     <Input
                       type="text"
                       value={feature.properties.existing_house_number || ''}
@@ -496,7 +514,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">{PARCEL_FORM.NEW_HOUSE_NUMBER_LABEL}</Label>
+                    <Label className="text-xs">{t(['PARCEL_FORM_NEW_HOUSE_NUMBER_LABEL', 'FORM_NEW_HOUSE_NUMBER'], PARCEL_FORM.NEW_HOUSE_NUMBER_LABEL)}</Label>
                     <Input
                       type="text"
                       value={feature.properties.new_house_number || ''}
@@ -507,7 +525,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">{PARCEL_FORM.UNAUTHORISED_LABEL}</Label>
+                    <Label className="text-xs">{t(['PARCEL_FORM_UNAUTHORISED_LABEL', 'FORM_UNAUTHORISED'], PARCEL_FORM.UNAUTHORISED_LABEL)}</Label>
                     <Input
                       type="text"
                       value={feature.properties.unauthorised || ''}
@@ -518,7 +536,7 @@ const ParcelForm = forwardRef<ParcelFormHandle, ParcelFormProps>(
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">{PARCEL_FORM.OTHER_DEPARTMENT_NAME_LABEL}</Label>
+                    <Label className="text-xs">{t(['PARCEL_FORM_OTHER_DEPARTMENT_NAME_LABEL', 'FORM_OTHER_DEPARTMENT_NAME'], PARCEL_FORM.OTHER_DEPARTMENT_NAME_LABEL)}</Label>
                     <Input
                       type="text"
                       value={feature.properties.other_department_name || ''}

@@ -58,6 +58,18 @@ function toYmd(d: Date | undefined): string | undefined {
 }
 
 export default function Dashboard({ data, error, loaded, onSearch, searching }: DashboardProps) {
+  const storedUiLabels = (() => {
+    if (typeof window === 'undefined') return {};
+    const raw = localStorage.getItem('gis_ui_labels');
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      return parsed ?? {};
+    } catch {
+      return {};
+    }
+  })();
+  const t = (key: string, fallback: string) => storedUiLabels[key] || fallback;
   const [circle, setCircle] = useState('');
   const [ward, setWard] = useState('');
   const [colony, setColony] = useState('');
@@ -143,9 +155,9 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
     'parcels' | 'buildings' | 'portions',
     { label: string; color: string }
   > = {
-    parcels: { label: CHART_LABELS.PARCELS, color: '#3b82f6' },
-    buildings: { label: CHART_LABELS.BUILDINGS, color: '#22c55e' },
-    portions: { label: CHART_LABELS.PORTIONS, color: '#ef4444' },
+    parcels: { label: t('DASHBOARD_CHARTS_PARCELS', CHART_LABELS.PARCELS), color: '#3b82f6' },
+    buildings: { label: t('DASHBOARD_CHARTS_BUILDINGS', CHART_LABELS.BUILDINGS), color: '#22c55e' },
+    portions: { label: t('DASHBOARD_CHARTS_PORTIONS', CHART_LABELS.PORTIONS), color: '#ef4444' },
   };
 
   const handleClearFilters = () => {
@@ -261,7 +273,7 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
       <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-3">
         <div className="flex flex-wrap items-center gap-5">
           <Input
-            placeholder={DASHBOARD_FILTERS.CIRCLE}
+            placeholder={t('COMMON_FILTER', DASHBOARD_FILTERS.CIRCLE)}
             value={circle}
             onChange={(e) => setCircle(e.target.value)}
             onKeyDown={(e) => {
@@ -270,7 +282,7 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
             className="h-9 w-66 rounded-lg border-slate-300 bg-slate-50 text-sm"
           />
           <Input
-            placeholder={DASHBOARD_FILTERS.WARD}
+            placeholder={t('MAP_SELECT_WARD', DASHBOARD_FILTERS.WARD)}
             value={ward}
             onChange={(e) => setWard(e.target.value)}
             onKeyDown={(e) => {
@@ -279,7 +291,7 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
             className="h-9 w-66 rounded-lg border-slate-300 bg-slate-50 text-sm"
           />
           <Input
-            placeholder={DASHBOARD_FILTERS.COLONY}
+            placeholder={t('FORM_LOCALITY', DASHBOARD_FILTERS.COLONY)}
             value={colony}
             onChange={(e) => setColony(e.target.value)}
             className="h-9 w-66 rounded-lg border-slate-300 bg-slate-50 text-sm"
@@ -296,7 +308,7 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="end">
               <div className="px-4 py-3 text-sm font-medium text-slate-600 border-b border-slate-200">
-                {DASHBOARD_FILTERS.ENTER_DATE_RANGE}
+                {t('COMMON_SELECT', DASHBOARD_FILTERS.ENTER_DATE_RANGE)}
               </div>
               <Calendar
                 mode="range"
@@ -317,9 +329,9 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
                 toDate: toYmd(dateRange?.to ?? dateRange?.from),
               });
             }}
-            title={DASHBOARD_FILTERS.SEARCH}
+            title={t('COMMON_SEARCH', DASHBOARD_FILTERS.SEARCH)}
           >
-            {DASHBOARD_FILTERS.SEARCH}
+            {t('COMMON_SEARCH', DASHBOARD_FILTERS.SEARCH)}
           </Button>
           <div className="flex items-center gap-1">
             <Button
@@ -328,7 +340,7 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
               size="icon"
               className="h-9 w-9 rounded-full bg-red-500 text-white hover:bg-red-600 hover:text-white"
               onClick={handleClearFilters}
-              title={TOOLTIPS.CLEAR_FILTERS}
+            title={t('COMMON_CLEAR', TOOLTIPS.CLEAR_FILTERS)}
             >
               <X className="h-4 w-4" />
             </Button>
@@ -360,25 +372,25 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
             }}
           >
             <CardHeader className="pb-2 relative flex flex-row items-center justify-between gap-2">
-              <CardTitle className="text-sm font-semibold text-slate-800">{DASHBOARD_CHARTS.PARCELS}</CardTitle>
+              <CardTitle className="text-sm font-semibold text-slate-800">{t('DASHBOARD_CHARTS_PARCELS', DASHBOARD_CHARTS.PARCELS)}</CardTitle>
               <span className="text-xl font-bold tabular-nums text-slate-900">{formatStat(parcel?.total)}</span>
             </CardHeader>
             <div className="mx-6 border-b border-slate-200 shrink-0" aria-hidden />
             <CardContent className="pt-3 relative space-y-2 text-sm text-slate-700">
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.BUILD_UP}</span>
+                <span className="font-normal opacity-95">{t('DASHBOARD_CHARTS_BUILD_UP', DASHBOARD_CHARTS.BUILD_UP)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(parcel?.buildUp)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.VACANT}</span>
+                <span className="font-normal opacity-95">{t('DATA_TABLE_VACANT', DASHBOARD_CHARTS.VACANT)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(parcel?.vacant)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.NEW_RECORDS}</span>
+                <span className="font-normal opacity-95">{t('DASHBOARD_CHARTS_NEW_RECORDS', DASHBOARD_CHARTS.NEW_RECORDS)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(parcel?.newRecords)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.UPLOADED}</span>
+                <span className="font-normal opacity-95">{t('DASHBOARD_CHARTS_UPLOADED', DASHBOARD_CHARTS.UPLOADED)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(parcel?.uploaded)}</span>
               </div>
             </CardContent>
@@ -393,29 +405,29 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
             }}
           >
             <CardHeader className="pb-2 relative flex flex-row items-center justify-between gap-2">
-              <CardTitle className="text-sm font-semibold text-slate-800">{DASHBOARD_CHARTS.BUILDINGS}</CardTitle>
+              <CardTitle className="text-sm font-semibold text-slate-800">{t('DASHBOARD_CHARTS_BUILDINGS', DASHBOARD_CHARTS.BUILDINGS)}</CardTitle>
               <span className="text-xl font-bold tabular-nums text-slate-900">{formatStat(building?.total)}</span>
             </CardHeader>
             <div className="mx-6 border-b border-slate-200 shrink-0" aria-hidden />
             <CardContent className="pt-3 relative space-y-2 text-sm text-slate-700">
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.RESIDENTIAL}</span>
+                <span className="font-normal opacity-95">{t('DASHBOARD_CHARTS_RESIDENTIAL', DASHBOARD_CHARTS.RESIDENTIAL)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(building?.residential)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.COMMERCIAL}</span>
+                <span className="font-normal opacity-95">{t('DASHBOARD_CHARTS_COMMERCIAL', DASHBOARD_CHARTS.COMMERCIAL)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(building?.commercial)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.MIXED}</span>
+                <span className="font-normal opacity-95">{t('DASHBOARD_CHARTS_MIXED', DASHBOARD_CHARTS.MIXED)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(building?.mixed)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.NEW_RECORDS}</span>
+                <span className="font-normal opacity-95">{t('DASHBOARD_CHARTS_NEW_RECORDS', DASHBOARD_CHARTS.NEW_RECORDS)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(building?.newRecords)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.UPLOADED}</span>
+                <span className="font-normal opacity-95">{t('DASHBOARD_CHARTS_UPLOADED', DASHBOARD_CHARTS.UPLOADED)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(building?.uploaded)}</span>
               </div>
             </CardContent>
@@ -430,37 +442,37 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
             }}
           >
             <CardHeader className="pb-2 relative flex flex-row items-center justify-between gap-2">
-              <CardTitle className="text-sm font-semibold text-slate-800">{DASHBOARD_CHARTS.PORTIONS}</CardTitle>
+              <CardTitle className="text-sm font-semibold text-slate-800">{t('DASHBOARD_CHARTS_PORTIONS', DASHBOARD_CHARTS.PORTIONS)}</CardTitle>
               <span className="text-xl font-bold tabular-nums text-slate-900">{formatStat(portion?.total)}</span>
             </CardHeader>
             <div className="mx-6 border-b border-slate-200 shrink-0" aria-hidden />
             <CardContent className="pt-3 relative space-y-2 text-sm text-slate-700">
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.RESIDENTIAL}</span>
+                <span className="font-normal opacity-95">{t('DASHBOARD_CHARTS_RESIDENTIAL', DASHBOARD_CHARTS.RESIDENTIAL)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(portion?.residential)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.NON_RESIDENTIAL}</span>
+                <span className="font-normal opacity-95">{t('DASHBOARD_CHARTS_NON_RESIDENTIAL', DASHBOARD_CHARTS.NON_RESIDENTIAL)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(portion?.nonResidential)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.MIXED}</span>
+                <span className="font-normal opacity-95">{t('DASHBOARD_CHARTS_MIXED', DASHBOARD_CHARTS.MIXED)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(portion?.mixed)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.OCCUPIED}</span>
+                <span className="font-normal opacity-95">{t('DATA_TABLE_OCCUPIED', DASHBOARD_CHARTS.OCCUPIED)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(portion?.occupied)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.VACANT}</span>
+                <span className="font-normal opacity-95">{t('DATA_TABLE_VACANT', DASHBOARD_CHARTS.VACANT)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(portion?.vacant)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.NEW_RECORDS}</span>
+                <span className="font-normal opacity-95">{t('DASHBOARD_CHARTS_NEW_RECORDS', DASHBOARD_CHARTS.NEW_RECORDS)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(portion?.newRecords)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-normal opacity-95">{DASHBOARD_CHARTS.UPLOADED}</span>
+                <span className="font-normal opacity-95">{t('DASHBOARD_CHARTS_UPLOADED', DASHBOARD_CHARTS.UPLOADED)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(portion?.uploaded)}</span>
               </div>
             </CardContent>
@@ -475,22 +487,22 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
             }}
           >
             <CardHeader className="pb-2 relative flex flex-row items-center justify-between gap-2">
-              <CardTitle className="text-sm font-semibold text-slate-800">{DASHBOARD_CHARTS.USERS}</CardTitle>
+              <CardTitle className="text-sm font-semibold text-slate-800">{t('USER_TITLE', DASHBOARD_CHARTS.USERS)}</CardTitle>
               <span className="text-xl font-bold tabular-nums text-slate-900">{formatStat(user?.total)}</span>
             </CardHeader>
             <div className="mx-6 border-b border-slate-200 shrink-0" aria-hidden />
             <CardContent className="pt-3 relative space-y-2 text-sm text-slate-700">
               <div className="flex justify-between">
-                <span className="font-normal">{DASHBOARD_CHARTS.ACTIVE}</span>
+                <span className="font-normal">{t('COMMON_ACTIVE', DASHBOARD_CHARTS.ACTIVE)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(user?.active)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-normal">{DASHBOARD_CHARTS.INACTIVE}</span>
+                <span className="font-normal">{t('COMMON_INACTIVE', DASHBOARD_CHARTS.INACTIVE)}</span>
                 <span className="font-semibold tabular-nums">{formatStat(user?.inactive)}</span>
               </div>
               {user?.byRole && Object.keys(user.byRole).length > 0 && (
                 <div className="mt-2 pt-2 border-t border-slate-200 space-y-1">
-                  <p className="font-medium text-slate-800 text-xs">{DASHBOARD_CHARTS.BY_ROLE}</p>
+                  <p className="font-medium text-slate-800 text-xs">{t('USER_ROLES', DASHBOARD_CHARTS.BY_ROLE)}</p>
                   {Object.entries(user.byRole).map(([role, count]) => (
                     <div key={role} className="flex justify-between text-xs text-slate-700">
                       <span>{role.replace(/_/g, ' ')}</span>
@@ -510,8 +522,8 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
         >
           <Card className="p-4">
             <div className="mb-2">
-              <h2 className="text-sm font-semibold text-slate-800">{DASHBOARD_CHARTS.DAILY_PARCELS_CREATED}</h2>
-              <p className="text-xs text-slate-500">{DASHBOARD_CHARTS.PARCELS_CREATED_DESC}</p>
+              <h2 className="text-sm font-semibold text-slate-800">{t('DASHBOARD_CHARTS_DAILY_PARCELS_CREATED', DASHBOARD_CHARTS.DAILY_PARCELS_CREATED)}</h2>
+              <p className="text-xs text-slate-500">{t('DASHBOARD_CHARTS_PARCELS_CREATED_DESC', DASHBOARD_CHARTS.PARCELS_CREATED_DESC)}</p>
             </div>
             <ChartContainer config={{ value: { color: '#0ea5e9' } }} className="h-[280px] w-full">
               <BarChart data={parcelsBarData} margin={{ top: 16, right: 16, left: 0, bottom: 0 }}>
@@ -520,7 +532,7 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
                 <YAxis domain={[0, yMaxParcels]} tick={{ fontSize: 12 }} />
                 <Tooltip
                   cursor={{ fill: 'rgba(148, 163, 184, 0.15)' }}
-                  formatter={(value: number) => [`${value}`, FEATURE_LABELS.PARCELS_CREATED]}
+                  formatter={(value: number) => [`${value}`, t('DASHBOARD_CHARTS_PARCELS', FEATURE_LABELS.PARCELS_CREATED)]}
                   labelFormatter={(label: string) => label}
                 />
                 <Bar dataKey="value" fill="#0ea5e9" radius={[4, 4, 0, 0]} animationDuration={600} />
@@ -530,8 +542,8 @@ export default function Dashboard({ data, error, loaded, onSearch, searching }: 
 
           <Card className="p-4">
             <div className="mb-2">
-              <h2 className="text-sm font-semibold text-slate-800">{DASHBOARD_CHARTS.WARD_WISE_COUNTS}</h2>
-              <p className="text-xs text-slate-500">{DASHBOARD_CHARTS.WARD_WISE_DESC}</p>
+              <h2 className="text-sm font-semibold text-slate-800">{t('DASHBOARD_CHARTS_WARD_WISE_COUNTS', DASHBOARD_CHARTS.WARD_WISE_COUNTS)}</h2>
+              <p className="text-xs text-slate-500">{t('DASHBOARD_CHARTS_WARD_WISE_DESC', DASHBOARD_CHARTS.WARD_WISE_DESC)}</p>
             </div>
             <ChartContainer config={{ value: { color: '#0ea5e9' } }} className="h-[280px] w-full">
               <BarChart data={wardBarData} margin={{ top: 16, right: 16, left: 0, bottom: 0 }}>

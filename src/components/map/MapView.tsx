@@ -297,9 +297,22 @@ interface MapViewProps {
   selectedFeatureId?: string | null;
   /** When true, only the map is shown (no left toolbar, search bar, or fullscreen button). Used when embedded e.g. in QA/QC view. */
   embedded?: boolean;
+  uiLabels?: Record<string, string>;
 }
 
-export default function MapView({ features, onFeaturesChange, selectedFeatureId, embedded = false }: MapViewProps) {
+export default function MapView({ features, onFeaturesChange, selectedFeatureId, embedded = false, uiLabels = {} }: MapViewProps) {
+  const storedUiLabels = (() => {
+    if (typeof window === 'undefined') return {};
+    const raw = localStorage.getItem('gis_ui_labels');
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      return parsed ?? {};
+    } catch {
+      return {};
+    }
+  })();
+  const t = (key: string, fallback: string) => uiLabels[key] || storedUiLabels[key] || fallback;
   const [layers, setLayers] = useState<Layer[]>([
     { id: LAYER_DEFAULTS.PARCELS_ID, name: LAYER_DEFAULTS.PARCELS_NAME, visible: true, type: 'polygon', color: LAYER_DEFAULTS.PARCELS_COLOR },
     { id: LAYER_DEFAULTS.BUILDINGS_ID, name: LAYER_DEFAULTS.BUILDINGS_NAME, visible: true, type: 'polygon', color: LAYER_DEFAULTS.BUILDINGS_COLOR },
@@ -2012,7 +2025,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           feature.properties?.PCL_ID ||
           feature.id;
         if (!pclId) {
-          setParcelInfoError('Parcel ID is missing.');
+          setParcelInfoError(t('ERRORS_INVALID_PARCEL_ID', 'Parcel ID is missing.'));
           return;
         }
         try {
@@ -2020,7 +2033,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           const details = await getParcelById(String(pclId));
           setParcelInfoDetails(details);
         } catch (error) {
-          const msg = getFriendlyApiError(error, 'Unable to load parcel details. Please try again.');
+          const msg = getFriendlyApiError(
+            error,
+            t('ERRORS_FAILED_TO_LOAD', 'Unable to load parcel details. Please try again.')
+          );
           setParcelInfoError(msg);
         } finally {
           setIsParcelInfoLoading(false);
@@ -2952,7 +2968,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     type="button"
                     onClick={() => mapCanvasRef.current?.zoomIn()}
                     className="flex items-center justify-center w-7 h-7 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition-colors"
-                    title={TOOLTIPS.ZOOM_IN}
+                    title={uiLabels.MAP_ZOOM_IN || TOOLTIPS.ZOOM_IN}
                   >
                     <ZoomIn className="w-5 h-5" />
                   </button>
@@ -2960,7 +2976,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     type="button"
                     onClick={() => mapCanvasRef.current?.zoomOut()}
                     className="flex items-center justify-center w-7 h-7 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition-colors"
-                    title={TOOLTIPS.ZOOM_OUT}
+                    title={uiLabels.MAP_ZOOM_OUT || TOOLTIPS.ZOOM_OUT}
                   >
                     <ZoomOut className="w-5 h-5" />
                   </button>
@@ -2971,7 +2987,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
                   <input
                     type="text"
-                    placeholder={PLACEHOLDERS.SEARCH_PARCEL_BUILDING}
+                    placeholder={t('DATA_TABLE_SEARCH_PLACEHOLDER', PLACEHOLDERS.SEARCH_PARCEL_BUILDING)}
                     value={globalSearchQuery}
                     disabled={globalSearchLoading}
                     onChange={(e) => {
@@ -3042,7 +3058,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
               <input
                 type="text"
-                placeholder={PLACEHOLDERS.SEARCH_PARCEL_BUILDING}
+                placeholder={t('DATA_TABLE_SEARCH_PLACEHOLDER', PLACEHOLDERS.SEARCH_PARCEL_BUILDING)}
                 value={globalSearchQuery}
                 disabled={globalSearchLoading}
                 onChange={(e) => {
@@ -3252,7 +3268,11 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               <div className="absolute top-4 left-12 z-30 w-80 max-h-[70vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[var(--brand-header)] shrink-0">
                   <h3 className="font-semibold text-white text-sm truncate mr-2">
-                    {infoPopupFeature.type === 'parcel' ? UI_STATE.PARCELS_INFO : infoPopupFeature.type === 'building' ? UI_STATE.BUILDING_INFO : UI_STATE.OPEN_LAND_INFO}
+                    {infoPopupFeature.type === 'parcel'
+                      ? t('UI_STATE_PARCELS_INFO', UI_STATE.PARCELS_INFO)
+                      : infoPopupFeature.type === 'building'
+                        ? t('UI_STATE_BUILDING_INFO', UI_STATE.BUILDING_INFO)
+                        : t('UI_STATE_OPEN_LAND_INFO', UI_STATE.OPEN_LAND_INFO)}
                   </h3>
                   <div className="flex items-center gap-1 shrink-0">
                     <button

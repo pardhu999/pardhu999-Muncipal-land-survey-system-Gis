@@ -19,29 +19,39 @@ export interface BasemapSwitcherProps {
  * Uses React state (useState in parent). Default basemap should be OSM.
  */
 export default function BasemapSwitcher({ value, onChange, className = '' }: BasemapSwitcherProps) {
+  const storedUiLabels = (() => {
+    if (typeof window === 'undefined') return {};
+    const raw = localStorage.getItem('gis_ui_labels');
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      return parsed ?? {};
+    } catch {
+      return {};
+    }
+  })();
+  const t = (key: string, fallback: string) => storedUiLabels[key] || fallback;
   return (
-    <div className={`flex items-center gap-1 ${className}`}>
+    <div className={`flex items-stretch gap-1.5 ${className}`}>
       <Button
         type="button"
         variant={value === 'osm' ? 'default' : 'outline'}
-        size="sm"
-        className={value === 'osm' ? 'bg-blue-600 hover:bg-blue-700 text-white' : ''}
+        className={`flex-1 min-w-0 shrink h-auto min-h-10 px-3 py-2 whitespace-normal leading-snug ${value === 'osm' ? 'bg-blue-600 hover:bg-blue-700 text-white' : ''}`}
         onClick={() => onChange('osm')}
-        title={TOOLTIPS.OSM_STREETS}
+        title={t('MAP_OPENSTREETMAP', TOOLTIPS.OSM_STREETS)}
       >
-        <MapIcon className="w-4 h-4 mr-1.5" />
-        OSM
+        <MapIcon className="w-4 h-4 mr-1.5 shrink-0" />
+        <span className="min-w-0 text-left leading-snug whitespace-normal break-all">{t('MAP_OPENSTREETMAP', 'OSM')}</span>
       </Button>
       <Button
         type="button"
         variant={value === 'satellite' ? 'default' : 'outline'}
-        size="sm"
-        className={value === 'satellite' ? 'bg-blue-600 hover:bg-blue-700 text-white' : ''}
+        className={`flex-1 min-w-0 shrink h-auto min-h-10 px-3 py-2 whitespace-normal leading-snug ${value === 'satellite' ? 'bg-blue-600 hover:bg-blue-700 text-white' : ''}`}
         onClick={() => onChange('satellite')}
-        title={TOOLTIPS.SATELLITE_WMS}
+        title={t('MAP_SATELLITE', TOOLTIPS.SATELLITE_WMS)}
       >
-        <Satellite className="w-4 h-4 mr-1.5" />
-        Satellite
+        <Satellite className="w-4 h-4 mr-1.5 shrink-0" />
+        <span className="min-w-0 text-left leading-snug whitespace-normal break-all">{t('MAP_SATELLITE', 'Satellite')}</span>
       </Button>
     </div>
   );

@@ -833,6 +833,7 @@ export const LANGUAGES = {
   ENGLISH: 'English',
   HINDI: 'Hindi',
   TELUGU: 'Telugu',
+  TAMIL: 'Tamil',
 } as const;
 
 // Table Column Labels (for QAQC and other tables)

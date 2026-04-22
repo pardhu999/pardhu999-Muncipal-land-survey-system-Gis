@@ -187,6 +187,24 @@ export default function FeaturePanel({
   features,
   isEditModeActive
 }: FeaturePanelProps) {
+  const storedUiLabels = (() => {
+    if (typeof window === 'undefined') return {};
+    const raw = localStorage.getItem('gis_ui_labels');
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      return parsed ?? {};
+    } catch {
+      return {};
+    }
+  })();
+  const t = (keys: string[], fallback: string) => {
+    for (const key of keys) {
+      const value = storedUiLabels[key];
+      if (value && value.trim()) return value;
+    }
+    return fallback;
+  };
   const [isPortionDialogOpen, setIsPortionDialogOpen] = useState(false);
   const [portionToEdit, setPortionToEdit] = useState<Feature | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -361,11 +379,16 @@ export default function FeaturePanel({
           <div className="flex items-center justify-between">
             <div className="flex-1">
               <div className="flex items-center gap-2 mb-1">
-                <h2 className="text-slate-800 capitalize">{feature.type} {PORTION_DETAILS.DETAILS_SUFFIX}</h2>
+                <h2 className="text-slate-800 capitalize">
+                  {feature.type === 'parcel' ? t(['FEATURE_PANEL_PARCEL_DETAILS'], FEATURE_PANEL.PARCEL_DETAILS) :
+                    feature.type === 'building' ? t(['FEATURE_PANEL_BUILDING_DETAILS'], FEATURE_PANEL.BUILDING_DETAILS) :
+                      feature.type === 'portion' ? t(['FEATURE_PANEL_PORTION_DETAILS'], FEATURE_PANEL.PORTION_DETAILS) :
+                        `${feature.type} ${t(['PORTION_DETAILS_DETAILS_SUFFIX'], PORTION_DETAILS.DETAILS_SUFFIX)}`}
+                </h2>
                 {getStatusBadge()}
               </div>
               <p className="text-xs text-slate-500">
-                {feature.type === 'parcel' && (feature.properties.parcel_id || feature.properties.PCL_ID ? (feature.properties.parcel_id || feature.properties.PCL_ID) : PORTION_DETAILS.NEW_PARCEL)}
+                {feature.type === 'parcel' && (feature.properties.parcel_id || feature.properties.PCL_ID ? (feature.properties.parcel_id || feature.properties.PCL_ID) : t(['PORTION_DETAILS_NEW_PARCEL', 'FEATURE_PANEL_NEW_PARCEL'], PORTION_DETAILS.NEW_PARCEL))}
                 {feature.type === 'building' && (feature.properties.BLD_ID || feature.properties.building_id || feature.properties.building_row_id || feature.id || PORTION_DETAILS.UNNAMED_BUILDING)}
                 {feature.type === 'portion' && (feature.properties.ptin || feature.properties.assessment_form_row_id || `${PORTION_DETAILS.PORTION_FOR} ${feature.parentId || PORTION_DETAILS.UNKNOWN}`)}
                 {feature.type === 'ward_boundary' && (feature.properties.name || feature.properties.WRD_NAME || feature.id || PORTION_DETAILS.WARD_BOUNDARY)}
@@ -413,7 +436,7 @@ export default function FeaturePanel({
         {feature.area && (
           <div className="px-4 py-3 bg-linear-to-r from-blue-50 to-indigo-50 border-b border-blue-100">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600">{FEATURE_PANEL.CALCULATED_AREA}</span>
+              <span className="text-slate-600">{t(['FEATURE_PANEL_CALCULATED_AREA'], FEATURE_PANEL.CALCULATED_AREA)}</span>
               <span className="text-blue-900 font-medium">{feature.area.toFixed(2)} m²</span>
             </div>
           </div>
@@ -504,11 +527,11 @@ export default function FeaturePanel({
                 <Save className="w-4 h-4" />
                 {isSaving
                   ? hasSaved
-                    ? COMMON.SUBMITTING
-                    : COMMON.SAVING
+                    ? t(['COMMON_SUBMITTING'], COMMON.SUBMITTING)
+                    : t(['COMMON_SAVING'], COMMON.SAVING)
                   : hasSaved
-                    ? COMMON.SUBMIT
-                    : COMMON.SAVE}
+                    ? t(['COMMON_SUBMIT'], COMMON.SUBMIT)
+                    : t(['COMMON_SAVE'], COMMON.SAVE)}
               </Button>
 
               <Button
@@ -517,7 +540,7 @@ export default function FeaturePanel({
                 className="w-full gap-2"
               >
                 <Trash2 className="w-4 h-4" />
-                {COMMON.DELETE} {feature.type}
+                {t(['COMMON_DELETE'], COMMON.DELETE)} {feature.type}
               </Button>
             </>
           ) : feature.status === 'pending_qaqc' ? (

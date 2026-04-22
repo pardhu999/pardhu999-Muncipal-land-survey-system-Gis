@@ -6,16 +6,22 @@ import { Button } from '../ui/button';
 import { Alert, AlertDescription } from '../ui/alert';
 import { toast } from 'sonner';
 import { loginUser, type LoginApiResponse } from '../../api/config/loginapi';
+import { getUiLabels } from '../../api/config/multilangapi';
 import { saveOfflineLoginRecord, tryOfflineLogin } from '../../utils/offlineAuth';
 import { Mail, Lock, FileText, Eye, EyeOff } from 'lucide-react';
 import { AUTH, A11Y, PLACEHOLDERS, STORAGE_KEYS } from '../../constants/strings';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+
+type LanguageCode = 'en' | 'hi' | 'te' | 'ta';
 
 interface LoginPageProps {
   onLoginSuccess: (tokenOrUser: any, email: string) => void;
   authMessage?: string | null;
+  uiLanguage?: LanguageCode;
+  onUiLanguageChange?: (value: LanguageCode) => void;
 }
 
-export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProps) {
+export default function LoginPage({ onLoginSuccess, authMessage, uiLanguage: propUiLanguage, onUiLanguageChange }: LoginPageProps) {
   const [email, setEmail] = useState('admin@system.com');
   const [password, setPassword] = useState('admin123');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -23,13 +29,59 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [uiLanguage, setUiLanguage] = useState<LanguageCode>(() => {
+    if (propUiLanguage) return propUiLanguage;
+    if (typeof window === 'undefined') return 'en';
+    const saved = localStorage.getItem(STORAGE_KEYS.GIS_UI_LANGUAGE);
+    return saved === 'en' || saved === 'hi' || saved === 'te' || saved === 'ta' ? saved : 'en';
+  });
+  const [uiLabels, setUiLabels] = useState<Record<string, string>>({});
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const mobileRegex = /^\d{10}$/;
+  const t = (key: string, fallback: string) => uiLabels[key] || fallback;
+  const getLanguageOptionLabel = (code: LanguageCode): string => {
+    // Show each language in its own script always.
+    if (code === 'en') return 'English';
+    if (code === 'hi') return 'हिन्दी';
+    if (code === 'te') return 'తెలుగు';
+    return 'தமிழ்';
+  };
+  const languageOptions: { code: LanguageCode; label: string }[] = [
+    { code: 'en', label: getLanguageOptionLabel('en') },
+    { code: 'hi', label: getLanguageOptionLabel('hi') },
+    { code: 'te', label: getLanguageOptionLabel('te') },
+    { code: 'ta', label: getLanguageOptionLabel('ta') },
+  ];
 
   useEffect(() => {
     if (!authMessage) return;
     toast.success(authMessage);
   }, [authMessage]);
+  useEffect(() => {
+    if (propUiLanguage) setUiLanguage(propUiLanguage);
+  }, [propUiLanguage]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.GIS_UI_LANGUAGE, uiLanguage);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = uiLanguage;
+    }
+    let isCancelled = false;
+    getUiLabels(uiLanguage)
+      .then((labels) => {
+        if (!isCancelled) {
+          setUiLabels(labels);
+          localStorage.setItem('gis_ui_labels', JSON.stringify(labels));
+        }
+      })
+      .catch(() => {
+        if (!isCancelled) {
+          setUiLabels({});
+        }
+      });
+    return () => {
+      isCancelled = true;
+    };
+  }, [uiLanguage]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,20 +96,20 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
       let hasValidationError = false;
 
       if (!trimmedEmail) {
-        setEmailError(AUTH.EMAIL_REQUIRED);
+        setEmailError(t('AUTH_EMAIL_REQUIRED', AUTH.EMAIL_REQUIRED));
         hasValidationError = true;
       } else {
         const isMobileInput = /^\d+$/.test(trimmedEmail);
         if (isMobileInput && !mobileRegex.test(trimmedEmail)) {
-          setEmailError(AUTH.VALID_MOBILE);
+          setEmailError(t('AUTH_VALID_MOBILE', AUTH.VALID_MOBILE));
           hasValidationError = true;
         } else if (!isMobileInput && !emailRegex.test(trimmedEmail)) {
-          setEmailError(AUTH.VALID_EMAIL);
+          setEmailError(t('AUTH_VALID_EMAIL', AUTH.VALID_EMAIL));
           hasValidationError = true;
         }
       }
       if (!trimmedPassword) {
-        setPasswordError(AUTH.PASSWORD_REQUIRED);
+        setPasswordError(t('AUTH_PASSWORD_REQUIRED', AUTH.PASSWORD_REQUIRED));
         hasValidationError = true;
       }
 
@@ -118,7 +170,7 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
             localStorage.setItem(STORAGE_KEYS.AUTH_LOGIN_LOG_ID, String(offlineResult.loginLogId));
           }
           localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, offlineResult.token);
-          toast.success(AUTH.OFFLINE_LOGIN_SUCCESS);
+          toast.success(t('AUTH_OFFLINE_LOGIN_SUCCESS', AUTH.OFFLINE_LOGIN_SUCCESS));
           onLoginSuccess(offlineResult, offlineResult.username ?? trimmedEmail);
           return;
         }
@@ -127,7 +179,7 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
       setError(
         err instanceof Error
           ? err.message
-          : AUTH.LOGIN_FAILED
+          : t('AUTH_LOGIN_FAILED', AUTH.LOGIN_FAILED)
       );
     } finally {
       setIsSubmitting(false);
@@ -151,17 +203,36 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
             <FileText className="w-7 h-7 text-white" />
           </div>
           <div className="relative z-10">
-            <p className="text-xs text-blue-100 uppercase tracking-[0.14em] font-medium">{AUTH.SUBTITLE}</p>
-            <p className="text-lg font-semibold text-white leading-tight">{AUTH.TITLE}</p>
+            <p className="text-xs text-blue-100 uppercase tracking-[0.14em] font-medium">{t('AUTH_SUBTITLE', AUTH.SUBTITLE)}</p>
+            <p className="text-lg font-semibold text-white leading-tight">{t('AUTH_TITLE', AUTH.TITLE)}</p>
           </div>
         </div>
 
         <CardHeader className="pb-4 pt-6 bg-gradient-to-b from-white to-slate-50/50">
+          <div className="flex items-center justify-end">
+            <div className="flex items-center gap-2 w-[170px]">
+              <Select value={uiLanguage} onValueChange={(value: LanguageCode) => {
+                setUiLanguage(value);
+                onUiLanguageChange?.(value);
+              }}>
+                <SelectTrigger size="sm" className="h-8 text-xs border-indigo-200">
+                  <SelectValue placeholder={t('COMMON_SELECT', 'Select')} />
+                </SelectTrigger>
+                <SelectContent>
+                  {languageOptions.map((language) => (
+                    <SelectItem key={language.code} value={language.code}>
+                      {language.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
           <CardTitle className="text-2xl font-semibold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent tracking-tight">
-            {AUTH.WELCOME}
+            {t('AUTH_WELCOME', AUTH.WELCOME)}
           </CardTitle>
           <CardDescription className="text-slate-600 text-sm mt-1">
-            {AUTH.ENTER_CREDENTIALS}
+            {t('AUTH_ENTER_CREDENTIALS', AUTH.ENTER_CREDENTIALS)}
           </CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit} noValidate>
@@ -176,7 +247,7 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
 
             <div className="space-y-2">
               <Label htmlFor="email" className="text-indigo-700 text-xs font-semibold">
-                {AUTH.EMAIL_OR_MOBILE} <span className="text-red-600">*</span>
+                {t('AUTH_EMAIL_OR_MOBILE', AUTH.EMAIL_OR_MOBILE)} <span className="text-red-600">*</span>
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-indigo-500">
@@ -193,7 +264,7 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
                     if (emailError && next.trim()) setEmailError(null);
                   }}
                   className="pl-9 bg-gradient-to-br from-blue-50 to-indigo-50 border-indigo-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-indigo-500 focus-visible:ring-2 focus-visible:border-indigo-400 focus-visible:bg-white transition-all rounded-xl h-11"
-                  placeholder={PLACEHOLDERS.ENTER_EMAIL_MOBILE}
+                  placeholder={t('AUTH_EMAIL_OR_MOBILE', PLACEHOLDERS.ENTER_EMAIL_MOBILE)}
                 />
               </div>
               {emailError && (
@@ -203,7 +274,7 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
 
             <div className="space-y-1.5 mb-3">
               <Label htmlFor="password" className="text-indigo-700 text-xs font-semibold">
-                {AUTH.PASSWORD} <span className="text-red-600">*</span>
+                {t('AUTH_PASSWORD', AUTH.PASSWORD)} <span className="text-red-600">*</span>
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-indigo-500">
@@ -226,7 +297,7 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-indigo-500 hover:text-indigo-700 transition-colors  rounded p-1"
-                  aria-label={showPassword ? A11Y.HIDE_PASSWORD : A11Y.SHOW_PASSWORD}
+                  aria-label={showPassword ? t('AUTH_HIDE_PASSWORD', A11Y.HIDE_PASSWORD) : t('AUTH_SHOW_PASSWORD', A11Y.SHOW_PASSWORD)}
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4" />
@@ -246,7 +317,7 @@ export default function LoginPage({ onLoginSuccess, authMessage }: LoginPageProp
               className="w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-500 hover:via-indigo-500 hover:to-purple-500 text-white text-sm font-semibold shadow-[0_10px_30px_rgba(99,102,241,0.4)] hover:shadow-[0_14px_40px_rgba(99,102,241,0.6)] transition-all duration-300 rounded-full h-11 transform hover:scale-[1.02] active:scale-[0.98]"
               disabled={isSubmitting}
             >
-              {isSubmitting ? AUTH.SIGNING_IN : AUTH.SIGN_IN}
+              {isSubmitting ? t('AUTH_SIGNING_IN', AUTH.SIGNING_IN) : t('AUTH_SIGN_IN', AUTH.SIGN_IN)}
             </Button>
 
           </CardFooter>
