@@ -825,6 +825,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       if (fileType.includes('sector')) color = '#93c5fd';
       if (fileType.includes('parcel')) color = '#86efac'; // light green
       if (fileType.includes('building')) color = '#22c55e'; // green
+      if (fileType.includes('special_polygon')) { color = '#3b82f6'; fillOpacity = 0.2; weight = 3; } // blue
+      if (fileType.includes('special_line')) { color = '#ec4899'; weight = 6; fillOpacity = 0; } // pink line
 
       return { color, weight, fillOpacity };
     };
@@ -1061,6 +1063,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         if (fileType.includes('sector')) color = '#93c5fd';
         if (fileType.includes('parcel')) color = '#86efac'; // light green
         if (fileType.includes('building')) color = '#22c55e'; // green
+        if (fileType.includes('special_polygon')) { color = '#3b82f6'; fillOpacity = 0.2; weight = 3; }
+        if (fileType.includes('special_line')) { color = '#ec4899'; weight = 6; fillOpacity = 0; }
         return { color, weight, fillOpacity };
       })();
 
@@ -1070,7 +1074,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       if (isSelected) {
         const lineWeight = fileType.includes('special_line') ? 14 : 4;
         return {
-          color: '#1e40af',
+          color: fileType.includes('special_line') ? '#ec4899' : '#1e40af',
           weight: lineWeight,
           opacity: 0.95,
           fillOpacity: Math.min(0.6, Math.max(base.fillOpacity, 0.25)),

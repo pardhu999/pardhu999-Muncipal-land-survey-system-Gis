@@ -425,6 +425,45 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [spatialPolygonAnchorLatLng, setSpatialPolygonAnchorLatLng] = useState<[number, number] | null>(null);
   const [spatialPolygonPopupPx, setSpatialPolygonPopupPx] = useState<{ x: number; y: number } | null>(null);
 
+  const loadSpecialPoints = useCallback(async () => {
+    if (specialPointItems.length > 0 || spatialFeatureLoading.point) return;
+    setSpatialFeatureLoading((prev) => ({ ...prev, point: true }));
+    try {
+      const items = await getSpatialPoints();
+      setSpecialPointItems(items);
+    } catch (err) {
+      toast.error(getFriendlyApiError(err, TOAST.UNABLE_TO_LOAD_SPECIAL_FEATURES));
+    } finally {
+      setSpatialFeatureLoading((prev) => ({ ...prev, point: false }));
+    }
+  }, [specialPointItems.length, spatialFeatureLoading.point]);
+
+  const loadSpecialLines = useCallback(async () => {
+    if (specialLineItems.length > 0 || spatialFeatureLoading.line) return;
+    setSpatialFeatureLoading((prev) => ({ ...prev, line: true }));
+    try {
+      const items = await getSpatialLines();
+      setSpecialLineItems(items);
+    } catch (err) {
+      toast.error(getFriendlyApiError(err, TOAST.UNABLE_TO_LOAD_SPECIAL_FEATURES));
+    } finally {
+      setSpatialFeatureLoading((prev) => ({ ...prev, line: false }));
+    }
+  }, [specialLineItems.length, spatialFeatureLoading.line]);
+
+  const loadSpecialPolygons = useCallback(async () => {
+    if (specialPolygonItems.length > 0 || spatialFeatureLoading.polygon) return;
+    setSpatialFeatureLoading((prev) => ({ ...prev, polygon: true }));
+    try {
+      const items = await getSpatialPolygons();
+      setSpecialPolygonItems(items);
+    } catch (err) {
+      toast.error(getFriendlyApiError(err, TOAST.UNABLE_TO_LOAD_SPECIAL_FEATURES));
+    } finally {
+      setSpatialFeatureLoading((prev) => ({ ...prev, polygon: false }));
+    }
+  }, [specialPolygonItems.length, spatialFeatureLoading.polygon]);
+
   const handleSpecialFeatureToggle = (mode: 'point' | 'line' | 'polygon') => {
     setSpecialFeatureModes((prev) => {
       const nextOn = !prev[mode];
@@ -442,11 +481,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           setEditingSpatialPolygon(null);
         }
         setSpatialUpdateError(null);
+      } else {
+        if (mode === 'point') void loadSpecialPoints();
+        if (mode === 'line') void loadSpecialLines();
+        if (mode === 'polygon') void loadSpecialPolygons();
       }
-      setOpenSpatialFeaturePanel((curr) => {
-        // Keep the right-side spatial list closed; selection should happen on-map.
-        return curr === mode ? null : curr;
-      });
+      // Keep side list cards hidden; spatial details should appear only via map-click cards in Info mode.
+      setOpenSpatialFeaturePanel(null);
       return { ...prev, [mode]: nextOn };
     });
   };
@@ -1847,6 +1888,17 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       setInfoPopupFeature(null);
       return;
     }
+    if (
+      String(feature.type) === 'special_point' ||
+      String(feature.type) === 'special_line' ||
+      String(feature.type) === 'special_polygon'
+    ) {
+      // Spatial feature details are shown via map-anchored cards in Info mode only.
+      // Never open the right-side FeaturePanel for these synthetic map features.
+      setIsFeaturePanelOpen(false);
+      setSelectedFeature(null);
+      return;
+    }
 
   // Open land: show info popup only when Info mode is ON (like parcel/building)
     if (String(feature.type) === 'open_land') {
@@ -2847,6 +2899,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           <div className="absolute left-0 top-0 bottom-0 z-20 pointer-events-none">
             <div className="pointer-events-auto h-full">
               <MapLeftToolbar
+                uiLabels={uiLabels}
                 onZoomIn={() => mapCanvasRef.current?.zoomIn()}
                 onZoomOut={() => mapCanvasRef.current?.zoomOut()}
                 onLayersToggle={() => setIsPanelOpen((o) => !o)}
@@ -2877,6 +2930,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 isAssignDrawOn={drawMode === 'area_assign'}
                 isAssignDeleteOn={assignDeleteModeOn}
                 onToggleAssignDelete={() => setAssignDeleteModeOn((on) => !on)}
+                specialFeatureModes={specialFeatureModes}
+                onSpecialFeatureModeToggle={handleSpecialFeatureToggle}
                 onUserStatusToggle={handleUserStatusToggle}
                 userStatusMarkersOn={userStatusMarkersOn}
                 userStatusLoading={userStatusLoading}
@@ -2926,7 +2981,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
             )}
 
             {/* Spatial Feature list panels (Point / Line / Polygon) */}
-            {openSpatialFeaturePanel === 'point' && infoMode && !clickedSpatialPoint && (
+            {openSpatialFeaturePanel === 'point' && !infoMode && !clickedSpatialPoint && (
               <div className="absolute top-44 right-4 z-30 w-80 max-h-[60vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
                   <h3 className="font-semibold text-white text-sm">Spatial Feature - Point</h3>
@@ -2982,7 +3037,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               </div>
             )}
 
-            {openSpatialFeaturePanel === 'line' && infoMode && !clickedSpatialLine && (
+            {openSpatialFeaturePanel === 'line' && !infoMode && !clickedSpatialLine && (
               <div className="absolute top-44 right-4 z-30 w-80 max-h-[60vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
                   <h3 className="font-semibold text-white text-sm">Spatial Feature - Line</h3>
@@ -3044,7 +3099,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               </div>
             )}
 
-            {openSpatialFeaturePanel === 'polygon' && !clickedSpatialPolygon && (
+            {openSpatialFeaturePanel === 'polygon' && !infoMode && !clickedSpatialPolygon && (
               <div className="absolute top-44 right-4 z-30 w-80 max-h-[60vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
                   <h3 className="font-semibold text-white text-sm">Spatial Feature - Polygon</h3>
@@ -3076,7 +3131,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                             const anchor = getSpatialPolygonAnchorLatLngFromItem(item);
                             setSpatialPolygonAnchorLatLng(anchor);
                             focusSpatialFeatureOnMap(`special-polygon-${item.id}`);
-                            void handleSpatialPolygonSelect(item.id, item);
+                            if (infoMode) {
+                              void handleSpatialPolygonSelect(item.id, item);
+                            } else {
+                              setClickedSpatialPolygon(null);
+                              setEditingSpatialPolygon(null);
+                              setSpatialUpdateError(null);
+                            }
                           }}
                           className="w-full text-left rounded-lg border border-slate-200 bg-white p-3"
                         >
@@ -4580,6 +4641,12 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               onSpecialLineClick={(featureId, latLng) => {
                 setSpatialLineAnchorLatLng(latLng);
                 focusSpatialFeatureOnMap(featureId);
+                // Line selection should replace any previously opened point/polygon card.
+                setClickedSpatialPoint(null);
+                setEditingSpatialPoint(null);
+                setClickedSpatialPolygon(null);
+                setSpatialPolygonAnchorLatLng(null);
+                setEditingSpatialPolygon(null);
                 const numId = getSpatialNumericId(featureId);
                 const suffix = String(featureId).replace(/^special-line-/i, '');
                 const fallback =
@@ -4609,21 +4676,44 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               }}
               onSpecialPolygonClick={(featureId, latLng) => {
                 setSpatialPolygonAnchorLatLng(latLng);
+                focusSpatialFeatureOnMap(featureId);
+                // Polygon selection should replace any previously opened point/line card.
+                setClickedSpatialPoint(null);
+                setEditingSpatialPoint(null);
+                setClickedSpatialLine(null);
+                setSpatialLineAnchorLatLng(null);
+                setEditingSpatialLine(null);
                 const numId = getSpatialNumericId(featureId);
                 const suffix = String(featureId).replace(/^special-polygon-/i, '');
                 const fallback =
                   (numId !== null ? specialPolygonItems.find((p) => p.id === numId) : null) ??
                   specialPolygonItems.find((p) => String(p.id) === suffix);
-                if (fallback) {
-                  void handleSpatialPolygonSelect(fallback.id, fallback);
-                  return;
-                }
-                if (numId !== null) {
-                  void handleSpatialPolygonSelect(numId, undefined);
+                if (infoMode) {
+                  if (fallback) {
+                    void handleSpatialPolygonSelect(fallback.id, fallback);
+                    return;
+                  }
+                  if (numId !== null) {
+                    void handleSpatialPolygonSelect(numId, undefined);
+                  }
+                } else {
+                  if (latLng && Number.isFinite(latLng[0]) && Number.isFinite(latLng[1])) {
+                    mapCanvasRef.current?.flyToLatLng?.(latLng, 17);
+                  }
+                  setClickedSpatialPolygon(null);
+                  setEditingSpatialPolygon(null);
+                  setSpatialUpdateError(null);
                 }
               }}
               onSpecialPointClick={(featureId, latLng) => {
                 focusSpatialFeatureOnMap(featureId);
+                // Point selection should replace any previously opened line/polygon card.
+                setClickedSpatialLine(null);
+                setSpatialLineAnchorLatLng(null);
+                setEditingSpatialLine(null);
+                setClickedSpatialPolygon(null);
+                setSpatialPolygonAnchorLatLng(null);
+                setEditingSpatialPolygon(null);
                 const fallback = uniqueSpecialPointItems.find((p) => String(p.id) === String(featureId).replace(/^.*?(\d+)$/, '$1'));
                 const numId = getSpatialNumericId(featureId);
                 if (infoMode) {

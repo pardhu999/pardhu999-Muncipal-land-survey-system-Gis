@@ -89,6 +89,8 @@ interface MapLeftToolbarProps {
   userStatusMarkersOn?: boolean;
   /** True while user status request is in progress */
   userStatusLoading?: boolean;
+  /** Optional UI label overrides from API */
+  uiLabels?: Record<string, string>;
 }
 
 const formatWardLabel = (n: number) => `Ward ${String(n).padStart(2, '0')}`;
@@ -151,6 +153,7 @@ export default function MapLeftToolbar({
   onUserStatusToggle,
   userStatusMarkersOn = false,
   userStatusLoading = false,
+  uiLabels = {},
 }: MapLeftToolbarProps) {
   const storedUiLabels = (() => {
     if (typeof window === 'undefined') return {};
