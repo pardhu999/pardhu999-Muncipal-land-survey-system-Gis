@@ -251,13 +251,13 @@ export default function UserView({ uiLabels: propUiLabels, uiLanguage: propUiLan
           role: item.role ?? '',
           emailId: item.email ?? '',
           contactNo: item.contactNo ?? '',
-          createdAt: item.createdAt ?? '',
-          createdBy: item.createdByRole ?? item.createdByName ?? item.createdBy ?? 'ADMIN',
-          status: item.enabled ?? true,
-          onlineStatus: '',
+          createdAt: item.createdAt
+            ? new Date(item.createdAt).toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' })
+            : '',
+          createdBy: USER_VIEW.CREATED_BY_ADMIN,
         }));
         setUsers(rows);
-      } catch (err) {
+      } catch {
         setUsers([]);
         setUsersError(getFriendlyApiError(err, ERRORS.UNABLE_TO_LOAD_USERS));
       } finally {

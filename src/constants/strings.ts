@@ -776,6 +776,7 @@ export const DASHBOARD_CHARTS = {
   BY_ROLE: 'By role',
   USERS: 'Users',
   TOTAL: 'Total',
+  POWERED_BY: 'Powered by Port Blair Municipal Council',
 } as const;
 
 // User Management Extended
@@ -1050,6 +1051,12 @@ export const MAP_TOOLBAR = {
   VIEW_ASSIGN_AREAS_OFF: 'View assign areas (Off)',
   DELETE_ASSIGN_AREA_ON: 'Delete assign area (On)',
   DELETE_ASSIGN_AREA_OFF: 'Delete assign area (Off)',
+
+  // User status labels
+  USER_STATUS: 'User locations',
+  USER_STATUS_SHOWING: 'Loading user locations...',
+  USER_STATUS_SHOW_LOCATIONS: 'Show user locations',
+  USER_STATUS_HIDE_LOCATIONS: 'Hide user locations',
 
   // Help panel
   HELP_DRAW_HINT: 'Draw parcels and buildings on the map. Select a feature to edit or add portions.',
@@ -1326,6 +1333,7 @@ export const QAQC_TABLE = {
   RECORD_STATUS: 'Record Status',
   // Building columns
   BUILDING_ID: 'Building ID',
+  PORTION_ID: 'Portion ID',
   BUILDING_TYPE: 'Building Type',
   TOTAL_PLINTH_AREA: 'Total Plinth Area',
   TOTAL_FLOORS: 'Total Floors',

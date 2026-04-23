@@ -15,6 +15,8 @@ import {
   MapPinned,
   HelpCircle,
   Info,
+  UserCircle2,
+  Loader2,
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -81,10 +83,42 @@ interface MapLeftToolbarProps {
   specialFeatureModes?: { point: boolean; line: boolean; polygon: boolean };
   /** Toggle individual special feature mode */
   onSpecialFeatureModeToggle?: (mode: 'point' | 'line' | 'polygon') => void;
-  uiLabels?: Record<string, string>;
+  /** Called when user clicks the user status icon */
+  onUserStatusToggle?: () => void;
+  /** Whether user status markers are currently shown on map */
+  userStatusMarkersOn?: boolean;
+  /** True while user status request is in progress */
+  userStatusLoading?: boolean;
 }
 
 const formatWardLabel = (n: number) => `Ward ${String(n).padStart(2, '0')}`;
+
+function UserStatusButton({ onToggle, isOn, isLoading }: { onToggle?: () => void; isOn?: boolean; isLoading?: boolean }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onToggle}
+          disabled={isLoading}
+          className={cn(ICON_BTN, isOn && 'bg-blue-500! hover:bg-blue-600!')}
+          title={isLoading ? MAP_TOOLBAR.USER_STATUS_SHOWING : MAP_TOOLBAR.USER_STATUS}
+        >
+          {isLoading ? <Loader2 className={cn(ICON_SZ, 'animate-spin')} /> : <UserCircle2 className={ICON_SZ} />}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="right">
+        <p>
+          {isLoading
+            ? MAP_TOOLBAR.USER_STATUS_SHOWING
+            : isOn
+              ? MAP_TOOLBAR.USER_STATUS_HIDE_LOCATIONS
+              : MAP_TOOLBAR.USER_STATUS_SHOW_LOCATIONS}
+        </p>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export default function MapLeftToolbar({
   onZoomIn,
@@ -114,7 +148,9 @@ export default function MapLeftToolbar({
   onOpenSpecialFeatures,
   specialFeatureModes = { point: false, line: false, polygon: false },
   onSpecialFeatureModeToggle,
-  uiLabels = {},
+  onUserStatusToggle,
+  userStatusMarkersOn = false,
+  userStatusLoading = false,
 }: MapLeftToolbarProps) {
   const storedUiLabels = (() => {
     if (typeof window === 'undefined') return {};
@@ -162,17 +198,110 @@ export default function MapLeftToolbar({
 
         {/* Tools + Map Layers */}
         <div className="flex flex-col gap-1">
-        {/* Layers panel toggle */}
         <div className="flex flex-col items-center gap-2">
-          {/* Layers */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" onClick={onLayersToggle} className={ICON_BTN} title={t('MAP_LAYERS', TOOLTIPS.LAYERS)}>
-                <Layers className={ICON_SZ} />
+          {/* Map Layers / Basemap - moved to top */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className={ICON_BTN} title="Map Layers">
+                <MapPinned className={ICON_SZ} />
               </button>
-            </TooltipTrigger>
-            <TooltipContent side="right"><p>{t('MAP_LAYERS', TOOLTIPS.LAYERS)}</p></TooltipContent>
-          </Tooltip>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="right" align="start" className="w-72 p-0">
+              <div className="p-4 space-y-4">
+                <h4 className="font-medium text-slate-800">Map Layers</h4>
+                <div className="space-y-2">
+                  <label className="text-xs font-medium text-slate-600">Ward Numbers</label>
+                  <Collapsible open={wardNumbersOpen} onOpenChange={setWardNumbersOpen}>
+                    <CollapsibleTrigger asChild>
+                      <button
+                        type="button"
+                        className="flex items-center justify-between w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                      >
+                        <span>
+                          {selectedCount === 0
+                            ? 'No wards selected'
+                            : selectedCount === 1
+                              ? '1 ward selected'
+                              : `${selectedCount} wards selected`}
+                        </span>
+                        {wardNumbersOpen ? (
+                          <ChevronUp className="w-4 h-4 opacity-50" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4 opacity-50" />
+                        )}
+                      </button>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <div className="mt-2 max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                        {availableWardNumbers.length === 0 ? (
+                          <div className="text-xs text-slate-400 text-center py-4">
+                            No ward numbers available. Load data to see wards.
+                          </div>
+                        ) : (
+                          availableWardNumbers.map((wardNum) => (
+                            <label
+                              key={wardNum}
+                              className="flex items-center gap-2 cursor-pointer text-sm text-slate-700 hover:bg-slate-50 rounded px-2 py-1"
+                            >
+                              <Checkbox
+                                checked={selectedWardNumbers.includes(wardNum)}
+                                onCheckedChange={() => toggleWard(wardNum)}
+                                className="data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600 data-[state=checked]:text-white"
+                              />
+                              <span>{formatWardLabel(wardNum)}</span>
+                            </label>
+                          ))
+                        )}
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                </div>
+                {onWardLayerVisibilityChange && wardLayerVisibility && (
+                  <>
+                    <div className="space-y-2">
+                      <label className="text-xs font-medium text-slate-600">Layers</label>
+                      <div className="space-y-2">
+                        {([
+                          { key: 'ward_boundary' as const, label: 'Ward boundary' },
+                          { key: 'parcel' as const, label: 'Parcel' },
+                          { key: 'sector' as const, label: 'Sector' },
+                          { key: 'building' as const, label: 'Building' },
+                          { key: 'road' as const, label: 'Road' },
+                          { key: 'open_land' as const, label: 'Open land' },
+                        ]).map(({ key, label }) => (
+                          <label key={key} className="flex items-center gap-2 cursor-pointer text-sm text-slate-700">
+                            <Checkbox
+                              checked={wardLayerVisibility[key]}
+                              onCheckedChange={(c: boolean | 'indeterminate') => onWardLayerVisibilityChange(key, c === true)}
+                              className="data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600 data-[state=checked]:text-white"
+                            />
+                            <span>{label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                    {onLoadWards && (
+                      <Button
+                        type="button"
+                        className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+                        onClick={onLoadWards}
+                        disabled={isLoadingWards}
+                      >
+                        {isLoadingWards ? 'Loading…' : 'Load wards'}
+                      </Button>
+                    )}
+                  </>
+                )}
+                <div className="space-y-2">
+                  <label className="text-xs font-medium text-slate-600">Base Map</label>
+                  <BasemapSwitcher
+                    value={baseMap === 'streets' ? 'osm' : baseMap}
+                    onChange={(m) => onBaseMapChange(m)}
+                  />
+                </div>
+              </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           {/* Info – click parcel/building to show details popup */}
           <Tooltip>
@@ -243,6 +372,9 @@ export default function MapLeftToolbar({
               </div>
             </DropdownMenuContent>
           </DropdownMenu>
+
+          {/* User Status - keep as 4th icon in main stack */}
+          <UserStatusButton onToggle={onUserStatusToggle} isOn={userStatusMarkersOn} isLoading={userStatusLoading} />
 
           {/* Draw / Edit – one icon with dropdown (Draw Parcel, Draw Building, Edit) */}
           {(canCreateParcel || canCreateBuilding || canUpdateParcel || canUpdateBuilding) && (
@@ -348,115 +480,16 @@ export default function MapLeftToolbar({
         </div>
 
           <div className="w-6 h-px bg-slate-400/40 mx-auto" />
-          {/* Map Layers / Basemap */}
+          {/* Layers panel toggle + Help - at the bottom */}
           <div className="flex flex-col items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" className={ICON_BTN} title={t('MAP_MAP_LAYERS', TOOLTIPS.MAP_LAYERS)}>
-                <MapPinned className={ICON_SZ} />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button type="button" onClick={onLayersToggle} className={ICON_BTN} title="Layers">
+                <Layers className={ICON_SZ} />
               </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="right" align="start" className="w-72 p-0">
-              <div className="p-4 space-y-4">
-                <h4 className="font-medium text-slate-800">{t('MAP_MAP_LAYERS', TOOLTIPS.MAP_LAYERS)}</h4>
-
-                {/* Ward Numbers - expandable like screenshot */}
-                <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">{t('MAP_WARD_NUMBERS', MAP_TOOLBAR.WARD_NUMBERS)}</label>
-                  <Collapsible open={wardNumbersOpen} onOpenChange={setWardNumbersOpen}>
-                    <CollapsibleTrigger asChild>
-                      <button
-                        type="button"
-                        className="flex items-center justify-between w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
-                      >
-                        <span>
-                          {selectedCount === 0
-                            ? t('MAP_NO_WARDS_SELECTED', MAP_TOOLBAR.NO_WARDS_SELECTED)
-                            : selectedCount === 1
-                              ? MAP_TOOLBAR.ONE_WARD_SELECTED
-                              : `${selectedCount} ${MAP_TOOLBAR.WARDS_SELECTED_COUNT}`}
-                        </span>
-                        {wardNumbersOpen ? (
-                          <ChevronUp className="w-4 h-4 opacity-50" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4 opacity-50" />
-                        )}
-                      </button>
-                    </CollapsibleTrigger>
-                    <CollapsibleContent>
-                      <div className="mt-2 max-h-48 overflow-y-auto space-y-1.5 pr-1">
-                        {availableWardNumbers.length === 0 ? (
-                          <div className="text-xs text-slate-400 text-center py-4">
-                            {t('MAP_NO_WARDS_AVAILABLE', MAP_TOOLBAR.NO_WARDS_AVAILABLE)}
-                          </div>
-                        ) : (
-                          availableWardNumbers.map((wardNum) => (
-                            <label
-                              key={wardNum}
-                              className="flex items-center gap-2 cursor-pointer text-sm text-slate-700 hover:bg-slate-50 rounded px-2 py-1"
-                            >
-                              <Checkbox
-                                checked={selectedWardNumbers.includes(wardNum)}
-                                onCheckedChange={() => toggleWard(wardNum)}
-                                className="data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600 data-[state=checked]:text-white"
-                              />
-                              <span>{formatWardLabel(wardNum)}</span>
-                            </label>
-                          ))
-                        )}
-                      </div>
-                    </CollapsibleContent>
-                  </Collapsible>
-                </div>
-
-                {onWardLayerVisibilityChange && wardLayerVisibility && (
-                  <>
-                    <div className="space-y-2">
-                      <label className="text-xs font-medium text-slate-600">{t('MAP_LAYERS', MAP_TOOLBAR.LAYERS_LABEL)}</label>
-                      <div className="space-y-2">
-                        {([
-                          { key: 'ward_boundary' as const, label: t('MAP_WARD_BOUNDARY', MAP_TOOLBAR.WARD_BOUNDARY) },
-                          { key: 'parcel' as const, label: t('MAP_PARCEL', MAP_TOOLBAR.PARCEL) },
-                          { key: 'sector' as const, label: t('MAP_SECTOR', MAP_TOOLBAR.SECTOR) },
-                          { key: 'building' as const, label: t('MAP_BUILDING', MAP_TOOLBAR.BUILDING) },
-                          { key: 'road' as const, label: t('MAP_ROAD', MAP_TOOLBAR.ROAD) },
-                          { key: 'open_land' as const, label: t('MAP_OPEN_LAND', MAP_TOOLBAR.OPEN_LAND) },
-                        ]).map(({ key, label }) => (
-                          <label key={key} className="flex items-center gap-2 cursor-pointer text-sm text-slate-700">
-                            <Checkbox
-                              checked={wardLayerVisibility[key]}
-                              onCheckedChange={(c: boolean | 'indeterminate') => onWardLayerVisibilityChange(key, c === true)}
-                              className="data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600 data-[state=checked]:text-white"
-                            />
-                            <span>{label}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                    {onLoadWards && (
-                      <Button
-                        type="button"
-                        className="w-full bg-blue-600 hover:bg-blue-700 text-white"
-                        onClick={onLoadWards}
-                        disabled={isLoadingWards}
-                      >
-                        {isLoadingWards ? t('MAP_LOADING_WARDS', MAP_TOOLBAR.LOADING) : t('MAP_LOAD_WARDS', MAP_TOOLBAR.LOAD_WARDS)}
-                      </Button>
-                    )}
-                  </>
-                )}
-                <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600">{t('MAP_BASE_MAP', MAP_TOOLBAR.BASE_MAP_LABEL)}</label>
-                  <BasemapSwitcher
-                    value={baseMap === 'streets' ? 'osm' : baseMap}
-                    onChange={(m) => onBaseMapChange(m)}
-                  />
-                </div>
-              </div>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {/* Help */}
+            </TooltipTrigger>
+            <TooltipContent side="right"><p>Layers</p></TooltipContent>
+          </Tooltip>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" className={ICON_BTN} title={t('MAP_HELP', TOOLTIPS.HELP)}>
@@ -475,6 +508,7 @@ export default function MapLeftToolbar({
               </div>
             </DropdownMenuContent>
           </DropdownMenu>
+
           </div>
         </div>
       </div>

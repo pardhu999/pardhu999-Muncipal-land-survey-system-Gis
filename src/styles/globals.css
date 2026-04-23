@@ -232,3 +232,30 @@ html {
 .leaflet-container .leaflet-map-pane {
   background: #ffffff !important;
 }
+
+/* User status MapPin icon — reset Leaflet's default divIcon background/border */
+.user-status-pin-icon {
+  background: none !important;
+  border: none !important;
+}
+
+/*
+ * Keep Leaflet pane order aligned with leaflet.css defaults.
+ * z-index: 10 was wrong: tilePane is ~200 and overlayPane ~400, so markers/tooltips
+ * at 10 render UNDER the basemap and GeoJSON — pins/labels look missing until
+ * stacking glitches or zoom changes how tiles layer.
+ */
+.leaflet-marker-pane {
+  z-index: 600 !important;
+}
+.leaflet-tooltip-pane {
+  z-index: 650 !important;
+}
+.leaflet-popup-pane {
+  z-index: 700 !important;
+}
+
+/* Custom pane (if used) — same band as tooltips */
+.leaflet-userStatusPane-pane {
+  z-index: 650 !important;
+}

@@ -126,8 +126,7 @@ export default function Qaqcforms({
       .then((rows) => {
         if (!cancelled) setParcelApiRows(rows);
       })
-      .catch((err) => {
-        console.error('Failed to load QA/QC parcels', err);
+      .catch(() => {
         if (!cancelled) {
           setParcelApiRows([]);
           setParcelError(tt(['QAQC_TABLE_SOMETHING_WENT_WRONG', 'ERRORS_SOMETHING_WRONG'], QAQC_TABLE.SOMETHING_WENT_WRONG));
@@ -147,8 +146,7 @@ export default function Qaqcforms({
       .then((rows) => {
         if (!cancelled) setBuildingApiRows(rows);
       })
-      .catch((err) => {
-        console.error('Failed to load QA/QC buildings', err);
+      .catch(() => {
         if (!cancelled) {
           setBuildingApiRows([]);
           setBuildingError(tt(['QAQC_TABLE_SOMETHING_WENT_WRONG', 'ERRORS_SOMETHING_WRONG'], QAQC_TABLE.SOMETHING_WENT_WRONG));
@@ -175,8 +173,7 @@ export default function Qaqcforms({
         }));
         setPortionApiRows(rows);
       })
-      .catch((err) => {
-        console.error('Failed to load QA/QC portions', err);
+      .catch(() => {
         if (!cancelled) {
           setPortionApiRows([]);
           setPortionError(tt(['QAQC_TABLE_SOMETHING_WENT_WRONG', 'ERRORS_SOMETHING_WRONG'], QAQC_TABLE.SOMETHING_WENT_WRONG));
@@ -801,36 +798,36 @@ export default function Qaqcforms({
 
   // PTIN table: portion fields with full names (images intentionally hidden)
   const portionColumns = [
-    { key: 'pclId', label: t('FORM_PARCEL_ID', QAQC_TABLE.PARCEL_ID) },
-    { key: 'bldId', label: t('FORM_BUILDING_ID', QAQC_TABLE.BUILDING_ID) },
-    { key: 'portionId', label: t('FORM_PORTION_ID', QAQC_TABLE.PORTION_ID) },
-    { key: 'assmNo', label: t('FORM_ASSESSMENT_NO', QAQC_TABLE_HEADERS.ASSESSMENT_NO) },
-    { key: 'ownName', label: t('FORM_OWNER_NAME', QAQC_TABLE_HEADERS.OWNER_NAME) },
-    { key: 'waterUsg', label: t('FORM_WATER_USAGE', QAQC_TABLE_HEADERS.WATER_USAGE) },
-    { key: 'wcnType', label: t('FORM_WATER_CONNECTION_TYPE', QAQC_TABLE_HEADERS.WATER_CONNECTION_TYPE) },
-    { key: 'wcnTapNo', label: t('FORM_WATER_CONNECTION_NUMBER', QAQC_TABLE_HEADERS.WATER_CONNECTION_NUMBER) },
-    { key: 'elcNo', label: t('FORM_ELECTRIC_CONNECTION_NUMBER', QAQC_TABLE_HEADERS.ELECTRIC_CONNECTION_NUMBER) },
-    { key: 'floorNo', label: t('FORM_FLOOR_NO', QAQC_TABLE_HEADERS.FLOOR_NO) },
-    { key: 'occSt', label: t('FORM_OCCUPANCY_STATUS', QAQC_TABLE_HEADERS.OCCUPANCY_STATUS) },
-    { key: 'consType', label: t('FORM_CONSTRUCTION_TYPE', QAQC_TABLE_HEADERS.CONSTRUCTION_TYPE) },
-    { key: 'flUse', label: t('FORM_FLOOR_USAGE', QAQC_TABLE_HEADERS.FLOOR_USAGE) },
-    { key: 'flDet', label: t('FORM_FLOOR_DETAILS', QAQC_TABLE_HEADERS.FLOOR_DETAILS) },
-    { key: 'floorAr', label: t('FORM_FLOOR_AREA', QAQC_TABLE_HEADERS.FLOOR_AREA) },
-    { key: 'mobNo', label: t('FORM_MOBILE_NUMBER', QAQC_TABLE_HEADERS.MOBILE_NUMBER) },
-    { key: 'emailId', label: t('FORM_EMAIL_ID', QAQC_TABLE_HEADERS.MAIL_ID) },
-    { key: 'gisId', label: tt(['QAQC_TABLE_HEADERS_GIS_ID', 'TABLE_COLUMNS_GIS_ID'], QAQC_TABLE_HEADERS.GIS_ID) },
-    { key: 'guardian', label: t('FORM_GUARDIAN', QAQC_TABLE_HEADERS.GUARDIAN) },
-    { key: 'gender', label: t('FORM_GENDER', QAQC_TABLE_HEADERS.GENDER) },
-    { key: 'oaadharNo', label: t('FORM_AADHAAR_NO', QAQC_TABLE_HEADERS.OAADHAR_NO) },
-    { key: 'tenName', label: t('FORM_TENANT_NAME', QAQC_TABLE_HEADERS.TENANT_NAME) },
-    { key: 'buildPNo', label: t('FORM_BUILDING_PERMISSION', QAQC_TABLE_HEADERS.BUILDING_PERMISSION) },
-    { key: 'regDocNo', label: t('FORM_REGISTRATION_DOCUMENT_NUMBER', QAQC_TABLE_HEADERS.REGISTRATION_DOCUMENT_NUMBER) },
-    { key: 'regPlAr', label: t('FORM_REGISTRATION_PLINTH_AREA', QAQC_TABLE_HEADERS.REGISTRATION_PLINTH_AREA) },
-    { key: 'occDocNo', label: t('FORM_OCCUPANCY_CERTIFICATE_NUMBER', QAQC_TABLE_HEADERS.OCCUPANCY_CERTIFICATE_NUMBER) },
-    { key: 'propCat', label: tt(['QAQC_TABLE_HEADERS_PROPERTY_CATEGORY'], QAQC_TABLE_HEADERS.PROPERTY_CATEGORY) },
-    { key: 'catDet', label: tt(['QAQC_TABLE_HEADERS_CATEGORY_DETAILS'], QAQC_TABLE_HEADERS.CATEGORY_DETAILS) },
-    { key: 'status', label: t('COMMON_STATUS', QAQC_TABLE_HEADERS.STATUS) },
-    { key: 'recordStatus', label: tt(['QAQC_TABLE_HEADERS_RECORD_STATUS', 'QAQC_FORMS_RECORD_STATUS'], QAQC_TABLE_HEADERS.RECORD_STATUS) },
+    { key: 'pclId', label: QAQC_TABLE.PARCEL_ID },
+    { key: 'bldId', label: QAQC_TABLE.BUILDING_ID },
+    { key: 'portionId', label: 'Portion ID' },
+    { key: 'assmNo', label: QAQC_TABLE_HEADERS.ASSESSMENT_NO },
+    { key: 'ownName', label: QAQC_TABLE_HEADERS.OWNER_NAME },
+    { key: 'waterUsg', label: QAQC_TABLE_HEADERS.WATER_USAGE },
+    { key: 'wcnType', label: QAQC_TABLE_HEADERS.WATER_CONNECTION_TYPE },
+    { key: 'wcnTapNo', label: QAQC_TABLE_HEADERS.WATER_CONNECTION_NUMBER },
+    { key: 'elcNo', label: QAQC_TABLE_HEADERS.ELECTRIC_CONNECTION_NUMBER },
+    { key: 'floorNo', label: QAQC_TABLE_HEADERS.FLOOR_NO },
+    { key: 'occSt', label: QAQC_TABLE_HEADERS.OCCUPANCY_STATUS },
+    { key: 'consType', label: QAQC_TABLE_HEADERS.CONSTRUCTION_TYPE },
+    { key: 'flUse', label: QAQC_TABLE_HEADERS.FLOOR_USAGE },
+    { key: 'flDet', label: QAQC_TABLE_HEADERS.FLOOR_DETAILS },
+    { key: 'floorAr', label: QAQC_TABLE_HEADERS.FLOOR_AREA },
+    { key: 'mobNo', label: QAQC_TABLE_HEADERS.MOBILE_NUMBER },
+    { key: 'emailId', label: QAQC_TABLE_HEADERS.MAIL_ID },
+    { key: 'gisId', label: QAQC_TABLE_HEADERS.GIS_ID },
+    { key: 'guardian', label: QAQC_TABLE_HEADERS.GUARDIAN },
+    { key: 'gender', label: QAQC_TABLE_HEADERS.GENDER },
+    { key: 'oaadharNo', label: QAQC_TABLE_HEADERS.OAADHAR_NO },
+    { key: 'tenName', label: QAQC_TABLE_HEADERS.TENANT_NAME },
+    { key: 'buildPNo', label: QAQC_TABLE_HEADERS.BUILDING_PERMISSION },
+    { key: 'regDocNo', label: QAQC_TABLE_HEADERS.REGISTRATION_DOCUMENT_NUMBER },
+    { key: 'regPlAr', label: QAQC_TABLE_HEADERS.REGISTRATION_PLINTH_AREA },
+    { key: 'occDocNo', label: QAQC_TABLE_HEADERS.OCCUPANCY_CERTIFICATE_NUMBER },
+    { key: 'propCat', label: QAQC_TABLE_HEADERS.PROPERTY_CATEGORY },
+    { key: 'catDet', label: QAQC_TABLE_HEADERS.CATEGORY_DETAILS },
+    { key: 'status', label: QAQC_TABLE_HEADERS.STATUS },
+    { key: 'recordStatus', label: QAQC_TABLE_HEADERS.RECORD_STATUS },
   ] as const;
 
   const renderPortionTable = (rows: Feature[]) => {
