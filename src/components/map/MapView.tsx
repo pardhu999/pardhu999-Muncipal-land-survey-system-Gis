@@ -1214,6 +1214,16 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     setSelectedFeature(target);
     setIsFeaturePanelOpen(false);
     setSearchSelectedFeatureId(String(target.id));
+
+    // Force a closer zoom for ID search results (parcel/building), matching expected focus.
+    if (target.latLngGeometry && target.latLngGeometry.length > 0) {
+      const center = target.latLngGeometry.reduce(
+        (acc, [lat, lng]) => [acc[0] + lat, acc[1] + lng] as [number, number],
+        [0, 0] as [number, number]
+      );
+      const n = target.latLngGeometry.length;
+      mapCanvasRef.current?.flyToLatLng?.([center[0] / n, center[1] / n], 19);
+    }
   };
 
   // Keyboard shortcuts
