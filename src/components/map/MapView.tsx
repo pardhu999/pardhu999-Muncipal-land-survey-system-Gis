@@ -27,7 +27,6 @@ import {
 import { fetchGeoJSONDataWithRetry, fetchJobs, extractWardNumbers, fetchWardFeaturesByTypes } from '../../api/mapViewapi';
 import { mergePortionFeatures } from '../../utils/portionFeatures';
 import {
-  getParcelsWithStatusNew,
   getParcelById,
   updateParcel,
   uploadParcelAttachments,
@@ -35,15 +34,14 @@ import {
   type ParcelResponse
 } from '../../api/config/parcelapi';
 import {
-  getBuildingsWithStatusNew,
   getBuildingById,
   updateBuilding,
   uploadBuildingAttachments,
-  type BuildingResponse,
   type BuildingDetailsResponse,
   getPortionsByBuildingId,
   type PortionByBuildingItem,
 } from '../../api/config/Buildingapi';
+import { getBuildingsPage, getParcelsPage, getPortionsPage, type UiLanguageCode } from '../../api/config/multilangapi';
 import { createAssignArea, getAssignAreas, getUsersByRole, assignAreaToUsers, deleteAssignArea, type AssignAreaRecord, type UserByRoleItem } from '../../api/config/Assignarea';
 import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } from '../../api/config/Gobalsearch';
 import { deleteSpatialLine, deleteSpatialPoint, deleteSpatialPolygon, getSpatialLineById, getSpatialLines, getSpatialPointById, getSpatialPoints, getSpatialPolygonById, getSpatialPolygons, parseSpatialCoordinates, parseSpatialPolygonCoordinates, parseSpatialPolygonGeometry, updateSpatialLine, updateSpatialPoint, updateSpatialPolygon, type SpatialLineItem, type SpatialPointItem, type SpatialPolygonItem } from '../../api/config/specialfeaturesapi';
@@ -114,6 +112,46 @@ function buildMapFeatureDeletePayload(feature: Feature, allFeatures: Feature[]):
     title: `Delete ${typeLabel}?`,
     description: `You are about to remove "${featureName}".${childrenSummary} ${CONFIRM.ACTION_CANNOT_BE_UNDONE}`,
   };
+}
+
+function getBuildingExteriorRing(
+  coordinates: unknown
+): [number, number][] {
+  if (!Array.isArray(coordinates) || coordinates.length === 0) return [];
+  const first = coordinates[0];
+  if (!Array.isArray(first) || first.length === 0) return [];
+  const firstPoint = first[0];
+
+  // Polygon: coordinates = [ [ [lng, lat], ... ] ]
+  if (Array.isArray(firstPoint) && typeof firstPoint[0] === 'number') {
+    return first as [number, number][];
+  }
+
+  // MultiPolygon: coordinates = [ [ [ [lng, lat], ... ] ] ]
+  const firstPolygon = first as unknown[];
+  const firstRing = firstPolygon[0];
+  if (!Array.isArray(firstRing)) return [];
+  return firstRing as [number, number][];
+}
+
+function getParcelExteriorRing(
+  coordinates: unknown
+): [number, number][] {
+  if (!Array.isArray(coordinates) || coordinates.length === 0) return [];
+  const first = coordinates[0];
+  if (!Array.isArray(first) || first.length === 0) return [];
+  const firstPoint = first[0];
+
+  // Polygon: coordinates = [ [ [lng, lat], ... ] ]
+  if (Array.isArray(firstPoint) && typeof firstPoint[0] === 'number') {
+    return first as [number, number][];
+  }
+
+  // MultiPolygon: coordinates = [ [ [ [lng, lat], ... ] ] ]
+  const firstPolygon = first as unknown[];
+  const firstRing = firstPolygon[0];
+  if (!Array.isArray(firstRing)) return [];
+  return firstRing as [number, number][];
 }
 
 /** Map API keys to full display names for Property Details modal */
@@ -296,12 +334,23 @@ interface MapViewProps {
   /** When true, only the map is shown (no left toolbar, search bar, or fullscreen button). Used when embedded e.g. in QA/QC view. */
   embedded?: boolean;
   uiLabels?: Record<string, string>;
+  uiLanguage?: UiLanguageCode;
 }
 
 // Stable empty array — avoids creating a new reference on every render when markers are off.
 const EMPTY_USER_STATUS: UserStatusItem[] = [];
 
-export default function MapView({ features, onFeaturesChange, selectedFeatureId, embedded = false, uiLabels = {} }: MapViewProps) {
+export default function MapView({
+  features,
+  onFeaturesChange,
+  selectedFeatureId,
+  embedded = false,
+  uiLabels = {},
+  uiLanguage,
+}: MapViewProps) {
+  const effectiveUiLanguage: UiLanguageCode = (
+    uiLanguage ?? (localStorage.getItem(STORAGE_KEYS.GIS_UI_LANGUAGE) || 'en')
+  ) as UiLanguageCode;
   const storedUiLabels = (() => {
     if (typeof window === 'undefined') return {};
     const raw = localStorage.getItem('gis_ui_labels');
@@ -314,6 +363,29 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     }
   })();
   const t = (key: string, fallback: string) => uiLabels[key] || storedUiLabels[key] || fallback;
+  const getDisplayLabel = (key: string): string => {
+    const fallback = getPropertyDetailsLabel(key);
+    const snakeKey = key
+      .replace(/([A-Z])/g, '_$1')
+      .replace(/__+/g, '_')
+      .toUpperCase();
+    const fallbackSnakeKey = fallback
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/__+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .toUpperCase();
+    return (
+      uiLabels[snakeKey] ||
+      storedUiLabels[snakeKey] ||
+      uiLabels[fallback] ||
+      storedUiLabels[fallback] ||
+      uiLabels[fallbackSnakeKey] ||
+      storedUiLabels[fallbackSnakeKey] ||
+      uiLabels[key] ||
+      storedUiLabels[key] ||
+      fallback
+    );
+  };
   const [layers, setLayers] = useState<Layer[]>([
     { id: 'parcels', name: 'Parcels', visible: true, type: 'polygon', color: '#86efac' },
     { id: 'buildings', name: 'Buildings', visible: true, type: 'polygon', color: '#22c55e' },
@@ -467,6 +539,10 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const handleSpecialFeatureToggle = (mode: 'point' | 'line' | 'polygon') => {
     setSpecialFeatureModes((prev) => {
       const nextOn = !prev[mode];
+      if (mode === 'polygon') {
+        // Polygon on/off should not trigger map auto-focus/zoom.
+        setSearchSelectedFeatureId(null);
+      }
       if (!nextOn) {
         if (mode === 'point') {
           setClickedSpatialPoint(null);
@@ -957,6 +1033,19 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       setDrawMode(null);
       setSelectedFeature(null);
       setIsFeaturePanelOpen(false);
+      // Do not auto-show any stale spatial card when Info is toggled on.
+      // Show cards only after a fresh marker/pointer click in Info mode.
+      setInfoPopupFeature(null);
+      setShowDetailsCard(false);
+      setClickedSpatialPoint(null);
+      setEditingSpatialPoint(null);
+      setClickedSpatialLine(null);
+      setSpatialLineAnchorLatLng(null);
+      setEditingSpatialLine(null);
+      setClickedSpatialPolygon(null);
+      setSpatialPolygonAnchorLatLng(null);
+      setEditingSpatialPolygon(null);
+      setSpatialUpdateError(null);
     } else {
       // Turning Info mode OFF: clear any existing info popup + loading/errors.
       setInfoPopupFeature(null);
@@ -1028,6 +1117,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [isLoadingBoundaries, setIsLoadingBoundaries] = useState(false);
   const [newParcelFeatures, setNewParcelFeatures] = useState<Feature[]>([]);
   const [newBuildingFeatures, setNewBuildingFeatures] = useState<Feature[]>([]);
+  const [newPortionFeatures, setNewPortionFeatures] = useState<Feature[]>([]);
   const [openLandFeatures, setOpenLandFeatures] = useState<Feature[]>([]);
   const [openLandInfoDetails, setOpenLandInfoDetails] = useState<OpenLandRecord | null>(null);
   const [isOpenLandInfoLoading, setIsOpenLandInfoLoading] = useState(false);
@@ -1079,20 +1169,6 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     if (!ll) return;
     mapCanvasRef.current?.flyToLatLng?.(ll, 17);
   }, []);
-
-  /** When Info is turned on, auto-open only point card if a point was already focused. */
-  useEffect(() => {
-    if (!infoMode) return;
-    const sid = searchSelectedFeatureId;
-    if (!sid) return;
-    if (sid.startsWith('special-point-')) {
-      const numId = getSpatialNumericId(sid);
-      if (numId == null) return;
-      const fallback = uniqueSpecialPointItems.find((p) => p.id === numId);
-      void handleSpatialPointSelect(numId, fallback);
-      return;
-    }
-  }, [infoMode]);
 
   useLayoutEffect(() => {
     if (!clickedSpatialPoint) {
@@ -1197,7 +1273,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     let cancelled = false;
     setIsBuildingPortionsLoading(true);
     setBuildingPortionsError(null);
-    getPortionsByBuildingId(bldId)
+    getPortionsByBuildingId(bldId, effectiveUiLanguage)
       .then((list) => {
         if (cancelled) return;
         setBuildingPortions(list);
@@ -1214,7 +1290,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     return () => {
       cancelled = true;
     };
-  }, [showDetailsCard, infoPopupFeature?.type, buildingInfoDetails?.bldId]);
+  }, [showDetailsCard, infoPopupFeature?.type, buildingInfoDetails?.bldId, effectiveUiLanguage]);
 
   const handleFloorClick = (floorLabel: string) => {
     const bldId = buildingInfoDetails?.bldId;
@@ -1231,7 +1307,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     setSelectedFloorLabel(floorLabel);
     setFloorPortionsError(null);
     setFloorPortionsLoading(true);
-    getPortionsByFloor(bldId, floorLabel)
+    getPortionsByFloor(bldId, floorLabel, effectiveUiLanguage)
       .then((list) => {
         setFloorPortions(list);
         if (list.length > 0) {
@@ -1416,6 +1492,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       ...locallyDrawnFeatures,
       ...newParcelFeatures,
       ...newBuildingFeatures,
+      ...newPortionFeatures,
       ...(wardLayerVisibility.open_land ? openLandFeatures : []),
       ...specialFeatureShapes,
     ];
@@ -1431,6 +1508,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     features,
     newParcelFeatures,
     newBuildingFeatures,
+    newPortionFeatures,
     openLandFeatures,
     specialFeatureShapes,
   ]);
@@ -1481,15 +1559,25 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       setWardBoundaryFeatures(allFeatures);
       onFeaturesChangeRef.current(allFeatures);
 
-      // 3. Fetch parcels with status "new" after ward data loads
+      // 3. Fetch paged parcels with selected UI language after ward data loads
       try {
-        const newParcels = await getParcelsWithStatusNew();
+        const language: UiLanguageCode =
+          effectiveUiLanguage === 'hi' || effectiveUiLanguage === 'te' || effectiveUiLanguage === 'ta' || effectiveUiLanguage === 'en'
+            ? effectiveUiLanguage
+            : 'en';
+        const pagedParcels = await getParcelsPage(language, {
+          page: 0,
+          size: 20,
+          sortBy: 'pclId',
+          sortDir: 'asc',
+        });
+        const newParcels = pagedParcels.content;
         
         // Convert parcel responses to Feature format and add to map
         const parcelFeatures: Feature[] = newParcels
           .filter(p => p.geometry?.coordinates && Array.isArray(p.geometry.coordinates))
           .map(parcel => {
-            const coords = parcel.geometry!.coordinates[0];
+            const coords = getParcelExteriorRing(parcel.geometry?.coordinates);
             const latLngGeometry: [number, number][] = coords.map(([lng, lat]) => [lat, lng]);
             
             return {
@@ -1522,14 +1610,24 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         // Parcel fetch failed; optional, no popup
       }
 
-      // 4. Fetch buildings with status "new" after parcels load
+      // 4. Fetch paged buildings with selected UI language after parcels load
       try {
-        const newBuildings: BuildingResponse[] = await getBuildingsWithStatusNew();
+        const language: UiLanguageCode =
+          effectiveUiLanguage === 'hi' || effectiveUiLanguage === 'te' || effectiveUiLanguage === 'ta' || effectiveUiLanguage === 'en'
+            ? effectiveUiLanguage
+            : 'en';
+        const pagedBuildings = await getBuildingsPage(language, {
+          page: 0,
+          size: 20,
+          sortBy: 'bldId',
+          sortDir: 'asc',
+        });
+        const newBuildings = pagedBuildings.content;
 
         const buildingFeatures: Feature[] = newBuildings
           .filter(b => b.geometry?.coordinates && Array.isArray(b.geometry.coordinates))
           .map(building => {
-            const coords = building.geometry!.coordinates[0] || [];
+            const coords = getBuildingExteriorRing(building.geometry?.coordinates);
             const latLngGeometry: [number, number][] = coords.map(([lng, lat]) => [lat, lng]);
 
             return {
@@ -1538,7 +1636,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               geometry: coords.map(([lng, lat]) => ({ x: lng, y: lat })),
               latLngGeometry,
               area: building.totpAr || 0,
-              parentId: building.pclId,
+              parentId: building.pclId ?? undefined,
               properties: {
                 building_id: building.bldId,
                 BLD_ID: building.bldId,
@@ -1546,6 +1644,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                 parcel_id: building.pclId,
                 PCL_ID: building.pclId,
                 building_type: building.bldType,
+                building_name: building.bldName,
                 latitude: building.latitude,
                 longitude: building.longitude,
                 created_at: building.timeSt || new Date().toISOString(),
@@ -1565,6 +1664,62 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       }
 
       // 5. Fetch open lands — handled by a dedicated useEffect below
+      // 5. Fetch paged portions with selected UI language
+      try {
+        const language: UiLanguageCode =
+          effectiveUiLanguage === 'hi' || effectiveUiLanguage === 'te' || effectiveUiLanguage === 'ta' || effectiveUiLanguage === 'en'
+            ? effectiveUiLanguage
+            : 'en';
+        const pagedPortions = await getPortionsPage(language, {
+          page: 0,
+          size: 20,
+          sortBy: 'portionId',
+          sortDir: 'asc',
+        });
+        const newPortions = pagedPortions.content;
+
+        // Portion API does not include polygon geometry in this endpoint,
+        // so create feature records for lookup/details and optional marker location.
+        const portionFeatures: Feature[] = newPortions.map((portion) => {
+          const lat = portion.latitude != null ? Number(portion.latitude) : NaN;
+          const lng = portion.longitude != null ? Number(portion.longitude) : NaN;
+          const hasLatLng = Number.isFinite(lat) && Number.isFinite(lng);
+
+          return {
+            id: portion.portionId,
+            type: 'portion',
+            geometry: hasLatLng ? [{ x: lng, y: lat }] : undefined,
+            latLngGeometry: hasLatLng ? [[lat, lng]] : undefined,
+            area: portion.floorAr ?? 0,
+            parentId: portion.bldId ?? undefined,
+            properties: {
+              portion_id: portion.portionId,
+              assessment_form_row_id: portion.portionId,
+              building_id: portion.bldId,
+              BLD_ID: portion.bldId,
+              parcel_id: portion.pclId,
+              PCL_ID: portion.pclId,
+              ownName: portion.ownName,
+              owner_name: portion.ownName,
+              floorNo: portion.floorNo,
+              floorAr: portion.floorAr,
+              created_at: new Date().toISOString(),
+              created_by: 'System',
+              updated_at: new Date().toISOString(),
+              updated_by: 'System',
+              fileType: 'portion',
+            },
+            status: 'approved' as const,
+            coordinateSystem: 'wgs84' as const,
+          };
+        });
+
+        setNewPortionFeatures(portionFeatures);
+      } catch {
+        // Portion fetch failed; optional, no popup
+      }
+
+      // 6. Fetch open lands — handled by a dedicated useEffect below
 
       // Do NOT reset wardLayerVisibility here.
       // User layer checkbox choices should persist across "Load wards" clicks.
@@ -1597,6 +1752,16 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     hasAutoLoadedWardsRef.current = true;
     handleLoadWards({ autoSelectFirstWard: true });
   }, []);
+
+  // Refresh ward/building data with the current language when user changes language.
+  const hasLoadedLanguageRef = useRef(false);
+  useEffect(() => {
+    if (!hasLoadedLanguageRef.current) {
+      hasLoadedLanguageRef.current = true;
+      return;
+    }
+    handleLoadWards({ autoSelectFirstWard: true });
+  }, [effectiveUiLanguage]);
 
   // Fetch open land features independently — not tied to ward selection
   useEffect(() => {
@@ -1731,7 +1896,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     const existing = features.find((f) => f.type === 'parcel' && String(f.id) === String(parcelId));
     if (existing?.latLngGeometry?.length) return existing;
     try {
-      const p = await getParcelById(parcelId);
+      const p = await getParcelById(parcelId, effectiveUiLanguage);
       const ring =
         (p.geometry && (p.geometry as any).coordinates?.[0] ? (p.geometry as any).coordinates[0] : null) ??
         ((p as any).coordinates ? (p as any).coordinates : null);
@@ -1758,7 +1923,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     const existing = features.find((f) => f.type === 'building' && String(f.id) === String(bldId));
     if (existing?.latLngGeometry?.length) return existing;
     try {
-      const b = await getBuildingById(bldId);
+      const b = await getBuildingById(bldId, effectiveUiLanguage);
       const ring =
         (b.geometry && (b.geometry as any).coordinates?.[0] ? (b.geometry as any).coordinates[0] : null) ??
         ((b as any).coordinates ? (b as any).coordinates : null);
@@ -1946,7 +2111,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         if (bldId) {
           try {
             setIsBuildingInfoLoading(true);
-            const details = await getBuildingById(String(bldId));
+            const details = await getBuildingById(String(bldId), effectiveUiLanguage);
             setBuildingInfoDetails(details);
           } catch (error) {
             const msg = getFriendlyApiError(error, 'Unable to load building details. Please try again.');
@@ -1981,7 +2146,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         }
         try {
           setIsParcelInfoLoading(true);
-          const details = await getParcelById(String(pclId));
+          const details = await getParcelById(String(pclId), effectiveUiLanguage);
           setParcelInfoDetails(details);
         } catch (error) {
           const msg = getFriendlyApiError(
@@ -2124,7 +2289,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
         const { bldId, geometry, coordinates, ...payload } =
           editingBuildingDetails as BuildingDetailsResponse & { geometry?: unknown; coordinates?: unknown };
         await updateBuilding(editingBuildingDetails.bldId, payload);
-        const updatedBuilding = await getBuildingById(editingBuildingDetails.bldId);
+        const updatedBuilding = await getBuildingById(editingBuildingDetails.bldId, effectiveUiLanguage);
         setBuildingInfoDetails(updatedBuilding);
         setEditingBuildingDetails(updatedBuilding);
 
@@ -2201,7 +2366,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           }
         }
 
-        const updated = await getParcelById(editingParcelDetails.pclId);
+        const updated = await getParcelById(editingParcelDetails.pclId, effectiveUiLanguage);
         setParcelInfoDetails(updated);
         setEditingParcelDetails(updated);
       } catch (err) {
@@ -3265,7 +3430,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                               return true;
                             })
                             .map(([key, value]) => {
-                              const label = getPropertyDetailsLabel(key);
+                              const label = getDisplayLabel(key);
                               // For building Photo Id, show Preview button and hide raw URL
                               if (key === 'photoId') {
                                 const url = typeof value === 'string' ? value : '';
@@ -3329,7 +3494,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                               return true;
                             })
                             .map(([key, value]) => {
-                              const label = getPropertyDetailsLabel(key);
+                              const label = getDisplayLabel(key);
                               // Special handling for Photo Id: show Preview button instead of raw URL text
                               if (key === 'photoId') {
                                 const url = typeof value === 'string' ? value : '';
@@ -4135,7 +4300,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                             return true;
                           })
                           .map(([key, value]) => {
-                            const label = getPropertyDetailsLabel(key);
+                            const label = getDisplayLabel(key);
                             const isReadOnly = READONLY_DETAIL_KEYS.has(key);
                             const displayValue =
                               value === null || value === undefined
@@ -4167,7 +4332,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                         try {
                                           setIsBuildingPhotoUploading(true);
                                           await uploadBuildingAttachments(editingBuildingDetails.bldId, file);
-                                          const updated = await getBuildingById(editingBuildingDetails.bldId);
+                                          const updated = await getBuildingById(editingBuildingDetails.bldId, effectiveUiLanguage);
                                           setEditingBuildingDetails(updated);
                                           setBuildingInfoDetails(updated);
                                         } finally {
@@ -4365,7 +4530,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                     return true;
                                   })
                                   .map(([key, value]) => {
-                                    const label = getPropertyDetailsLabel(key);
+                                    const label = getDisplayLabel(key);
                                     const isReadOnly = PORTION_READONLY_KEYS.has(key) || key === 'pclId' || key === 'bldId';
                                     const displayValue =
                                       value === null || value === undefined
@@ -4477,7 +4642,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                             return true;
                           })
                           .map(([key, value]) => {
-                            const label = getPropertyDetailsLabel(key);
+                            const label = getDisplayLabel(key);
                             const isReadOnly = READONLY_DETAIL_KEYS.has(key);
                             const displayValue =
                               value === null || value === undefined
@@ -4510,7 +4675,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                                         try {
                                           setIsParcelPhotoUploading(true);
                                           await uploadParcelAttachments(editingParcelDetails.pclId, file);
-                                          const updated = await getParcelById(editingParcelDetails.pclId);
+                                          const updated = await getParcelById(editingParcelDetails.pclId, effectiveUiLanguage);
                                           setEditingParcelDetails(updated);
                                           setParcelInfoDetails(updated);
                                         } finally {
@@ -4640,7 +4805,6 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               onUserStatusDoubleClick={handleUserStatusDoubleClick}
               onSpecialLineClick={(featureId, latLng) => {
                 setSpatialLineAnchorLatLng(latLng);
-                focusSpatialFeatureOnMap(featureId);
                 // Line selection should replace any previously opened point/polygon card.
                 setClickedSpatialPoint(null);
                 setEditingSpatialPoint(null);
@@ -4676,7 +4840,6 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
               }}
               onSpecialPolygonClick={(featureId, latLng) => {
                 setSpatialPolygonAnchorLatLng(latLng);
-                focusSpatialFeatureOnMap(featureId);
                 // Polygon selection should replace any previously opened point/line card.
                 setClickedSpatialPoint(null);
                 setEditingSpatialPoint(null);
@@ -4697,9 +4860,8 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
                     void handleSpatialPolygonSelect(numId, undefined);
                   }
                 } else {
-                  if (latLng && Number.isFinite(latLng[0]) && Number.isFinite(latLng[1])) {
-                    mapCanvasRef.current?.flyToLatLng?.(latLng, 17);
-                  }
+                  // Keep current map zoom/view unchanged in normal mode.
+                  setSearchSelectedFeatureId(null);
                   setClickedSpatialPolygon(null);
                   setEditingSpatialPolygon(null);
                   setSpatialUpdateError(null);

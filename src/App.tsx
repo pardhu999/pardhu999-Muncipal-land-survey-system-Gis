@@ -498,6 +498,7 @@ export default function App() {
             onFeaturesChange={handleFeaturesChange}
             selectedFeatureId={selectedFeatureIdForEdit}
             uiLabels={uiLabels}
+            uiLanguage={uiLanguage}
           />
         )}
         {activeTab === 'qaqc' && canViewQAQC && (
