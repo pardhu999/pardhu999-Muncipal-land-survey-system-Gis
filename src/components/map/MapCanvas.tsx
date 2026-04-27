@@ -1790,8 +1790,10 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   const invalidateSize = () => {
     if (mapRef.current) mapRef.current.invalidateSize();
   };
-  const flyToLatLng = (latLng: [number, number], zoom = 17) => {
-    if (mapRef.current) mapRef.current.flyTo(latLng, zoom, { animate: true, duration: 1 });
+  const flyToLatLng = (latLng: [number, number], zoom?: number) => {
+    if (!mapRef.current) return;
+    const targetZoom = typeof zoom === 'number' ? zoom : mapRef.current.getZoom();
+    mapRef.current.flyTo(latLng, targetZoom, { animate: true, duration: 1 });
   };
 
   const latLngToContainerPixel = (latLng: [number, number]): { x: number; y: number } | null => {

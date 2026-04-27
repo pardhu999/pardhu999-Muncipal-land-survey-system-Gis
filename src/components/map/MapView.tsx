@@ -1161,13 +1161,13 @@ export default function MapView({
     const lat = Number(item.latitude);
     const lng = Number(item.longitude);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-    mapCanvasRef.current?.flyToLatLng?.([lat, lng], 17);
+    mapCanvasRef.current?.flyToLatLng?.([lat, lng]);
   }, []);
 
   const flyMapToSpatialLine = useCallback((item: SpatialLineItem) => {
     const ll = getSpatialLineAnchorLatLngFromItem(item);
     if (!ll) return;
-    mapCanvasRef.current?.flyToLatLng?.(ll, 17);
+    mapCanvasRef.current?.flyToLatLng?.(ll);
   }, []);
 
   useLayoutEffect(() => {
@@ -4825,14 +4825,7 @@ export default function MapView({
                     void handleSpatialLineSelect(numId, undefined);
                   }
                 } else {
-                  if (latLng && Number.isFinite(latLng[0]) && Number.isFinite(latLng[1])) {
-                    mapCanvasRef.current?.flyToLatLng?.(latLng, 17);
-                  } else if (fallback) {
-                    flyMapToSpatialLine(fallback);
-                  } else if (numId !== null) {
-                    const item = specialLineItems.find((l) => l.id === numId);
-                    if (item) flyMapToSpatialLine(item);
-                  }
+                  // Keep current map view/zoom unchanged on map click.
                   setClickedSpatialLine(null);
                   setEditingSpatialLine(null);
                   setSpatialUpdateError(null);
@@ -4867,8 +4860,9 @@ export default function MapView({
                   setSpatialUpdateError(null);
                 }
               }}
-              onSpecialPointClick={(featureId, latLng) => {
-                focusSpatialFeatureOnMap(featureId);
+              onSpecialPointClick={(featureId, _latLng) => {
+                // Keep current map view/zoom unchanged on pointer click.
+                setSearchSelectedFeatureId(null);
                 // Point selection should replace any previously opened line/polygon card.
                 setClickedSpatialLine(null);
                 setSpatialLineAnchorLatLng(null);
@@ -4886,11 +4880,6 @@ export default function MapView({
                   const resolvedFallback = fallback ?? uniqueSpecialPointItems.find((p) => p.id === numId);
                   void handleSpatialPointSelect(numId, resolvedFallback);
                 } else {
-                  if (latLng && Number.isFinite(latLng[0]) && Number.isFinite(latLng[1])) {
-                    mapCanvasRef.current?.flyToLatLng?.(latLng, 17);
-                  } else if (fallback) {
-                    flyMapToSpatialPoint(fallback);
-                  }
                   setClickedSpatialPoint(null);
                   setEditingSpatialPoint(null);
                   setSpatialUpdateError(null);
