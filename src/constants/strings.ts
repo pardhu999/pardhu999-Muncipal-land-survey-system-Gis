@@ -776,7 +776,7 @@ export const DASHBOARD_CHARTS = {
   BY_ROLE: 'By role',
   USERS: 'Users',
   TOTAL: 'Total',
-  POWERED_BY: 'Powered by Port Blair Municipal Council',
+  
 } as const;
 
 // User Management Extended
