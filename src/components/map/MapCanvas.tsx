@@ -395,6 +395,9 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   // When user clicks a parcel/building on the map, selectedFeatureId is null so we do NOT zoom – map stays at current zoom.
   useEffect(() => {
     if (!isMapReady || !mapRef.current || !selectedFeatureId) return;
+    // Spatial polygon mode should not force map zoom/pan.
+    // Keep current map extent so users can zoom manually.
+    if (String(selectedFeatureId).toLowerCase().startsWith('special-polygon-')) return;
 
     const featureToZoom = features.find(f => f.id === selectedFeatureId);
     if (!featureToZoom?.latLngGeometry?.length) return;

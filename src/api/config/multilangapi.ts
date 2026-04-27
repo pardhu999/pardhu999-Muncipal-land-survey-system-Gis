@@ -165,40 +165,44 @@ export interface PortionPageItem {
 }
 
 /**
- * GET /api/ui/labels
+ * GET /ui-labels
  * Fetches UI labels for the requested language.
  */
 export const getUiLabels = async (language: UiLanguageCode): Promise<UiLabelsResponse> => {
-  const url = `${API_BASE_URL}/api/ui/labels`;
+  const endpointCandidates = ['/ui-labels', '/api/ui-labels', '/api/ui/labels'];
+  let lastError: unknown = null;
 
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        accept: '*/*',
-        'Accept-Language': language,
-        ...getAuthHeaders(),
-      },
-    });
-  } catch (err) {
-    throw new Error(
-      getFriendlyApiError(err, 'Unable to connect to the server. Please try again.')
-    );
+  for (const endpoint of endpointCandidates) {
+    const url = `${API_BASE_URL}${endpoint}`;
+    let response: Response;
+
+    try {
+      response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          accept: '*/*',
+          'Accept-Language': language,
+          ...getAuthHeaders(),
+        },
+      });
+    } catch (err) {
+      lastError = err;
+      continue;
+    }
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      lastError = new Error(text || `Failed to fetch labels: ${response.status} ${response.statusText}`);
+      continue;
+    }
+
+    const data = (await response.json().catch(() => ({}))) as UiLabelsResponse;
+    return data && typeof data === 'object' ? data : {};
   }
 
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(
-      getFriendlyApiError(
-        new Error(text || `Failed to fetch labels: ${response.status} ${response.statusText}`),
-        'Unable to load language labels.'
-      )
-    );
-  }
-
-  const data = (await response.json().catch(() => ({}))) as UiLabelsResponse;
-  return data && typeof data === 'object' ? data : {};
+  throw new Error(
+    getFriendlyApiError(lastError, 'Unable to load language labels.')
+  );
 };
 
 /**

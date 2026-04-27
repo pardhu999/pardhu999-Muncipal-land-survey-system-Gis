@@ -1458,33 +1458,6 @@ export default function Qaqcforms({
                 {QAQC_FORMS.EXPORT_CSV}
               </button>
             )}
-            {dataTab === 'point' && (
-              <button
-                type="button"
-                onClick={exportPointRowsToCsv}
-                className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
-              >
-                {QAQC_FORMS.EXPORT_CSV}
-              </button>
-            )}
-            {dataTab === 'line' && (
-              <button
-                type="button"
-                onClick={exportLineRowsToCsv}
-                className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
-              >
-                {QAQC_FORMS.EXPORT_CSV}
-              </button>
-            )}
-            {dataTab === 'polygon' && (
-              <button
-                type="button"
-                onClick={exportPolygonRowsToCsv}
-                className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
-              >
-                {QAQC_FORMS.EXPORT_CSV}
-              </button>
-            )}
           </div>
           <div className="px-4 pb-4 overflow-auto">
             <TabsContent value="parcel" className="m-0">

@@ -31,7 +31,7 @@ import {
 } from './components/ui/dropdown-menu';
 import { Toaster } from './components/ui/sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select';
-import { STORAGE_KEYS } from './constants/strings';
+import { AUTH, STORAGE_KEYS } from './constants/strings';
 import { getUiLabels } from './api/config/multilangapi';
 
 export default function App() {
@@ -146,9 +146,9 @@ export default function App() {
     APP_LOGOUT_DESCRIPTION: 'CONFIRM_ACTION_CANNOT_BE_UNDONE',
     APP_LOGOUT_CONFIRM_BTN: 'COMMON_CONFIRM',
   };
-  const t = (key: string) => {
+  const t = (key: string, fallback?: string) => {
     const resolvedKey = LABEL_KEY_ALIASES[key] || key;
-    return uiLabels[resolvedKey] || uiLabels[key] || key;
+    return uiLabels[resolvedKey] || uiLabels[key] || fallback || key;
   };
   const getLanguageOptionLabel = (code: LanguageCode): string => {
     // Keep language names in their own native script so the selector
@@ -336,7 +336,7 @@ export default function App() {
             <MapIcon className="w-5 h-5 text-white" />
           </div>
           <h1 className="text-white font-semibold text-lg tracking-tight">
-            {t('AUTH_TITLE')}
+            {t('AUTH_TITLE', AUTH.TITLE)}
           </h1>
         </div>
         <div className="flex items-center gap-1">
