@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Label } from '../../ui/label';
 import { Button } from '../../ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs';
@@ -22,13 +23,18 @@ import { Feature } from '../../types';
 import {
   getQaqcParcelsByStatus,
   getQaqcBuildingsByStatus,
+  getQaqcSpatialPoints,
+  getQaqcSpatialPolygons,
   updateQaqcParcelStatus,
   updateQaqcBuildingStatus,
   updateQaqcPortionStatus,
+  type QaqcSpatialPointItem,
+  type QaqcSpatialPolygonItem,
   type QaqcParcelStatus,
   type QaqcUpdateStatus,
 } from '../../../api/config/Qaqcapi';
 import { getPortionsByStatus, type PortionQaqcStatus } from '../../../api/config/Qaqcapi';
+import { getSpatialLines, type SpatialLineItem } from '../../../api/config/specialfeaturesapi';
 import { QAQC_FORMS, COMMON, ERRORS, NOTIFICATIONS, DASHBOARD_CHARTS, A11Y, QAQC_TABLE, QAQC_TABLE_HEADERS } from '../../../constants/strings';
 
 export interface QaqcformsProps {
@@ -37,20 +43,11 @@ export interface QaqcformsProps {
   onEditFeature?: (featureId: string) => void;
 }
 
-function getProp(obj: Record<string, unknown> | undefined, ...keys: string[]): string {
-  if (!obj) return '';
-  for (const k of keys) {
-    const v = obj[k];
-    if (v != null && String(v).trim() !== '') return String(v);
-  }
-  return '';
-}
-
 const QAQC_STATUS_KEY = 'qaqc_status';
 const QAQC_DATA_TAB_KEY = 'qaqc_data_tab';
 // Include "ALL" for PTIN (portion) QA/QC; other tabs will map it to a default internally.
 const VALID_STATUSES = ['ALL', 'INACTIVE', 'ACTIVE', 'PENDING', 'COMPLETED', 'REJECTED'];
-const VALID_DATA_TABS = ['parcel', 'building', 'ptin'];
+const VALID_DATA_TABS = ['parcel', 'building', 'ptin', 'point', 'line', 'polygon'];
 
 export default function Qaqcforms({
   features,
@@ -62,10 +59,10 @@ export default function Qaqcforms({
     const saved = localStorage.getItem(QAQC_STATUS_KEY);
     return saved && VALID_STATUSES.includes(saved) ? saved : 'ALL';
   });
-  const [dataTab, setDataTab] = useState<'parcel' | 'building' | 'ptin'>(() => {
+  const [dataTab, setDataTab] = useState<'parcel' | 'building' | 'ptin' | 'point' | 'line' | 'polygon'>(() => {
     if (typeof window === 'undefined') return 'parcel';
     const saved = localStorage.getItem(QAQC_DATA_TAB_KEY);
-    return (saved && VALID_DATA_TABS.includes(saved) ? saved : 'parcel') as 'parcel' | 'building' | 'ptin';
+    return (saved && VALID_DATA_TABS.includes(saved) ? saved : 'parcel') as 'parcel' | 'building' | 'ptin' | 'point' | 'line' | 'polygon';
   });
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [parcelApiRows, setParcelApiRows] = useState<Feature[]>([]);
@@ -80,9 +77,6 @@ export default function Qaqcforms({
   const [updatingParcelId, setUpdatingParcelId] = useState<string | null>(null);
   const [updatingBuildingId, setUpdatingBuildingId] = useState<string | null>(null);
   const [updatingPortionId, setUpdatingPortionId] = useState<string | null>(null);
-
-  const isZoneOrBoundary = (f: Feature) =>
-    f.properties?.is_zone_boundary === true || f.type === 'ward_boundary';
 
   // Persist status and data tab so they don't reset when leaving and re-entering QA/QC.
   useEffect(() => {
@@ -164,17 +158,39 @@ export default function Qaqcforms({
     return () => { cancelled = true; };
   }, [portionStatus]);
 
-  const filteredFeatures = useMemo(() => {
-    let list = features.filter((f) => !isZoneOrBoundary(f));
-    if (status === 'PENDING') {
-      list = list.filter((f) => f.status === 'pending_qaqc');
-    } else if (status === 'COMPLETED') {
-      list = list.filter((f) => f.status === 'approved');
-    } else if (status === 'REJECTED') {
-      list = list.filter((f) => f.status === 'rejected');
-    }
-    return list;
-  }, [features, status]);
+  const {
+    data: pointRows = [],
+    isLoading: pointLoading,
+    error: pointQueryError,
+  } = useQuery<QaqcSpatialPointItem[]>({
+    queryKey: ['qaqc', 'spatial-points'],
+    queryFn: getQaqcSpatialPoints,
+    enabled: dataTab === 'point',
+  });
+
+  const {
+    data: lineRows = [],
+    isLoading: lineLoading,
+    error: lineQueryError,
+  } = useQuery<SpatialLineItem[]>({
+    queryKey: ['qaqc', 'spatial-lines'],
+    queryFn: getSpatialLines,
+    enabled: dataTab === 'line',
+  });
+
+  const {
+    data: polygonRows = [],
+    isLoading: polygonLoading,
+    error: polygonQueryError,
+  } = useQuery<QaqcSpatialPolygonItem[]>({
+    queryKey: ['qaqc', 'spatial-polygons'],
+    queryFn: getQaqcSpatialPolygons,
+    enabled: dataTab === 'polygon',
+  });
+
+  const pointError = pointQueryError instanceof Error ? pointQueryError.message : null;
+  const lineError = lineQueryError instanceof Error ? lineQueryError.message : null;
+  const polygonError = polygonQueryError instanceof Error ? polygonQueryError.message : null;
 
   // For Parcel tab, rely ONLY on API data (no local mock/fallback),
   // so UI reflects exactly what backend returns.
@@ -418,6 +434,178 @@ export default function Qaqcforms({
     URL.revokeObjectURL(url);
   };
 
+  const exportPointRowsToCsv = () => {
+    if (!pointRows.length) {
+      alert(QAQC_FORMS.NO_POINT_DATA);
+      return;
+    }
+
+    const headers = [
+      QAQC_TABLE.ID,
+      QAQC_TABLE.FIELD_NAME,
+      QAQC_TABLE.DESCRIPTION,
+      QAQC_TABLE.LATITUDE,
+      QAQC_TABLE.LONGITUDE,
+      QAQC_TABLE.REMARKS,
+      QAQC_TABLE.CREATED_BY,
+      QAQC_TABLE.UPDATED_BY,
+      QAQC_TABLE.CREATED_AT,
+      QAQC_TABLE.UPDATED_AT,
+    ];
+
+    const rows = pointRows.map((row) => [
+      row.id,
+      row.fieldName || '',
+      row.description || '',
+      row.latitude || '',
+      row.longitude || '',
+      row.remarks || '',
+      row.createdBy ?? '',
+      row.updatedBy ?? '',
+      row.createdAt || '',
+      row.updatedAt || '',
+    ]);
+
+    const csvContent =
+      [headers, ...rows]
+        .map((cols) =>
+          cols
+            .map((value) => {
+              const s = String(value ?? '');
+              if (s.includes('"') || s.includes(',') || s.includes('\n')) {
+                return `"${s.replace(/"/g, '""')}"`;
+              }
+              return s;
+            })
+            .join(',')
+        )
+        .join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'points-qaqc.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const exportLineRowsToCsv = () => {
+    if (!lineRows.length) {
+      alert(QAQC_FORMS.NO_LINE_DATA);
+      return;
+    }
+
+    const headers = [
+      QAQC_TABLE.ID,
+      QAQC_TABLE.FIELD_NAME,
+      QAQC_TABLE.DESCRIPTION,
+      QAQC_TABLE.REMARKS,
+      QAQC_TABLE.COORDINATES,
+      QAQC_TABLE.CREATED_BY,
+      QAQC_TABLE.UPDATED_BY,
+      QAQC_TABLE.CREATED_AT,
+      QAQC_TABLE.UPDATED_AT,
+    ];
+
+    const rows = lineRows.map((row) => [
+      row.id,
+      row.fieldName || '',
+      row.description || '',
+      row.remarks || '',
+      row.coordinates || '',
+      row.createdBy ?? '',
+      row.updatedBy ?? '',
+      row.createdAt || '',
+      row.updatedAt || '',
+    ]);
+
+    const csvContent =
+      [headers, ...rows]
+        .map((cols) =>
+          cols
+            .map((value) => {
+              const s = String(value ?? '');
+              if (s.includes('"') || s.includes(',') || s.includes('\n')) {
+                return `"${s.replace(/"/g, '""')}"`;
+              }
+              return s;
+            })
+            .join(',')
+        )
+        .join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'lines-qaqc.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const exportPolygonRowsToCsv = () => {
+    if (!polygonRows.length) {
+      alert(QAQC_FORMS.NO_POLYGON_DATA);
+      return;
+    }
+
+    const headers = [
+      QAQC_TABLE.ID,
+      QAQC_TABLE.FIELD_NAME,
+      QAQC_TABLE.DESCRIPTION,
+      QAQC_TABLE.LATITUDE,
+      QAQC_TABLE.LONGITUDE,
+      QAQC_TABLE.REMARKS,
+      QAQC_TABLE.CREATED_BY,
+      QAQC_TABLE.UPDATED_BY,
+      QAQC_TABLE.CREATED_AT,
+      QAQC_TABLE.UPDATED_AT,
+    ];
+
+    const rows = polygonRows.map((row) => [
+      row.id,
+      row.fieldName || '',
+      row.description || '',
+      row.latitude || '',
+      row.longitude || '',
+      row.remarks || '',
+      row.createdBy ?? '',
+      row.updatedBy ?? '',
+      row.createdAt || '',
+      row.updatedAt || '',
+    ]);
+
+    const csvContent =
+      [headers, ...rows]
+        .map((cols) =>
+          cols
+            .map((value) => {
+              const s = String(value ?? '');
+              if (s.includes('"') || s.includes(',') || s.includes('\n')) {
+                return `"${s.replace(/"/g, '""')}"`;
+              }
+              return s;
+            })
+            .join(',')
+        )
+        .join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'polygons-qaqc.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -444,20 +632,6 @@ export default function Qaqcforms({
     }
   };
 
-  const getRowId = (f: Feature) =>
-    f.type === 'parcel'
-      ? getProp(f.properties, 'parcel_id', 'PCL_ID') || f.id
-      : f.type === 'building'
-        ? getProp(f.properties, 'building_id', 'BLD_ID') || f.id
-        : getProp(f.properties, 'assessment_form_row_id', 'ptin') || f.id;
-
-  const getCircle = (f: Feature) => getProp(f.properties, 'circle', 'CIRCLE');
-  const getColony = (f: Feature) => getProp(f.properties, 'colony', 'LOCALITY', 'COLONY');
-  const getZone = (f: Feature) => getProp(f.properties, 'zone', 'ZONE_ID', 'SEC_CODE');
-  const getWard = (f: Feature) =>
-    getProp(f.properties, 'ward', 'WARD_NAME', 'wardNumber', 'WRD_ID');
-  const getDocketNo = (f: Feature) => getProp(f.properties, 'docket_no', 'DDN');
-
   // Parcel QA/QC table: show backend fields for parcels-by-status API
   const renderParcelTable = (rows: Feature[]) => {
     const ids = rows.map((r) => r.id);
@@ -475,7 +649,7 @@ export default function Qaqcforms({
                   aria-label={A11Y.SELECT_ALL}
                 />
               </TableHead>
-              <TableHead>{QAQC_TABLE_HEADERS.ID}</TableHead>
+              <TableHead>{QAQC_TABLE.ID}</TableHead>
               <TableHead>{QAQC_TABLE.LOCALITY}</TableHead>
               <TableHead>{QAQC_TABLE.REVENUE_WARD}</TableHead>
               <TableHead>{QAQC_TABLE.ZONE_NO}</TableHead>
@@ -940,27 +1114,261 @@ export default function Qaqcforms({
     );
   };
 
+  const renderLineTable = (rows: SpatialLineItem[]) => {
+    const ids = rows.map((r) => String(r.id));
+    const allSelected = ids.length > 0 && ids.every((id) => selectedIds.has(id));
+
+    return (
+      <div className="border border-slate-200 rounded-md overflow-x-auto">
+        <Table className="min-w-[1500px]">
+          <TableHeader>
+            <TableRow className="bg-slate-50">
+              <TableHead className="w-10 sticky left-0 bg-slate-50 z-10">
+                <Checkbox
+                  checked={allSelected}
+                  onCheckedChange={() => toggleSelectAll(ids)}
+                  aria-label={A11Y.SELECT_ALL}
+                />
+              </TableHead>
+              <TableHead>{QAQC_TABLE.ID}</TableHead>
+              <TableHead>{QAQC_TABLE.FIELD_NAME}</TableHead>
+              <TableHead>{QAQC_TABLE.DESCRIPTION}</TableHead>
+              <TableHead>{QAQC_TABLE.REMARKS}</TableHead>
+              <TableHead>{QAQC_TABLE.COORDINATES}</TableHead>
+              <TableHead>{QAQC_TABLE.CREATED_BY}</TableHead>
+              <TableHead>{QAQC_TABLE.UPDATED_BY}</TableHead>
+              <TableHead>{QAQC_TABLE.CREATED_AT}</TableHead>
+              <TableHead>{QAQC_TABLE.UPDATED_AT}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {lineLoading ? (
+              <TableRow>
+                <TableCell colSpan={10} className="text-center text-slate-500 py-8">
+                  <div className="flex items-center justify-center gap-3">
+                    <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+                    <span className="text-sm font-medium">{COMMON.LOADING}</span>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : lineError ? (
+              <TableRow>
+                <TableCell colSpan={10} className="text-center text-red-600 py-8 font-medium">
+                  {lineError}
+                </TableCell>
+              </TableRow>
+            ) : rows.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={10} className="text-center text-slate-500 py-8">
+                  {QAQC_FORMS.NO_LINE_DATA}
+                </TableCell>
+              </TableRow>
+            ) : (
+              rows.map((row) => (
+                <TableRow key={row.id} className="hover:bg-slate-50">
+                  <TableCell className="sticky left-0 bg-white z-10" onClick={(e) => e.stopPropagation()}>
+                    <Checkbox
+                      checked={selectedIds.has(String(row.id))}
+                      onCheckedChange={() => toggleSelect(String(row.id))}
+                    />
+                  </TableCell>
+                  <TableCell className="font-medium">{row.id}</TableCell>
+                  <TableCell>{row.fieldName || '–'}</TableCell>
+                  <TableCell>{row.description || '–'}</TableCell>
+                  <TableCell>{row.remarks || '–'}</TableCell>
+                  <TableCell className="max-w-[420px] whitespace-normal break-all text-xs">{row.coordinates || '–'}</TableCell>
+                  <TableCell>{row.createdBy ?? '–'}</TableCell>
+                  <TableCell>{row.updatedBy ?? '–'}</TableCell>
+                  <TableCell>{row.createdAt || '–'}</TableCell>
+                  <TableCell>{row.updatedAt || '–'}</TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
+    );
+  };
+
+  const renderPointTable = (rows: QaqcSpatialPointItem[]) => {
+    const ids = rows.map((r) => String(r.id));
+    const allSelected = ids.length > 0 && ids.every((id) => selectedIds.has(id));
+
+    return (
+      <div className="border border-slate-200 rounded-md overflow-x-auto">
+        <Table className="min-w-[1400px]">
+          <TableHeader>
+            <TableRow className="bg-slate-50">
+              <TableHead className="w-10 sticky left-0 bg-slate-50 z-10">
+                <Checkbox
+                  checked={allSelected}
+                  onCheckedChange={() => toggleSelectAll(ids)}
+                  aria-label={A11Y.SELECT_ALL}
+                />
+              </TableHead>
+              <TableHead>{QAQC_TABLE_HEADERS.ID}</TableHead>
+              <TableHead>{QAQC_TABLE.FIELD_NAME}</TableHead>
+              <TableHead>{QAQC_TABLE.DESCRIPTION}</TableHead>
+              <TableHead>{QAQC_TABLE.LATITUDE}</TableHead>
+              <TableHead>{QAQC_TABLE.LONGITUDE}</TableHead>
+              <TableHead>{QAQC_TABLE.REMARKS}</TableHead>
+              <TableHead>{QAQC_TABLE.CREATED_BY}</TableHead>
+              <TableHead>{QAQC_TABLE.UPDATED_BY}</TableHead>
+              <TableHead>{QAQC_TABLE.CREATED_AT}</TableHead>
+              <TableHead>{QAQC_TABLE.UPDATED_AT}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {pointLoading ? (
+              <TableRow>
+                <TableCell colSpan={11} className="text-center text-slate-500 py-8">
+                  <div className="flex items-center justify-center gap-3">
+                    <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+                    <span className="text-sm font-medium">{COMMON.LOADING}</span>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : pointError ? (
+              <TableRow>
+                <TableCell colSpan={11} className="text-center text-red-600 py-8 font-medium">
+                  {pointError}
+                </TableCell>
+              </TableRow>
+            ) : rows.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={11} className="text-center text-slate-500 py-8">
+                  {QAQC_FORMS.NO_POINT_DATA}
+                </TableCell>
+              </TableRow>
+            ) : (
+              rows.map((row) => (
+                <TableRow key={row.id} className="hover:bg-slate-50">
+                  <TableCell className="sticky left-0 bg-white z-10" onClick={(e) => e.stopPropagation()}>
+                    <Checkbox
+                      checked={selectedIds.has(String(row.id))}
+                      onCheckedChange={() => toggleSelect(String(row.id))}
+                    />
+                  </TableCell>
+                  <TableCell className="font-medium">{row.id}</TableCell>
+                  <TableCell>{row.fieldName || '–'}</TableCell>
+                  <TableCell>{row.description || '–'}</TableCell>
+                  <TableCell>{row.latitude || '–'}</TableCell>
+                  <TableCell>{row.longitude || '–'}</TableCell>
+                  <TableCell>{row.remarks || '–'}</TableCell>
+                  <TableCell>{row.createdBy ?? '–'}</TableCell>
+                  <TableCell>{row.updatedBy ?? '–'}</TableCell>
+                  <TableCell>{row.createdAt || '–'}</TableCell>
+                  <TableCell>{row.updatedAt || '–'}</TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
+    );
+  };
+
+  const renderPolygonTable = (rows: QaqcSpatialPolygonItem[]) => {
+    const ids = rows.map((r) => String(r.id));
+    const allSelected = ids.length > 0 && ids.every((id) => selectedIds.has(id));
+
+    return (
+      <div className="border border-slate-200 rounded-md overflow-x-auto">
+        <Table className="min-w-[1800px]">
+          <TableHeader>
+            <TableRow className="bg-slate-50">
+              <TableHead className="w-10 sticky left-0 bg-slate-50 z-10">
+                <Checkbox
+                  checked={allSelected}
+                  onCheckedChange={() => toggleSelectAll(ids)}
+                  aria-label={A11Y.SELECT_ALL}
+                />
+              </TableHead>
+              <TableHead>{QAQC_TABLE.ID}</TableHead>
+              <TableHead>{QAQC_TABLE.FIELD_NAME}</TableHead>
+              <TableHead>{QAQC_TABLE.DESCRIPTION}</TableHead>
+              <TableHead>{QAQC_TABLE.LATITUDE}</TableHead>
+              <TableHead>{QAQC_TABLE.LONGITUDE}</TableHead>
+              <TableHead>{QAQC_TABLE.REMARKS}</TableHead>
+              <TableHead>{QAQC_TABLE.CREATED_BY}</TableHead>
+              <TableHead>{QAQC_TABLE.UPDATED_BY}</TableHead>
+              <TableHead>{QAQC_TABLE.CREATED_AT}</TableHead>
+              <TableHead>{QAQC_TABLE.UPDATED_AT}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {polygonLoading ? (
+              <TableRow>
+                <TableCell colSpan={11} className="text-center text-slate-500 py-8">
+                  <div className="flex items-center justify-center gap-3">
+                    <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+                    <span className="text-sm font-medium">{COMMON.LOADING}</span>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : polygonError ? (
+              <TableRow>
+                <TableCell colSpan={11} className="text-center text-red-600 py-8 font-medium">
+                  {polygonError}
+                </TableCell>
+              </TableRow>
+            ) : rows.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={11} className="text-center text-slate-500 py-8">
+                  {QAQC_FORMS.NO_POLYGON_DATA}
+                </TableCell>
+              </TableRow>
+            ) : (
+              rows.map((row) => (
+                <TableRow key={row.id} className="hover:bg-slate-50">
+                  <TableCell className="sticky left-0 bg-white z-10" onClick={(e) => e.stopPropagation()}>
+                    <Checkbox
+                      checked={selectedIds.has(String(row.id))}
+                      onCheckedChange={() => toggleSelect(String(row.id))}
+                    />
+                  </TableCell>
+                  <TableCell className="font-medium">{row.id}</TableCell>
+                  <TableCell>{row.fieldName || '–'}</TableCell>
+                  <TableCell>{row.description || '–'}</TableCell>
+                  <TableCell>{row.latitude || '–'}</TableCell>
+                  <TableCell>{row.longitude || '–'}</TableCell>
+                  <TableCell>{row.remarks || '–'}</TableCell>
+                  <TableCell>{row.createdBy ?? '–'}</TableCell>
+                  <TableCell>{row.updatedBy ?? '–'}</TableCell>
+                  <TableCell>{row.createdAt || '–'}</TableCell>
+                  <TableCell>{row.updatedAt || '–'}</TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
+    );
+  };
+
   return (
     <div className="h-full flex flex-col bg-slate-50 overflow-auto">
       {/* Filter bar */}
       <div className="shrink-0 flex flex-wrap items-center gap-3 px-4 py-3 bg-white border-b border-slate-200">
-        <div className="flex items-center gap-2">
-          <Label className="text-xs text-slate-600 whitespace-nowrap">{QAQC_FORMS.RECORD_STATUS}</Label>
-          <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger className="h-8 w-32 text-sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {/* "All" means no filter (calls API without status param) */}
-              <SelectItem value="ALL">{QAQC_FORMS.ALL}</SelectItem>
-              <SelectItem value="ACTIVE">{QAQC_FORMS.ACTIVE}</SelectItem>
-              <SelectItem value="INACTIVE">{QAQC_FORMS.INACTIVE}</SelectItem>
-              <SelectItem value="PENDING">{QAQC_FORMS.PENDING}</SelectItem>
-              <SelectItem value="COMPLETED">{QAQC_FORMS.COMPLETED}</SelectItem>
-              <SelectItem value="REJECTED">{QAQC_FORMS.REJECTED}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        {dataTab !== 'line' && dataTab !== 'point' && dataTab !== 'polygon' && (
+          <div className="flex items-center gap-2">
+            <Label className="text-xs text-slate-600 whitespace-nowrap">{QAQC_FORMS.RECORD_STATUS}</Label>
+            <Select value={status} onValueChange={setStatus}>
+              <SelectTrigger className="h-8 w-32 text-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {/* "All" means no filter (calls API without status param) */}
+                <SelectItem value="ALL">{QAQC_FORMS.ALL}</SelectItem>
+                <SelectItem value="ACTIVE">{QAQC_FORMS.ACTIVE}</SelectItem>
+                <SelectItem value="INACTIVE">{QAQC_FORMS.INACTIVE}</SelectItem>
+                <SelectItem value="PENDING">{QAQC_FORMS.PENDING}</SelectItem>
+                <SelectItem value="COMPLETED">{QAQC_FORMS.COMPLETED}</SelectItem>
+                <SelectItem value="REJECTED">{QAQC_FORMS.REJECTED}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
 
       {/* Data panel: tabs + table */}
@@ -971,6 +1379,9 @@ export default function Qaqcforms({
               <TabsTrigger value="parcel" className="text-xs">{QAQC_FORMS.PARCEL_TAB}</TabsTrigger>
               <TabsTrigger value="building" className="text-xs">{QAQC_FORMS.BUILDING_TAB}</TabsTrigger>
               <TabsTrigger value="ptin" className="text-xs">{QAQC_FORMS.PTIN_TAB}</TabsTrigger>
+              <TabsTrigger value="point" className="text-xs">{QAQC_FORMS.POINT_TAB}</TabsTrigger>
+              <TabsTrigger value="line" className="text-xs">{QAQC_FORMS.LINE_TAB}</TabsTrigger>
+              <TabsTrigger value="polygon" className="text-xs">{QAQC_FORMS.POLYGON_TAB}</TabsTrigger>
             </TabsList>
             {dataTab === 'parcel' && (
               <button
@@ -999,6 +1410,33 @@ export default function Qaqcforms({
                 {QAQC_FORMS.EXPORT_CSV}
               </button>
             )}
+            {dataTab === 'point' && (
+              <button
+                type="button"
+                onClick={exportPointRowsToCsv}
+                className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
+              >
+                {QAQC_FORMS.EXPORT_CSV}
+              </button>
+            )}
+            {dataTab === 'line' && (
+              <button
+                type="button"
+                onClick={exportLineRowsToCsv}
+                className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
+              >
+                {QAQC_FORMS.EXPORT_CSV}
+              </button>
+            )}
+            {dataTab === 'polygon' && (
+              <button
+                type="button"
+                onClick={exportPolygonRowsToCsv}
+                className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
+              >
+                {QAQC_FORMS.EXPORT_CSV}
+              </button>
+            )}
           </div>
           <div className="px-4 pb-4 overflow-auto">
             <TabsContent value="parcel" className="m-0">
@@ -1009,6 +1447,15 @@ export default function Qaqcforms({
             </TabsContent>
             <TabsContent value="ptin" className="m-0">
               {renderPortionTable(portionRows)}
+            </TabsContent>
+            <TabsContent value="point" className="m-0">
+              {renderPointTable(pointRows)}
+            </TabsContent>
+            <TabsContent value="line" className="m-0">
+              {renderLineTable(lineRows)}
+            </TabsContent>
+            <TabsContent value="polygon" className="m-0">
+              {renderPolygonTable(polygonRows)}
             </TabsContent>
           </div>
         </Tabs>
