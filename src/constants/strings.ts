@@ -643,6 +643,9 @@ export const QAQC_FORMS = {
   PARCEL_TAB: 'Parcel',
   BUILDING_TAB: 'Building',
   PTIN_TAB: 'PTIN',
+  POINT_TAB: 'Point',
+  LINE_TAB: 'Line',
+  POLYGON_TAB: 'Polygon',
   ALL: 'ALL',
   INACTIVE: 'INACTIVE',
   ACTIVE: 'ACTIVE',
@@ -653,6 +656,9 @@ export const QAQC_FORMS = {
   NO_PARCEL_DATA: 'No parcel data.',
   NO_BUILDING_DATA: 'No building data.',
   NO_PTIN_DATA: 'No PTIN data.',
+  NO_POINT_DATA: 'No point data.',
+  NO_LINE_DATA: 'No line data.',
+  NO_POLYGON_DATA: 'No polygon data.',
   INVALID_PARCEL_ID: 'Invalid parcel ID.',
   INVALID_BUILDING_ID: 'Invalid building ID.',
   FAILED_TO_UPDATE_STATUS: 'Failed to update status.',
@@ -770,7 +776,7 @@ export const DASHBOARD_CHARTS = {
   BY_ROLE: 'By role',
   USERS: 'Users',
   TOTAL: 'Total',
-  POWERED_BY: 'Powered by Port Blair Municipal Council',
+  
 } as const;
 
 // User Management Extended
@@ -1324,6 +1330,16 @@ export const QAQC_TABLE = {
   OTHER_DEPARTMENT: 'Other Department',
   STATUS: 'Status',
   RECORD_STATUS: 'Record Status',
+  // Spatial Point/Line/Polygon table columns
+  ID: 'ID',
+  FIELD_NAME: 'Field Name',
+  DESCRIPTION: 'Description',
+  REMARKS: 'Remarks',
+  COORDINATES: 'Coordinates',
+  CREATED_BY: 'Created By',
+  UPDATED_BY: 'Updated By',
+  CREATED_AT: 'Created At',
+  UPDATED_AT: 'Updated At',
   // Building columns
   BUILDING_ID: 'Building ID',
   PORTION_ID: 'Portion ID',

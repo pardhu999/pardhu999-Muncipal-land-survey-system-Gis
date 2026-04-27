@@ -8,6 +8,34 @@ export type QaqcParcelStatus = 'ACTIVE' | 'INACTIVE' | 'PENDING' | 'COMPLETED' |
 // "ALL" means: fetch all portions, no status filter (no query param).
 export type PortionQaqcStatus = 'ALL' | 'ACTIVE' | 'INACTIVE' | 'PENDING' | 'COMPLETED' | 'REJECTED';
 
+export interface QaqcSpatialPointItem {
+  id: number;
+  fieldName: string;
+  description: string | null;
+  latitude: string;
+  longitude: string;
+  remarks: string | null;
+  createdBy: number | null;
+  updatedBy: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QaqcSpatialPolygonItem {
+  id: number;
+  fieldName: string;
+  description: string | null;
+  remarks: string | null;
+  latitude: string | null;
+  longitude: string | null;
+  coordinates: string | null;
+  geometry: string | null;
+  createdBy: number | null;
+  updatedBy: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /**
  * GET /api/parcels/by-status[?status={STATUS}]
  * Returns a list of parcels for QA/QC by workflow status.
@@ -188,6 +216,64 @@ export const getPortionsByStatus = async (
     return [];
   }
   return data as PortionDetailsResponse[];
+};
+
+/**
+ * GET /api/spatial/points
+ * Used in QA/QC Point tab (independent from Record Status filter).
+ */
+export const getQaqcSpatialPoints = async (): Promise<QaqcSpatialPointItem[]> => {
+  const url = `${API_BASE_URL}/api/spatial/points`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        accept: '*/*',
+        ...getAuthHeaders(),
+      },
+    });
+  } catch (err) {
+    const message = getFriendlyApiError(err, 'Unable to load point data. Please try again.');
+    throw new Error(message);
+  }
+
+  if (!response.ok) {
+    throw new Error('Unable to load point data. Please try again.');
+  }
+
+  const data = await response.json().catch(() => []);
+  return Array.isArray(data) ? (data as QaqcSpatialPointItem[]) : [];
+};
+
+/**
+ * GET /api/spatial/polygons
+ * Used in QA/QC Polygon tab (independent from Record Status filter).
+ */
+export const getQaqcSpatialPolygons = async (): Promise<QaqcSpatialPolygonItem[]> => {
+  const url = `${API_BASE_URL}/api/spatial/polygons`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        accept: '*/*',
+        ...getAuthHeaders(),
+      },
+    });
+  } catch (err) {
+    const message = getFriendlyApiError(err, 'Unable to load polygon data. Please try again.');
+    throw new Error(message);
+  }
+
+  if (!response.ok) {
+    throw new Error('Unable to load polygon data. Please try again.');
+  }
+
+  const data = await response.json().catch(() => []);
+  return Array.isArray(data) ? (data as QaqcSpatialPolygonItem[]) : [];
 };
 
 /** Status values that can be set via QA/QC update (COMPLETED, REJECTED). */
