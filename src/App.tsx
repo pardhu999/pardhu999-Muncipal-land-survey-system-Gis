@@ -507,6 +507,7 @@ export default function App() {
             onFeaturesChange={handleFeaturesChange}
             onEditFeature={handleEditFeature}
             uiLabels={uiLabels}
+            uiLanguage={uiLanguage}
           />
         )}
         {/* UserView always mounted so getUsers runs on load; hidden when user tab not active */}

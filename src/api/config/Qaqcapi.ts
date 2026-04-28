@@ -1,6 +1,7 @@
 import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 import type { Feature, FeatureStatus, ParcelProperties } from '../../components/types';
 import type { PortionDetailsResponse } from './Portionapi';
+import type { UiLanguageCode } from './multilangapi';
 
 export type QaqcParcelStatus = 'ACTIVE' | 'INACTIVE' | 'PENDING' | 'COMPLETED' | 'REJECTED';
 
@@ -42,7 +43,8 @@ export interface QaqcSpatialPolygonItem {
  * When status === 'ALL', the status filter is omitted so backend returns all parcels.
  */
 export const getQaqcParcelsByStatus = async (
-  status: QaqcParcelStatus | 'ALL'
+  status: QaqcParcelStatus | 'ALL',
+  language: UiLanguageCode = 'en'
 ): Promise<Feature[]> => {
   const hasFilter = status && status !== 'ALL';
   const url = hasFilter
@@ -55,6 +57,7 @@ export const getQaqcParcelsByStatus = async (
       method: 'GET',
       headers: {
         accept: '*/*',
+        'Accept-Language': language,
         ...getAuthHeaders(),
       },
     });
@@ -119,7 +122,8 @@ export const getQaqcParcelsByStatus = async (
  * When status === 'ALL', the status filter is omitted so backend returns all buildings.
  */
 export const getQaqcBuildingsByStatus = async (
-  status: QaqcParcelStatus | 'ALL'
+  status: QaqcParcelStatus | 'ALL',
+  language: UiLanguageCode = 'en'
 ): Promise<Feature[]> => {
   const hasFilter = status && status !== 'ALL';
   const url = hasFilter
@@ -132,6 +136,7 @@ export const getQaqcBuildingsByStatus = async (
       method: 'GET',
       headers: {
         accept: '*/*',
+        'Accept-Language': language,
         ...getAuthHeaders(),
       },
     });
@@ -192,7 +197,8 @@ export const getQaqcBuildingsByStatus = async (
  * When status === 'ALL', the status filter is omitted so backend returns all records.
  */
 export const getPortionsByStatus = async (
-  status: PortionQaqcStatus
+  status: PortionQaqcStatus,
+  language: UiLanguageCode = 'en'
 ): Promise<PortionDetailsResponse[]> => {
   const hasFilter = status && status !== 'ALL';
   const url = hasFilter
@@ -203,6 +209,7 @@ export const getPortionsByStatus = async (
     method: 'GET',
     headers: {
       accept: '*/*',
+      'Accept-Language': language,
       ...getAuthHeaders(),
     },
   });

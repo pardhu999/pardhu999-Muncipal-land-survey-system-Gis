@@ -795,7 +795,22 @@ export default function MapView({
     };
 
     const parsedGeometry = parseSpatialPolygonGeometry(item.geometry);
-    const firstRing = parsedGeometry?.coordinates?.[0] ?? [];
+    const geometryCoordinates = parsedGeometry?.coordinates;
+    const firstRing = (() => {
+      if (!Array.isArray(geometryCoordinates) || geometryCoordinates.length === 0) return [];
+      const first = geometryCoordinates[0] as unknown;
+      if (!Array.isArray(first) || first.length === 0) return [];
+      const firstPoint = (first as unknown[])[0] as unknown;
+      // Polygon: coordinates = [ [ [lng, lat], ... ] ]
+      if (Array.isArray(firstPoint) && typeof (firstPoint as unknown[])[0] === 'number') {
+        return first as [number, number][];
+      }
+      // MultiPolygon: coordinates = [ [ [ [lng, lat], ... ] ] ]
+      const firstPolygon = first as unknown[];
+      const firstPolygonRing = firstPolygon[0];
+      if (!Array.isArray(firstPolygonRing)) return [];
+      return firstPolygonRing as [number, number][];
+    })();
     const fromGeometry = firstRing
       .map(([lng, lat]) => [lat, lng] as LatLngTuple)
       .filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));

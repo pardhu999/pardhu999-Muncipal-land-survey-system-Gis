@@ -35,8 +35,8 @@ export interface SpatialPointItem {
 }
 
 export interface SpatialPolygonGeometry {
-  type: 'Polygon';
-  coordinates: number[][][];
+  type: 'Polygon' | 'MultiPolygon';
+  coordinates: number[][][] | number[][][][];
 }
 
 export interface SpatialPolygonItem {
@@ -119,7 +119,7 @@ export const parseSpatialPolygonGeometry = (
     const parsed = JSON.parse(rawGeometry) as SpatialPolygonGeometry | null;
     if (
       !parsed ||
-      parsed.type !== 'Polygon' ||
+      (parsed.type !== 'Polygon' && parsed.type !== 'MultiPolygon') ||
       !Array.isArray(parsed.coordinates)
     ) {
       return null;

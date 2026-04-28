@@ -323,11 +323,22 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       return;
     }
 
+    const isSpecialFeature = (feature: Feature): boolean => {
+      const fileType = (feature.properties?.fileType || feature.type || '').toString().toLowerCase();
+      return (
+        String(feature.type).startsWith('special_') ||
+        fileType.includes('special_point') ||
+        fileType.includes('special_line') ||
+        fileType.includes('special_polygon')
+      );
+    };
+
     const wgsFeatures = features.filter(
       feature =>
         feature.coordinateSystem === 'wgs84' &&
         feature.latLngGeometry &&
-        feature.latLngGeometry.length > 0
+        feature.latLngGeometry.length > 0 &&
+        !isSpecialFeature(feature)
     );
 
     if (wgsFeatures.length === 0) {
@@ -934,8 +945,20 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     // Leaflet GeoJSON layers were rebuilt; trigger style re-apply (selected/hover highlight)
     setGeoJsonStyleVersion(v => v + 1);
 
+    // Do not auto-fit while special-feature overlays are active (point/line/polygon).
+    // Users expect current zoom/position to stay unchanged when toggling those layers.
+    const hasSpecialFeaturesActive = sourceFeatures.some((f) => {
+      const fileType = (f.properties?.fileType || f.type || '').toString().toLowerCase();
+      return (
+        String(f.type).startsWith('special_') ||
+        fileType.includes('special_point') ||
+        fileType.includes('special_line') ||
+        fileType.includes('special_polygon')
+      );
+    });
+
     // Zoom to ward boundaries only on first load – do NOT fit on every re-render (e.g. when user clicks a parcel), so the map stays zoomed in
-    if (allBounds && !hasFittedWardBoundsRef.current) {
+    if (allBounds && !hasFittedWardBoundsRef.current && !hasSpecialFeaturesActive) {
       try {
         const b = allBounds as L.LatLngBounds;
         if (b.isValid()) {

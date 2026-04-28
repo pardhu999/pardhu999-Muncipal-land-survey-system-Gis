@@ -35,6 +35,7 @@ import {
 } from '../../../api/config/Qaqcapi';
 import { getPortionsByStatus, type PortionQaqcStatus } from '../../../api/config/Qaqcapi';
 import { getSpatialLines, type SpatialLineItem } from '../../../api/config/specialfeaturesapi';
+import type { UiLanguageCode } from '../../../api/config/multilangapi';
 import { QAQC_FORMS, COMMON, ERRORS, NOTIFICATIONS, DASHBOARD_CHARTS, A11Y, QAQC_TABLE, QAQC_TABLE_HEADERS } from '../../../constants/strings';
 
 export interface QaqcformsProps {
@@ -42,6 +43,7 @@ export interface QaqcformsProps {
   onFeaturesChange?: (features: Feature[]) => void;
   onEditFeature?: (featureId: string) => void;
   uiLabels?: Record<string, string>;
+  uiLanguage?: UiLanguageCode;
 }
 
 const QAQC_STATUS_KEY = 'qaqc_status';
@@ -55,6 +57,7 @@ export default function Qaqcforms({
   onFeaturesChange,
   onEditFeature,
   uiLabels = {},
+  uiLanguage,
 }: QaqcformsProps) {
   const storedUiLabels = (() => {
     if (typeof window === 'undefined') return {};
@@ -98,6 +101,12 @@ export default function Qaqcforms({
   const [updatingParcelId, setUpdatingParcelId] = useState<string | null>(null);
   const [updatingBuildingId, setUpdatingBuildingId] = useState<string | null>(null);
   const [updatingPortionId, setUpdatingPortionId] = useState<string | null>(null);
+  const effectiveUiLanguage = useMemo<UiLanguageCode>(() => {
+    if (uiLanguage) return uiLanguage;
+    if (typeof window === 'undefined') return 'en';
+    const saved = localStorage.getItem('gis_ui_language');
+    return (saved === 'hi' || saved === 'te' || saved === 'ta' || saved === 'en') ? saved : 'en';
+  }, [uiLanguage]);
 
   // Persist status and data tab so they don't reset when leaving and re-entering QA/QC.
   useEffect(() => {
@@ -116,7 +125,7 @@ export default function Qaqcforms({
     let cancelled = false;
     setParcelError(null);
     setParcelLoading(true);
-    const request = getQaqcParcelsByStatus(apiStatus)
+    const request = getQaqcParcelsByStatus(apiStatus, effectiveUiLanguage)
       .then((rows) => {
         if (!cancelled) setParcelApiRows(rows);
       })
@@ -130,13 +139,13 @@ export default function Qaqcforms({
       if (!cancelled) setParcelLoading(false);
     });
     return () => { cancelled = true; };
-  }, [apiStatus]);
+  }, [apiStatus, effectiveUiLanguage]);
 
   useEffect(() => {
     let cancelled = false;
     setBuildingError(null);
     setBuildingLoading(true);
-    const request = getQaqcBuildingsByStatus(apiStatus)
+    const request = getQaqcBuildingsByStatus(apiStatus, effectiveUiLanguage)
       .then((rows) => {
         if (!cancelled) setBuildingApiRows(rows);
       })
@@ -150,13 +159,13 @@ export default function Qaqcforms({
       if (!cancelled) setBuildingLoading(false);
     });
     return () => { cancelled = true; };
-  }, [apiStatus]);
+  }, [apiStatus, effectiveUiLanguage]);
 
   useEffect(() => {
     let cancelled = false;
     setPortionError(null);
     setPortionLoading(true);
-    const request = getPortionsByStatus(portionStatus)
+    const request = getPortionsByStatus(portionStatus, effectiveUiLanguage)
       .then((data) => {
         if (cancelled) return;
         const rows: Feature[] = data.map((p) => ({
@@ -177,7 +186,7 @@ export default function Qaqcforms({
       if (!cancelled) setPortionLoading(false);
     });
     return () => { cancelled = true; };
-  }, [portionStatus]);
+  }, [portionStatus, effectiveUiLanguage]);
 
   const {
     data: pointRows = [],
@@ -329,6 +338,7 @@ export default function Qaqcforms({
 
     const headers = [
       QAQC_TABLE.BUILDING_ID,
+      'Building Name',
       QAQC_TABLE.BUILDING_TYPE,
       QAQC_TABLE.TOTAL_PLINTH_AREA,
       QAQC_TABLE.TOTAL_FLOORS,
@@ -353,6 +363,7 @@ export default function Qaqcforms({
       QAQC_TABLE.SEWER_NO,
       QAQC_TABLE.TOTAL_SELF_RES_AREA,
       QAQC_TABLE.TOTAL_SELF_NON_RES_AREA,
+      QAQC_TABLE.REMARKS,
       QAQC_TABLE.STATUS,
       QAQC_TABLE.RECORD_STATUS,
     ];
@@ -361,6 +372,7 @@ export default function Qaqcforms({
       const p = (f.properties || {}) as any;
       return [
         p.bldId || f.id,
+        p.bldName || '',
         p.bldType || '',
         p.totpAr ?? '',
         p.tflor ?? '',
@@ -385,6 +397,7 @@ export default function Qaqcforms({
         p.sewNo || '',
         p.tnrAr ?? '',
         p.trar ?? '',
+        p.remark || '',
         p.status || '',
         p.recordStatus || '',
       ];
@@ -831,6 +844,7 @@ export default function Qaqcforms({
                 />
               </TableHead>
               <TableHead>{t('DATA_TABLE_BUILDING_ID', QAQC_TABLE_HEADERS.ID)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_BUILDING_NAME', 'FORM_BUILDING_NAME', 'MAP_PROPERTY_LABELS_BLD_NAME'], 'Building Name')}</TableHead>
               <TableHead>{t('DATA_TABLE_TYPE', QAQC_TABLE_HEADERS.TYPE)}</TableHead>
               <TableHead>{t('FORM_TOTAL_PLINTH_AREA', QAQC_TABLE.TOTAL_PLINTH_AREA)}</TableHead>
               <TableHead>{t('FORM_TOTAL_FLOORS', QAQC_TABLE.TOTAL_FLOORS)}</TableHead>
@@ -855,6 +869,7 @@ export default function Qaqcforms({
               <TableHead>{tt(['QAQC_TABLE_SEWER_NO', 'MAP_PROPERTY_LABELS_SEW_NO'], QAQC_TABLE.SEWER_NO)}</TableHead>
               <TableHead>{tt(['QAQC_TABLE_TOTAL_SELF_RES_AREA', 'MAP_PROPERTY_LABELS_TS_R_AR', 'BUILDING_FORM_LABELS_TOTAL_SELF_RES_AREA'], QAQC_TABLE.TOTAL_SELF_RES_AREA)}</TableHead>
               <TableHead>{tt(['QAQC_TABLE_TOTAL_SELF_NON_RES_AREA', 'MAP_PROPERTY_LABELS_TS_NR_AR', 'BUILDING_FORM_LABELS_TOTAL_SELF_NON_RES_AREA'], QAQC_TABLE.TOTAL_SELF_NON_RES_AREA)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_REMARKS', 'FORM_REMARKS', 'MAP_PROPERTY_LABELS_REMARK'], QAQC_TABLE.REMARKS)}</TableHead>
               <TableHead>{t('COMMON_STATUS', QAQC_TABLE.STATUS)}</TableHead>
               <TableHead>{tt(['QAQC_TABLE_RECORD_STATUS', 'QAQC_FORMS_RECORD_STATUS'], QAQC_TABLE.RECORD_STATUS)}</TableHead>
             </TableRow>
@@ -862,7 +877,7 @@ export default function Qaqcforms({
           <TableBody>
             {buildingLoading ? (
               <TableRow>
-                <TableCell colSpan={28} className="text-center text-slate-500 py-8">
+                <TableCell colSpan={30} className="text-center text-slate-500 py-8">
                   <div className="flex items-center justify-center gap-3">
                     <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
                     <span className="text-sm font-medium">{t('COMMON_LOADING', COMMON.LOADING)}</span>
@@ -871,13 +886,13 @@ export default function Qaqcforms({
               </TableRow>
             ) : buildingError ? (
               <TableRow>
-                <TableCell colSpan={28} className="text-center text-red-600 py-8 font-medium">
+                <TableCell colSpan={30} className="text-center text-red-600 py-8 font-medium">
                   {buildingError}
                 </TableCell>
               </TableRow>
             ) : rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={28} className="text-center text-slate-500 py-8">
+                <TableCell colSpan={30} className="text-center text-slate-500 py-8">
                   {t('DATA_TABLE_NO_BUILDINGS', QAQC_FORMS.NO_BUILDING_DATA)}
                 </TableCell>
               </TableRow>
@@ -897,6 +912,7 @@ export default function Qaqcforms({
                       />
                     </TableCell>
                     <TableCell className="font-medium">{p.bldId || f.id}</TableCell>
+                    <TableCell>{(p as any).bldName || '–'}</TableCell>
                     <TableCell>{p.bldType || '–'}</TableCell>
                     <TableCell>{p.totpAr ?? '0'}</TableCell>
                     <TableCell>{p.tflor ?? '–'}</TableCell>
@@ -921,6 +937,7 @@ export default function Qaqcforms({
                     <TableCell>{p.sewNo || '–'}</TableCell>
                     <TableCell>{p.tnrAr ?? '–'}</TableCell>
                     <TableCell>{p.trar ?? '–'}</TableCell>
+                    <TableCell>{(p as any).remark || '–'}</TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       <Select
                         value={(p.status === 'COMPLETED' || p.status === 'REJECTED' ? p.status : '') || undefined}
