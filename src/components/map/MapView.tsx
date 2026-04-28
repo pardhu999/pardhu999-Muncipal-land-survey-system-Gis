@@ -24,7 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../ui/dialog';
-import { fetchGeoJSONDataWithRetry, fetchJobs, extractWardNumbers, fetchWardFeaturesByTypes } from '../../api/mapViewapi';
+import { fetchGeoJSONDataWithRetry, fetchJobs, fetchWardFeaturesByTypes } from '../../api/mapViewapi';
 import { mergePortionFeatures } from '../../utils/portionFeatures';
 import {
   getParcelsWithStatusNew,
@@ -49,6 +49,7 @@ import { globalSearch, type GlobalSearchApiResponse, type GlobalSearchItem } fro
 import { getPortionsByFloor, updatePortion, uploadPortionAttachments, type PortionDetailsResponse, type PortionPayload, type PortionUploadAttachmentsParams } from '../../api/config/Portionapi';
 import { getOpenLands, getOpenLandById, updateOpenLand, uploadOpenLandMedia, deleteOpenLand, type OpenLandData, type OpenLandRecord } from '../../api/config/openlandapi';
 import { getAllUserStatus, getUserStatusById, type UserStatusItem } from '../../api/config/userstatusapi';
+import { fetchWardNumbers } from '../../api/config/maplayerapi';
 import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 import { isPointInPolygonLatLng } from '../../utils/geometry';
 import { Input } from '../ui/input';
@@ -451,7 +452,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   const [tileLayerUrl, setTileLayerUrl] = useState<string | null>(null);
   const [tileLayerMaxZoom, setTileLayerMaxZoom] = useState<number | null>(null);
 
-  // Map Layers: ward boundary, parcel, sector, building, road, open land (from /api/geojson)
+  // Map Layers: ward boundary, parcel, sector, building, road, open land (from /api/ward-data/* endpoints)
   const [wardLayerVisibility, setWardLayerVisibility] = useState<WardLayerVisibility>(() => {
     const saved = localStorage.getItem('wardLayerVisibility');
     if (saved) {
@@ -730,10 +731,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
   };
 
   const handleWardLayerVisibilityChange = (layer: WardLayerKey, visible: boolean) => {
-    setWardLayerVisibility(prev => {
-      const updated = { ...prev, [layer]: visible };
-      localStorage.setItem('wardLayerVisibility', JSON.stringify(updated));
-      return updated;
+    const updatedVisibility: WardLayerVisibility = { ...wardLayerVisibility, [layer]: visible };
+    setWardLayerVisibility(updatedVisibility);
+    localStorage.setItem('wardLayerVisibility', JSON.stringify(updatedVisibility));
+    // Auto-load data when layers are toggled so API hits immediately for selected layers.
+    void handleLoadWards({
+      wardsOverride: selectedWardNumbers,
+      layerVisibilityOverride: updatedVisibility,
     });
     // When open land is turned on, zoom the map to the first valid open land feature
     if (layer === 'open_land' && visible && openLandFeatures.length > 0) {
@@ -746,7 +750,9 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
 
   const handleSelectedWardNumbersChange = (wards: number[]) => {
     // Allow empty selection (will show all features when no wards selected)
+    // and auto-load data immediately for selected layers.
     setSelectedWardNumbers(wards);
+    void handleLoadWards({ wardsOverride: wards });
   };
 
   // No API call when layer checkboxes or ward selection change – only when "Load wards" is clicked (see handleLoadWards).
@@ -794,7 +800,13 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
 
     const visibleWardFeatures = wardBoundaryFeatures.filter(f => {
       const wardNum = getFeatureWardNumber(f);
-      if (wardNum === null || !selectedWardNumbers.includes(wardNum)) return false;
+      // When no ward is selected, show all loaded ward features.
+      // This matches the behavior expected by the ward filter UI.
+      if (selectedWardNumbers.length > 0) {
+        // Some layer endpoints may not return ward fields in properties.
+        // In that case, keep the feature because the API request itself was already ward-filtered.
+        if (wardNum !== null && !selectedWardNumbers.includes(wardNum)) return false;
+      }
       const fType = (f.properties?.fileType || f.type || '').toString().toLowerCase();
       if (!fType) return false;
       return visibleTypes.some(t => fType.includes(t) || t.includes(fType));
@@ -825,25 +837,19 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     openLandFeatures,
   ]);
 
-  const handleLoadWards = async (opts?: { autoSelectFirstWard?: boolean }) => {
+  const handleLoadWards = async (opts?: {
+    autoSelectFirstWard?: boolean;
+    wardsOverride?: number[];
+    layerVisibilityOverride?: WardLayerVisibility;
+  }) => {
     const autoSelectFirstWard = opts?.autoSelectFirstWard ?? false;
-    if (autoSelectFirstWard) {
-      setWardLayerVisibility(prev => {
-        const updated = { ...prev, ward_boundary: true };
-        localStorage.setItem('wardLayerVisibility', JSON.stringify(updated));
-        return updated;
-      });
-    }
+    const wardsOverride = opts?.wardsOverride;
+    const layerVisibilityOverride = opts?.layerVisibilityOverride;
     setIsLoadingWards(true);
     try {
-      // 1. Get ward list (single API hit for ward numbers)
-      const { features: apiFeatures, wardNumbers } = await fetchGeoJSONDataWithRetry(
-        1,
-        undefined,
-        undefined
-      );
-      const enrichedFeatures = await mergePortionFeatures(apiFeatures);
-      const extractedWards = wardNumbers.length > 0 ? wardNumbers : extractWardNumbers(enrichedFeatures);
+      // 1. Get ward list from map-layer API response (wardNumber like "W01")
+      const wardNumbers = await fetchWardNumbers();
+      const extractedWards = wardNumbers;
 
       if (extractedWards.length === 0) {
         setIsLoadingWards(false);
@@ -851,21 +857,28 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
       }
 
       setAvailableWardNumbers(extractedWards);
-      if (selectedWardNumbers.length === 0) {
-        if (!autoSelectFirstWard) {
-          alert('Please select at least one ward before clicking "Load wards".');
-          return;
-        }
-        // Initial/auto-load: pick the first ward so map has something to show.
+      const effectiveSelectedWards = Array.isArray(wardsOverride) ? wardsOverride : selectedWardNumbers;
+
+      if (effectiveSelectedWards.length === 0 && autoSelectFirstWard) {
+        // Initial/auto-load only: pick the first ward for quick first render.
         setSelectedWardNumbers([extractedWards[0]]);
       }
 
-      const wardsToLoad = selectedWardNumbers.length > 0 ? selectedWardNumbers : [extractedWards[0]];
+      // If no ward is selected, call base endpoint (/api/ward-data/wards) and show all wards.
+      const wardsToLoad = effectiveSelectedWards.length > 0 ? effectiveSelectedWards : [];
 
-      // 2. Fetch all layer types for all wards – only time layer API is hit; after this, layer/ward changes are client-side filter only
+      // 2. Fetch selected map layers for selected wards
+      const effectiveLayerVisibility = layerVisibilityOverride ?? wardLayerVisibility;
       const allTypes: Array<'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'> = [
-        'ward_boundary', 'parcel', 'sector', 'building', 'road'
+        ...(effectiveLayerVisibility.ward_boundary ? (['ward_boundary'] as const) : []),
+        ...(effectiveLayerVisibility.parcel ? (['parcel'] as const) : []),
+        ...(effectiveLayerVisibility.sector ? (['sector'] as const) : []),
+        ...(effectiveLayerVisibility.building ? (['building'] as const) : []),
+        ...(effectiveLayerVisibility.road ? (['road'] as const) : []),
       ];
+      if (allTypes.length === 0) {
+        allTypes.push('ward_boundary');
+      }
       setIsLoadingBoundaries(true);
       const allFeatures = await fetchWardFeaturesByTypes(wardsToLoad, allTypes);
       setWardBoundaryFeatures(allFeatures);
@@ -1307,10 +1320,18 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
     if (String(feature.type) === 'road') {
       // Roads should be visible but not have details panels.
       setIsFeaturePanelOpen(false);
-      setSelectedFeature(null);
+      setSelectedFeature(feature);
       setInfoPopupFeature(null);
       return;
     }
+
+    // For all clickable feature types, keep map selection/highlight only.
+    // Do not open Sector/Building/Parcel/Open-land details panels on click.
+    setSelectedFeature(feature);
+    setIsFeaturePanelOpen(false);
+    setInfoPopupFeature(null);
+    setShowDetailsCard(false);
+    return;
 
   // Open land: show info popup only when Info mode is ON (like parcel/building)
     if (String(feature.type) === 'open_land') {
@@ -2020,7 +2041,7 @@ export default function MapView({ features, onFeaturesChange, selectedFeatureId,
           setSelectedWardNumbers([wardNumbers[0]]);
         }
       } else {
-        const fallbackWardNumbers = extractWardNumbers(enrichedFeatures);
+        const fallbackWardNumbers = await fetchWardNumbers();
         if (fallbackWardNumbers.length > 0) {
           setAvailableWardNumbers(fallbackWardNumbers);
         }

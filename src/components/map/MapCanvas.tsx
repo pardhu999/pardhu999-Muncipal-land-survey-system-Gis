@@ -8,6 +8,7 @@ export interface MapCanvasRef {
   zoomOut: () => void;
   invalidateSize: () => void;
   flyToLatLng?: (latLng: [number, number], zoom?: number) => void;
+  fitToFeatures?: (features: Feature[]) => void;
 }
 
 interface MapCanvasProps {
@@ -778,7 +779,10 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       }
       if (fileType.includes('road')) { color = '#facc15'; weight = 4; } // thick yellow
       if (fileType.includes('open_land')) { color = '#ec4899'; fillOpacity = 0.35; weight = 2; } // pink
-      if (fileType.includes('sector')) color = '#93c5fd';
+      if (fileType.includes('sector')) {
+        color = '#93c5fd';
+        fillOpacity = 0; // sector as outline only
+      }
       if (fileType.includes('parcel')) color = '#86efac'; // light green
       if (fileType.includes('building')) color = '#22c55e'; // green
 
@@ -989,6 +993,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     const hoveredId = !isHighlightOff ? leafletHoveredFeatureId : null;
 
     const computeStyle = (fileType: string, featureId: string | null): L.PathOptions => {
+      const isOutlineOnly = fileType.includes('boundary') || fileType.includes('ward') || fileType.includes('sector');
       const base = (() => {
         let color = '#6b7280';
         let weight = 2;
@@ -1000,7 +1005,10 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         }
         if (fileType.includes('road')) { color = '#facc15'; weight = 4; }
         if (fileType.includes('open_land')) { color = '#ec4899'; fillOpacity = 0.35; weight = 2; }
-        if (fileType.includes('sector')) color = '#93c5fd';
+        if (fileType.includes('sector')) {
+          color = '#93c5fd';
+          fillOpacity = 0;
+        }
         if (fileType.includes('parcel')) color = '#86efac'; // light green
         if (fileType.includes('building')) color = '#22c55e'; // green
         return { color, weight, fillOpacity };
@@ -1014,7 +1022,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
           color: '#1e40af',
           weight: 4,
           opacity: 0.95,
-          fillOpacity: Math.min(0.6, Math.max(base.fillOpacity, 0.25)),
+          fillOpacity: isOutlineOnly ? 0 : Math.min(0.6, Math.max(base.fillOpacity, 0.25)),
         };
       }
       if (isHovered) {
@@ -1727,8 +1735,41 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   const flyToLatLng = (latLng: [number, number], zoom = 17) => {
     if (mapRef.current) mapRef.current.flyTo(latLng, zoom, { animate: true, duration: 1 });
   };
+  const fitToFeatures = (targetFeatures: Feature[]) => {
+    if (!mapRef.current || !Array.isArray(targetFeatures) || targetFeatures.length === 0) return;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLng = Infinity;
+    let maxLng = -Infinity;
 
-  useImperativeHandle(ref, () => ({ zoomIn, zoomOut, invalidateSize, flyToLatLng }), []);
+    targetFeatures.forEach((feature) => {
+      const latLngs = feature.latLngGeometry || [];
+      latLngs.forEach(([lat, lng]) => {
+        if (!isFinite(lat) || !isFinite(lng)) return;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+        if (lng < minLng) minLng = lng;
+        if (lng > maxLng) maxLng = lng;
+      });
+    });
+
+    if (!isFinite(minLat) || !isFinite(maxLat) || !isFinite(minLng) || !isFinite(maxLng)) return;
+
+    if (minLat === maxLat && minLng === maxLng) {
+      mapRef.current.setView([minLat, minLng], Math.max(mapRef.current.getZoom(), 18));
+      return;
+    }
+
+    mapRef.current.fitBounds(
+      [
+        [minLat, minLng],
+        [maxLat, maxLng]
+      ],
+      { padding: [20, 20], animate: true }
+    );
+  };
+
+  useImperativeHandle(ref, () => ({ zoomIn, zoomOut, invalidateSize, flyToLatLng, fitToFeatures }), []);
 
   // Attach wheel event listener with passive: false to allow preventDefault
   useEffect(() => {

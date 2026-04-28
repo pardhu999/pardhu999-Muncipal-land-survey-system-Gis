@@ -776,7 +776,6 @@ export const DASHBOARD_CHARTS = {
   BY_ROLE: 'By role',
   USERS: 'Users',
   TOTAL: 'Total',
-  
 } as const;
 
 // User Management Extended
