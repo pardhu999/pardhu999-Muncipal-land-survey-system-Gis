@@ -2,6 +2,14 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Feature } from '../types';
 import { X, Save, Trash2, Send, Plus, Lock, CheckCircle, XCircle, Clock } from 'lucide-react';
 import { Button } from '../ui/button';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../ui/alert-dialog';
 import { ScrollArea } from '../ui/scroll-area';
 import { Separator } from '../ui/separator';
 import { Label } from '../ui/label';
@@ -12,6 +20,7 @@ import PortionDialog from './forms/PortionDialog';
 import { deleteParcel } from '../../api/config/parcelapi';
 import { deleteBuilding } from '../../api/config/Buildingapi';
 import { FEATURE_PANEL, COMMON, TOOLTIPS, PORTION_DIALOG, CONFIRM, ERRORS, PORTION_DETAILS } from '../../constants/strings';
+import { toast } from 'sonner';
 
 // Portion Details View Component
 function PortionDetailsView({ feature }: { feature: Feature }) {
@@ -178,12 +187,32 @@ export default function FeaturePanel({
   features,
   isEditModeActive
 }: FeaturePanelProps) {
+  const storedUiLabels = (() => {
+    if (typeof window === 'undefined') return {};
+    const raw = localStorage.getItem('gis_ui_labels');
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      return parsed ?? {};
+    } catch {
+      return {};
+    }
+  })();
+  const t = (keys: string[], fallback: string) => {
+    for (const key of keys) {
+      const value = storedUiLabels[key];
+      if (value && value.trim()) return value;
+    }
+    return fallback;
+  };
   const [isPortionDialogOpen, setIsPortionDialogOpen] = useState(false);
   const [portionToEdit, setPortionToEdit] = useState<Feature | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
   const parcelFormRef = useRef<ParcelFormHandle | null>(null);
   const buildingFormRef = useRef<BuildingFormHandle | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteSaving, setDeleteSaving] = useState(false);
   const isParcel = feature?.type === 'parcel';
   const isParcelAlreadyCreated = isParcel && !!(feature.properties?.parcel_id || feature.properties?.PCL_ID);
 
@@ -255,11 +284,8 @@ export default function FeaturePanel({
     }
   };
 
-  const handleDelete = async () => {
-    if (!confirm(`${CONFIRM.DELETE_FEATURE} ${feature.type}?`)) {
-      return;
-    }
-
+  const performDelete = async () => {
+    setDeleteSaving(true);
     try {
       if (feature.type === 'parcel') {
         const parcelId =
@@ -282,12 +308,15 @@ export default function FeaturePanel({
       }
 
       onDelete(feature.id);
+      setDeleteDialogOpen(false);
     } catch (error) {
       const baseMessage =
         feature.type === 'building'
           ? ERRORS.FAILED_TO_DELETE_BUILDING
           : ERRORS.FAILED_TO_DELETE_PARCEL;
-      alert(error instanceof Error ? error.message || baseMessage : baseMessage);
+      toast.error(error instanceof Error ? error.message || baseMessage : baseMessage);
+    } finally {
+      setDeleteSaving(false);
     }
   };
 
@@ -350,11 +379,16 @@ export default function FeaturePanel({
           <div className="flex items-center justify-between">
             <div className="flex-1">
               <div className="flex items-center gap-2 mb-1">
-                <h2 className="text-slate-800 capitalize">{feature.type} {PORTION_DETAILS.DETAILS_SUFFIX}</h2>
+                <h2 className="text-slate-800 capitalize">
+                  {feature.type === 'parcel' ? t(['FEATURE_PANEL_PARCEL_DETAILS'], FEATURE_PANEL.PARCEL_DETAILS) :
+                    feature.type === 'building' ? t(['FEATURE_PANEL_BUILDING_DETAILS'], FEATURE_PANEL.BUILDING_DETAILS) :
+                      feature.type === 'portion' ? t(['FEATURE_PANEL_PORTION_DETAILS'], FEATURE_PANEL.PORTION_DETAILS) :
+                        `${feature.type} ${t(['PORTION_DETAILS_DETAILS_SUFFIX'], PORTION_DETAILS.DETAILS_SUFFIX)}`}
+                </h2>
                 {getStatusBadge()}
               </div>
               <p className="text-xs text-slate-500">
-                {feature.type === 'parcel' && (feature.properties.parcel_id || feature.properties.PCL_ID ? (feature.properties.parcel_id || feature.properties.PCL_ID) : PORTION_DETAILS.NEW_PARCEL)}
+                {feature.type === 'parcel' && (feature.properties.parcel_id || feature.properties.PCL_ID ? (feature.properties.parcel_id || feature.properties.PCL_ID) : t(['PORTION_DETAILS_NEW_PARCEL', 'FEATURE_PANEL_NEW_PARCEL'], PORTION_DETAILS.NEW_PARCEL))}
                 {feature.type === 'building' && (feature.properties.BLD_ID || feature.properties.building_id || feature.properties.building_row_id || feature.id || PORTION_DETAILS.UNNAMED_BUILDING)}
                 {feature.type === 'portion' && (feature.properties.ptin || feature.properties.assessment_form_row_id || `${PORTION_DETAILS.PORTION_FOR} ${feature.parentId || PORTION_DETAILS.UNKNOWN}`)}
                 {feature.type === 'ward_boundary' && (feature.properties.name || feature.properties.WRD_NAME || feature.id || PORTION_DETAILS.WARD_BOUNDARY)}
@@ -402,7 +436,7 @@ export default function FeaturePanel({
         {feature.area && (
           <div className="px-4 py-3 bg-linear-to-r from-blue-50 to-indigo-50 border-b border-blue-100">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600">{FEATURE_PANEL.CALCULATED_AREA}</span>
+              <span className="text-slate-600">{t(['FEATURE_PANEL_CALCULATED_AREA'], FEATURE_PANEL.CALCULATED_AREA)}</span>
               <span className="text-blue-900 font-medium">{feature.area.toFixed(2)} m²</span>
             </div>
           </div>
@@ -493,20 +527,20 @@ export default function FeaturePanel({
                 <Save className="w-4 h-4" />
                 {isSaving
                   ? hasSaved
-                    ? COMMON.SUBMITTING
-                    : COMMON.SAVING
+                    ? t(['COMMON_SUBMITTING'], COMMON.SUBMITTING)
+                    : t(['COMMON_SAVING'], COMMON.SAVING)
                   : hasSaved
-                    ? COMMON.SUBMIT
-                    : COMMON.SAVE}
+                    ? t(['COMMON_SUBMIT'], COMMON.SUBMIT)
+                    : t(['COMMON_SAVE'], COMMON.SAVE)}
               </Button>
 
               <Button
-                onClick={handleDelete}
+                onClick={() => setDeleteDialogOpen(true)}
                 variant="destructive"
                 className="w-full gap-2"
               >
                 <Trash2 className="w-4 h-4" />
-                {COMMON.DELETE} {feature.type}
+                {t(['COMMON_DELETE'], COMMON.DELETE)} {feature.type}
               </Button>
             </>
           ) : feature.status === 'pending_qaqc' ? (
@@ -538,6 +572,32 @@ export default function FeaturePanel({
       </div>
 
       {/* Portion Dialog - when building selected, or when portion selected (open Add/Edit Portion form directly) */}
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent className="sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {COMMON.DELETE} {feature.type}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="mt-1">
+              {CONFIRM.DELETE_FEATURE} {feature.type}? {CONFIRM.ACTION_CANNOT_BE_UNDONE}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col sm:flex-row gap-2">
+            <Button type="button" variant="outline" disabled={deleteSaving} onClick={() => setDeleteDialogOpen(false)}>
+              {COMMON.CANCEL}
+            </Button>
+            <Button
+              type="button"
+              className="bg-red-600 hover:bg-red-700 text-white"
+              disabled={deleteSaving}
+              onClick={() => void performDelete()}
+            >
+              {deleteSaving ? COMMON.DELETING : COMMON.DELETE}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {(feature.type === 'building' || (feature.type === 'portion' && parentBuildingForPortion)) && (
         <PortionDialog
           isOpen={isPortionDialogOpen}

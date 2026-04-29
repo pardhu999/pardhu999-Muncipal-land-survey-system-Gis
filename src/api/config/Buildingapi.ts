@@ -1,5 +1,6 @@
 import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
 import type { Feature } from '../../components/types';
+import type { UiLanguageCode } from './multilangapi';
 
 export interface BuildingGeometry {
   type: 'Polygon';
@@ -108,13 +109,17 @@ export const getBuildingsWithStatusNew = async (): Promise<BuildingResponse[]> =
   return await response.json();
 };
 
-export const getBuildingById = async (bldId: string): Promise<BuildingDetailsResponse> => {
+export const getBuildingById = async (
+  bldId: string,
+  language?: UiLanguageCode
+): Promise<BuildingDetailsResponse> => {
   const url = `${API_BASE_URL}/api/buildings/${encodeURIComponent(bldId)}`;
 
   const response = await fetch(url, {
     method: 'GET',
     headers: {
       accept: '*/*',
+      ...(language ? { 'Accept-Language': language } : {}),
       ...getAuthHeaders(),
     },
   });
@@ -196,13 +201,17 @@ export interface PortionByBuildingItem {
  * GET /api/portions/building/{buildingId}
  * Used in Property Details modal to show Portion List for a building.
  */
-export const getPortionsByBuildingId = async (buildingId: string): Promise<PortionByBuildingItem[]> => {
+export const getPortionsByBuildingId = async (
+  buildingId: string,
+  language?: UiLanguageCode
+): Promise<PortionByBuildingItem[]> => {
   const url = `${API_BASE_URL}/api/portions/building/${encodeURIComponent(buildingId)}`;
 
   const response = await fetch(url, {
     method: 'GET',
     headers: {
       accept: '*/*',
+      ...(language ? { 'Accept-Language': language } : {}),
       ...getAuthHeaders(),
     },
   });

@@ -1,4 +1,5 @@
 import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
+import type { UiLanguageCode } from './multilangapi';
 
 /** GeoJSON Polygon: coordinates are [longitude, latitude] per ring; first ring = exterior, must be closed */
 export interface ParcelGeometry {
@@ -97,13 +98,17 @@ export const getParcelsWithStatusNew = async (): Promise<ParcelResponse[]> => {
 };
 
 /** GET /api/parcels/{parcelId} - fetch single parcel details by ID (e.g. PA00014) */
-export const getParcelById = async (parcelId: string): Promise<ParcelResponse> => {
+export const getParcelById = async (
+  parcelId: string,
+  language?: UiLanguageCode
+): Promise<ParcelResponse> => {
   const url = `${API_BASE_URL}/api/parcels/${encodeURIComponent(parcelId)}`;
 
   const response = await fetch(url, {
     method: 'GET',
     headers: {
       accept: '*/*',
+      ...(language ? { 'Accept-Language': language } : {}),
       ...getAuthHeaders(),
     },
   });

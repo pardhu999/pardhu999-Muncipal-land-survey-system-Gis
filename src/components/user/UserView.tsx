@@ -58,7 +58,135 @@ export interface UserRow {
 
 const ROLES = [...ROLES_LIST];
 
-export default function UserView() {
+type UserViewProps = {
+  uiLabels?: Record<string, string>;
+  uiLanguage?: 'en' | 'hi' | 'te' | 'ta';
+};
+
+export default function UserView({ uiLabels: propUiLabels, uiLanguage: propUiLanguage }: UserViewProps) {
+  const getStoredUiLabels = () => {
+    if (typeof window === 'undefined') return {};
+    const raw = localStorage.getItem('gis_ui_labels');
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      return parsed ?? {};
+    } catch {
+      return {};
+    }
+  };
+  const [resolvedUiLabels, setResolvedUiLabels] = useState<Record<string, string>>(() => propUiLabels ?? getStoredUiLabels());
+  const [currentUiLanguage, setCurrentUiLanguage] = useState<'en' | 'hi' | 'te' | 'ta'>(() => {
+    if (propUiLanguage) return propUiLanguage;
+    if (typeof window === 'undefined') return 'en';
+    const saved = localStorage.getItem('gis_ui_language');
+    return saved === 'hi' || saved === 'te' || saved === 'ta' || saved === 'en' ? saved : 'en';
+  });
+  useEffect(() => {
+    if (propUiLabels) {
+      setResolvedUiLabels(propUiLabels);
+      return;
+    }
+    setResolvedUiLabels(getStoredUiLabels());
+  }, [propUiLabels]);
+  useEffect(() => {
+    if (propUiLanguage) {
+      setCurrentUiLanguage(propUiLanguage);
+      return;
+    }
+    if (typeof window === 'undefined') return;
+    const saved = localStorage.getItem('gis_ui_language');
+    if (saved === 'hi' || saved === 'te' || saved === 'ta' || saved === 'en') {
+      setCurrentUiLanguage(saved);
+    }
+  }, [propUiLanguage]);
+  const t = (key: string, fallback: string) => resolvedUiLabels[key] || fallback;
+  const roleFallbackByLanguage: Record<string, Record<string, string>> = {
+    en: {
+      NONE: 'None',
+      ADMIN: 'ADMIN',
+      USER: 'USER',
+      MANAGER: 'MANAGER',
+      SUPERVISOR: 'SUPERVISOR',
+      FIELD_OFFICER: 'FIELD_OFFICER',
+    },
+    hi: {
+      NONE: 'कोई नहीं',
+      ADMIN: 'प्रशासक',
+      USER: 'उपयोगकर्ता',
+      MANAGER: 'प्रबंधक',
+      SUPERVISOR: 'पर्यवेक्षक',
+      FIELD_OFFICER: 'फील्ड अधिकारी',
+    },
+    te: {
+      NONE: 'ఏదీ లేదు',
+      ADMIN: 'నిర్వాహకుడు',
+      USER: 'వినియోగదారు',
+      MANAGER: 'మేనేజర్',
+      SUPERVISOR: 'సూపర్వైజర్',
+      FIELD_OFFICER: 'ఫీల్డ్ ఆఫీసర్',
+    },
+    ta: {
+      NONE: 'எதுவுமில்லை',
+      ADMIN: 'நிர்வாகி',
+      USER: 'பயனர்',
+      MANAGER: 'மேலாளர்',
+      SUPERVISOR: 'மேற்பார்வையாளர்',
+      FIELD_OFFICER: 'கள அதிகாரி',
+    },
+  };
+  const getRoleFallback = (normalizedRole: string): string => {
+    const byLanguage = roleFallbackByLanguage[currentUiLanguage] || roleFallbackByLanguage.en;
+    return byLanguage[normalizedRole] || normalizedRole;
+  };
+  const resolveLocalizedRoleLabel = (labelKey: string, normalizedRole: string): string => {
+    const fallback = getRoleFallback(normalizedRole);
+    const translated = t(labelKey, fallback);
+    const normalizedTranslated = (translated || '').trim().toUpperCase();
+    const roleTokens = new Set(['NONE', 'ADMIN', 'USER', 'MANAGER', 'SUPERVISOR', 'FIELD_OFFICER']);
+    // Guard against bad API mappings (e.g. MANAGER translated as "ADMIN").
+    if (
+      !translated ||
+      normalizedTranslated === labelKey ||
+      normalizedTranslated === normalizedRole ||
+      (roleTokens.has(normalizedTranslated) && normalizedTranslated !== normalizedRole)
+    ) {
+      return fallback;
+    }
+    return translated;
+  };
+  const getRoleLabel = (roleValue: string) => {
+    const normalized = (roleValue || '').trim().toUpperCase();
+    if (normalized === 'NONE') return resolveLocalizedRoleLabel('USER_ROLE_NONE', 'NONE');
+    if (normalized === 'ADMIN') return resolveLocalizedRoleLabel('USER_ADMIN', 'ADMIN');
+    if (normalized === 'USER') return resolveLocalizedRoleLabel('USER_USER', 'USER');
+    if (normalized === 'MANAGER') return resolveLocalizedRoleLabel('USER_MANAGER', 'MANAGER');
+    if (normalized === 'SUPERVISOR') return resolveLocalizedRoleLabel('USER_SUPERVISOR', 'SUPERVISOR');
+    if (normalized === 'FIELD_OFFICER') return resolveLocalizedRoleLabel('USER_FIELD_OFFICER', 'FIELD_OFFICER');
+    return roleValue;
+  };
+  const getCreatedByLabel = (createdByValue: string) => {
+    const normalized = (createdByValue || '').trim().toUpperCase();
+    if (!normalized || normalized === 'SYSTEM ADMINISTRATOR' || normalized === 'SYSTEM_ADMINISTRATOR') {
+      return resolveLocalizedRoleLabel('USER_ADMIN', 'ADMIN');
+    }
+    if (normalized === 'ADMIN') return resolveLocalizedRoleLabel('USER_ADMIN', 'ADMIN');
+    if (normalized === 'USER') return resolveLocalizedRoleLabel('USER_USER', 'USER');
+    if (normalized === 'MANAGER') return resolveLocalizedRoleLabel('USER_MANAGER', 'MANAGER');
+    if (normalized === 'SUPERVISOR') return resolveLocalizedRoleLabel('USER_SUPERVISOR', 'SUPERVISOR');
+    if (normalized === 'FIELD_OFFICER') return resolveLocalizedRoleLabel('USER_FIELD_OFFICER', 'FIELD_OFFICER');
+    return createdByValue;
+  };
+  const getDisplayNameLabel = (nameValue: string) => {
+    const normalized = (nameValue || '').trim().toUpperCase();
+    if (normalized === 'SYSTEM ADMINISTRATOR' || normalized === 'SYSTEM_ADMINISTRATOR') {
+      return t('USER_ADMIN', getRoleFallback('ADMIN'));
+    }
+    if (normalized === 'SYSTEM USER' || normalized === 'SYSTEM_USER') {
+      return t('USER_USER', getRoleFallback('USER'));
+    }
+    return nameValue;
+  };
   const [activeStatus, setActiveStatus] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [users, setUsers] = useState<UserRow[]>([]);
@@ -87,13 +215,20 @@ export default function UserView() {
 
   const sanitizeContactNo = (value: string) => value.replace(/\D/g, '').slice(0, 10);
   const isValidContactNo = (value: string) => /^\d{10}$/.test(value.trim());
+  const localeByLanguage: Record<'en' | 'hi' | 'te' | 'ta', string> = {
+    en: 'en-IN',
+    hi: 'hi-IN',
+    te: 'te-IN',
+    ta: 'ta-IN',
+  };
   const formatLogDateTime = (value: string | null): string => {
     if (!value) return '—';
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
-    return date.toLocaleString('en-IN', {
+    const shouldUseLongMonth = currentUiLanguage === 'te' || currentUiLanguage === 'ta';
+    return date.toLocaleString(localeByLanguage[currentUiLanguage], {
       day: '2-digit',
-      month: 'short',
+      month: shouldUseLongMonth ? 'long' : 'short',
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
@@ -120,10 +255,13 @@ export default function UserView() {
             ? new Date(item.createdAt).toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' })
             : '',
           createdBy: USER_VIEW.CREATED_BY_ADMIN,
+          status: item.enabled ?? false,
+          onlineStatus: '',
         }));
         setUsers(rows);
-      } catch {
+      } catch (err) {
         setUsers([]);
+        setUsersError(getFriendlyApiError(err, ERRORS.FAILED_TO_LOAD_USERS));
       } finally {
         setUsersLoading(false);
       }
@@ -217,8 +355,8 @@ export default function UserView() {
           role: created.role ?? role,
           emailId: trimmedEmailId,
           contactNo: created.contactNo ?? contactNo.trim(),
-          createdAt: created.createdAt ? new Date(created.createdAt).toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' }) : new Date().toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' }),
-          createdBy: USER_VIEW.CREATED_BY_ADMIN,
+          createdAt: created.createdAt ?? new Date().toISOString(),
+          createdBy: 'ADMIN',
           status: created.enabled ?? true,
           onlineStatus: '',
         },
@@ -254,6 +392,7 @@ export default function UserView() {
         USER_EXTENDED.NAME,
         USER_EXTENDED.USER_NAME,
         USER_EXTENDED.DEVICE_STATUS,
+        'IP Address',
         USER_EXTENDED.IMEI,
         USER_EXTENDED.LOGIN_TIME,
         USER_EXTENDED.LOGOUT_TIME,
@@ -286,9 +425,10 @@ export default function UserView() {
         if (result.status !== 'fulfilled') return;
         const { user, logs } = result.value;
         const sheetRows = logs.map((log) => [
-            user.name || '—',
+            (log.username ? log.username.split('@')[0] : '') || user.name || '—',
             log.username || user.userName || '—',
             log.deviceStatus || '—',
+            log.ipAddress || USER_EXTENDED.N_A,
             log.imeiNumber || USER_EXTENDED.N_A,
             formatLogDateTime(log.loginTime),
             log.logoutTime ? formatLogDateTime(log.logoutTime) : USER_VIEW.NOT_LOGGED_OUT_YET,
@@ -498,24 +638,24 @@ export default function UserView() {
       <div className="flex flex-wrap items-center justify-between gap-4 p-4 border-b border-slate-200 bg-white">
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-slate-600">{USER_VIEW.ACTIVE_STATUS_LABEL}</label>
+            <label className="text-xs font-medium text-slate-600">{t('USER_ACTIVE_STATUS', USER_VIEW.ACTIVE_STATUS_LABEL)}</label>
             <Select value={activeStatus} onValueChange={setActiveStatus}>
               <SelectTrigger className="w-[140px] h-9">
-                <SelectValue placeholder={PLACEHOLDERS.ALL} />
+                <SelectValue placeholder={t('COMMON_ALL', PLACEHOLDERS.ALL)} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">{USER_VIEW.ALL}</SelectItem>
-                <SelectItem value="active">{USER_VIEW.ACTIVE}</SelectItem>
-                <SelectItem value="inactive">{USER_VIEW.INACTIVE}</SelectItem>
+                <SelectItem value="all">{t('COMMON_ALL', USER_VIEW.ALL)}</SelectItem>
+                <SelectItem value="active">{t('COMMON_ACTIVE', USER_VIEW.ACTIVE)}</SelectItem>
+                <SelectItem value="inactive">{t('COMMON_INACTIVE', USER_VIEW.INACTIVE)}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-slate-600">{USER_VIEW.SMART_SEARCH_LABEL}</label>
+            <label className="text-xs font-medium text-slate-600">{t('USER_SMART_SEARCH', USER_VIEW.SMART_SEARCH_LABEL)}</label>
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <Input
-                placeholder={PLACEHOLDERS.SEARCH_USERNAME_EMAIL_NAME}
+                placeholder={t('USER_SEARCH_PLACEHOLDER', PLACEHOLDERS.SEARCH_USERNAME_EMAIL_NAME)}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 w-[200px] h-9"
@@ -532,10 +672,10 @@ export default function UserView() {
             disabled={exportingLogs}
           >
             <Download className="w-3.5 h-3.5 mr-1.5" />
-            {exportingLogs ? COMMON.EXPORTING : COMMON.EXPORT}
+            {exportingLogs ? t('COMMON_EXPORTING', COMMON.EXPORTING) : t('COMMON_EXPORT', COMMON.EXPORT)}
           </Button>
           <div className="text-sm text-slate-700">
-            <span className="font-medium">{USER.TITLE}</span>
+            <span className="font-medium">{t('USER_TITLE', USER.TITLE)}</span>
           </div>
           {canCreateUser && (
             <Button
@@ -567,23 +707,23 @@ export default function UserView() {
       >
         <DialogContent className="sm:max-w-lg rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
           <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
-          <DialogTitle className="text-lg font-semibold text-slate-800">{USER_VIEW.USER_ENTRY_TITLE}</DialogTitle>
+          <DialogTitle className="text-lg font-semibold text-slate-800">{t('USER_USER_ENTRY', USER_VIEW.USER_ENTRY_TITLE)}</DialogTitle>
           </DialogHeader>
           <div className="px-6 py-5">
             {/* Row 1: Full Name | Contact No. | Roles */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
               <div className="grid gap-2">
-                <Label htmlFor="fullName" className="text-sm font-medium text-slate-700">{USER_VIEW.FULL_NAME_LABEL}</Label>
+                <Label htmlFor="fullName" className="text-sm font-medium text-slate-700">{t('USER_FULL_NAME', USER_VIEW.FULL_NAME_LABEL)}</Label>
                 <Input
                   id="fullName"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder={PLACEHOLDERS.FULL_NAME}
+                  placeholder={t('PLACEHOLDERS_FULL_NAME', PLACEHOLDERS.FULL_NAME)}
                   className="h-9 border-slate-200"
                 />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="contactNo" className="text-sm font-medium text-slate-700">{USER_VIEW.CONTACT_NO_LABEL}</Label>
+                <Label htmlFor="contactNo" className="text-sm font-medium text-slate-700">{t('USER_CONTACT_NO', USER_VIEW.CONTACT_NO_LABEL)}</Label>
                 <Input
                   id="contactNo"
                   value={contactNo}
@@ -592,7 +732,7 @@ export default function UserView() {
                     setContactNo(next);
                     if (userContactError && next.trim()) setUserContactError(null);
                   }}
-                  placeholder={PLACEHOLDERS.CONTACT_NO}
+                  placeholder={t('PLACEHOLDERS_CONTACT_NO', PLACEHOLDERS.CONTACT_NO)}
                   className="h-9 border-slate-200"
                 />
                 {userContactError && (
@@ -602,42 +742,42 @@ export default function UserView() {
                 )}
               </div>
               <div className="grid gap-2">
-                <Label className="text-sm font-medium text-slate-700">{USER_VIEW.ROLES_LABEL}</Label>
+                <Label className="text-sm font-medium text-slate-700">{t('USER_ROLES', USER_VIEW.ROLES_LABEL)}</Label>
                 <Select value={role} onValueChange={setRole}>
                   <SelectTrigger className="h-9 border-slate-200">
-                    <SelectValue placeholder={PLACEHOLDERS.NONE} />
+                    <SelectValue placeholder={t('PLACEHOLDERS_NONE', PLACEHOLDERS.NONE)} />
                   </SelectTrigger>
                   <SelectContent>
                     {ROLES.map((r) => (
-                      <SelectItem key={r} value={r}>{r}</SelectItem>
+                      <SelectItem key={r} value={r}>{getRoleLabel(r)}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
             </div>
-            {/* Row 2: Password */}
+            {/* Row 2: Email Id (full width) */}
             <div className="grid gap-2 mb-4">
-              <Label htmlFor="password" className="text-sm font-medium text-slate-700">{USER_VIEW.PASSWORD_LABEL}</Label>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={PLACEHOLDERS.PASSWORD}
-                className="h-9 border-slate-200"
-                autoComplete="new-password"
-              />
-            </div>
-            {/* Row 3: Email Id (full width) */}
-            <div className="grid gap-2">
-              <Label htmlFor="emailId" className="text-sm font-medium text-slate-700">{USER_VIEW.EMAIL_ID_LABEL}</Label>
+              <Label htmlFor="emailId" className="text-sm font-medium text-slate-700">{t('USER_EMAIL_ID', USER_VIEW.EMAIL_ID_LABEL)}</Label>
               <Input
                 id="emailId"
                 type="email"
                 value={emailId}
                 onChange={(e) => setEmailId(e.target.value)}
-                placeholder={PLACEHOLDERS.EMAIL_ID}
+                placeholder={t('PLACEHOLDERS_EMAIL_ID', PLACEHOLDERS.EMAIL_ID)}
                 className="h-9 border-slate-200"
+              />
+            </div>
+            {/* Row 3: Password */}
+            <div className="grid gap-2">
+              <Label htmlFor="password" className="text-sm font-medium text-slate-700">{t('USER_PASSWORD', USER_VIEW.PASSWORD_LABEL)}</Label>
+              <Input
+                id="password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={t('PLACEHOLDERS_PASSWORD', PLACEHOLDERS.PASSWORD)}
+                className="h-9 border-slate-200"
+                autoComplete="new-password"
               />
             </div>
             {userCreateError && (
@@ -646,7 +786,7 @@ export default function UserView() {
           </div>
           <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex-row gap-2 justify-end">
             <Button type="button" variant="destructive" onClick={resetUserEntryForm} className="bg-red-600 hover:bg-red-700 text-white" disabled={userCreateLoading}>
-              {USER_VIEW.RESET}
+              {t('COMMON_RESET', USER_VIEW.RESET)}
             </Button>
             <Button
               type="button"
@@ -655,7 +795,7 @@ export default function UserView() {
               disabled={userCreateLoading}
               className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
             >
-              {userCreateLoading ? COMMON.SAVING : COMMON.SAVE_AND_CLOSE}
+              {userCreateLoading ? t('COMMON_SAVING', COMMON.SAVING) : t('COMMON_SAVE_AND_CLOSE', COMMON.SAVE_AND_CLOSE)}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -709,7 +849,7 @@ export default function UserView() {
                   </SelectTrigger>
                   <SelectContent>
                     {[USER_VIEW.ROLE_ADMIN, USER_VIEW.ROLE_MANAGER, USER_VIEW.ROLE_SUPERVISOR, USER_VIEW.ROLE_FIELD_OFFICER].map((r) => (
-                      <SelectItem key={r} value={r}>{r}</SelectItem>
+                      <SelectItem key={r} value={r}>{getRoleLabel(r)}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -815,7 +955,7 @@ export default function UserView() {
       >
         <DialogContent className="sm:max-w-2xl rounded-lg border border-slate-200 bg-white shadow-xl p-0 gap-0 overflow-hidden">
           <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
-            <DialogTitle className="text-lg font-semibold text-slate-800">{USER_EXTENDED.USER_LOGIN_LOGS}</DialogTitle>
+            <DialogTitle className="text-lg font-semibold text-slate-800">{t('USER_USER_LOGIN_LOGS', USER_EXTENDED.USER_LOGIN_LOGS)}</DialogTitle>
             {selectedLogsUser && (
               <p className="text-sm text-slate-500">
                 {selectedLogsUser.name} ({selectedLogsUser.emailId || selectedLogsUser.userName})
@@ -825,7 +965,7 @@ export default function UserView() {
           <div className="px-6 py-5 max-h-[70vh] overflow-y-auto">
             {userLogsLoading ? (
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-600">
-                Loading user login logs...
+                {t('USER_LOADING_LOGIN_LOGS', USER_EXTENDED.LOADING_LOGIN_LOGS)}
               </div>
             ) : userLogsError ? (
               <div className="rounded-lg border border-red-200 bg-red-50 p-8 text-center text-sm text-red-600">
@@ -848,23 +988,27 @@ export default function UserView() {
                               {isLoggedOut ? <LogOut className="h-5 w-5" /> : <LogIn className="h-5 w-5" />}
                             </div>
                             <div className="space-y-1">
-                              <p className="text-base font-semibold text-slate-800">{USER_EXTENDED.LOGIN_ACTIVITY}</p>
+                              <p className="text-base font-semibold text-slate-800">{t('USER_LOGIN_ACTIVITY', USER_EXTENDED.LOGIN_ACTIVITY)}</p>
                               <div className="grid gap-1 text-sm text-slate-700">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-medium text-slate-500">{USER_TABLE.NAME}</span>
-                                  <span>{selectedLogsUser?.name || '—'}</span>
+                                  <span className="text-xs font-medium text-slate-500">{t('USER_NAME', USER_TABLE.NAME)}</span>
+                                  <span>{(log.username ? log.username.split('@')[0] : '') || selectedLogsUser?.name || '—'}</span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-medium text-slate-500">{USER_TABLE.USER_NAME}</span>
+                                  <span className="text-xs font-medium text-slate-500">{t('USER_USER_NAME', USER_TABLE.USER_NAME)}</span>
                                   <span>{log.username || '—'}</span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-medium text-slate-500">{USER_EXTENDED.DEVICE_STATUS}</span>
+                                  <span className="text-xs font-medium text-slate-500">{t('USER_DEVICE_STATUS', USER_EXTENDED.DEVICE_STATUS)}</span>
                                   <span>{log.deviceStatus || '—'}</span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-medium text-slate-500">{USER_EXTENDED.IMEI}</span>
-                                  <span>{log.imeiNumber || USER_EXTENDED.N_A}</span>
+                                  <span className="text-xs font-medium text-slate-500">IP Address</span>
+                                  <span>{log.ipAddress || t('COMMON_N_A', USER_EXTENDED.N_A)}</span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-medium text-slate-500">{t('USER_IMEI', USER_EXTENDED.IMEI)}</span>
+                                  <span>{log.imeiNumber || t('COMMON_N_A', USER_EXTENDED.N_A)}</span>
                                 </div>
                               </div>
                             </div>
@@ -873,12 +1017,12 @@ export default function UserView() {
                           <div className="grid gap-2 text-sm text-slate-700 sm:min-w-[260px]">
                             <div className="flex items-center gap-2">
                               <Clock3 className="h-4 w-4 text-slate-400" />
-                              <span className="text-xs font-medium text-slate-500">{USER_EXTENDED.LOGIN_TIME}</span>
+                              <span className="text-xs font-medium text-slate-500">{t('USER_LOGIN_TIME', USER_EXTENDED.LOGIN_TIME)}</span>
                               <span>{formatLogDateTime(log.loginTime)}</span>
                             </div>
                             <div className="flex items-center gap-2">
                               <Clock3 className="h-4 w-4 text-slate-400" />
-                              <span className="text-xs font-medium text-slate-500">{USER_EXTENDED.LOGOUT_TIME}</span>
+                              <span className="text-xs font-medium text-slate-500">{t('USER_LOGOUT_TIME', USER_EXTENDED.LOGOUT_TIME)}</span>
                               <span>{formatLogDateTime(log.logoutTime)}</span>
                             </div>
                           </div>
@@ -891,9 +1035,9 @@ export default function UserView() {
             ) : (
               <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
                 <ClipboardList className="mx-auto mb-3 h-10 w-10 text-slate-400" />
-                <p className="text-sm font-medium text-slate-700">{USER_EXTENDED.NO_LOGIN_LOGS}</p>
+                <p className="text-sm font-medium text-slate-700">{t('USER_NO_LOGIN_LOGS', USER_EXTENDED.NO_LOGIN_LOGS)}</p>
                 <p className="mt-1 text-sm text-slate-500">
-                  {USER_EXTENDED.LOGIN_LOGS_DESC}
+                  {t('USER_LOGIN_LOGS_DESC', USER_EXTENDED.LOGIN_LOGS_DESC)}
                 </p>
               </div>
             )}
@@ -905,7 +1049,7 @@ export default function UserView() {
               className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
               onClick={() => setSelectedLogsUser(null)}
             >
-              Close
+              {t('COMMON_CLOSE', COMMON.CLOSE)}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -917,23 +1061,23 @@ export default function UserView() {
           <Table>
             <TableHeader>
               <TableRow className="bg-slate-50 hover:bg-slate-50">
-                <TableHead className="font-medium text-slate-700">{USER_TABLE.NAME}</TableHead>
-                <TableHead className="font-medium text-slate-700">{USER_TABLE.USER_NAME}</TableHead>
-                <TableHead className="font-medium text-slate-700">{USER_TABLE.ROLE}</TableHead>
-                <TableHead className="font-medium text-slate-700">{USER_TABLE.EMAIL_ID}</TableHead>
-                <TableHead className="font-medium text-slate-700">{USER_TABLE.CONTACT_NO}</TableHead>
-                <TableHead className="font-medium text-slate-700">{USER_TABLE.CREATED_AT}</TableHead>
-                <TableHead className="font-medium text-slate-700">{USER_TABLE.CREATED_BY}</TableHead>
-                <TableHead className="font-medium text-slate-700">{COMMON.STATUS}</TableHead>
-                <TableHead className="font-medium text-slate-700">{USER_TABLE.ONLINE_STATUS}</TableHead>
-                <TableHead className="font-medium text-slate-700 text-right">{USER_TABLE.ACTION}</TableHead>
+                <TableHead className="font-medium text-slate-700">{t('USER_FULL_NAME', USER_TABLE.NAME)}</TableHead>
+                <TableHead className="font-medium text-slate-700">{t('USER_USER_NAME', USER_TABLE.USER_NAME)}</TableHead>
+                <TableHead className="font-medium text-slate-700">{t('USER_ROLES', USER_TABLE.ROLE)}</TableHead>
+                <TableHead className="font-medium text-slate-700">{t('FORM_EMAIL_ID', USER_TABLE.EMAIL_ID)}</TableHead>
+                <TableHead className="font-medium text-slate-700">{t('USER_CONTACT_NO', USER_TABLE.CONTACT_NO)}</TableHead>
+                <TableHead className="font-medium text-slate-700">{t('USER_CREATED_AT', USER_TABLE.CREATED_AT)}</TableHead>
+                <TableHead className="font-medium text-slate-700">{t('USER_CREATED_BY', USER_TABLE.CREATED_BY)}</TableHead>
+                <TableHead className="font-medium text-slate-700">{t('COMMON_STATUS', COMMON.STATUS)}</TableHead>
+                <TableHead className="font-medium text-slate-700">{t('USER_ONLINE_STATUS', USER_TABLE.ONLINE_STATUS)}</TableHead>
+                <TableHead className="font-medium text-slate-700 text-right">{t('COMMON_ACTIONS', USER_TABLE.ACTION)}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {usersLoading ? (
                 <TableRow>
                   <TableCell colSpan={10} className="text-center text-slate-500 py-8">
-                    Loading users...
+                    {t('COMMON_LOADING', 'Loading users...')}
                   </TableCell>
                 </TableRow>
               ) : usersError ? (
@@ -945,19 +1089,19 @@ export default function UserView() {
               ) : filteredUsers.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={10} className="text-center text-slate-500 py-8">
-                    No users to display. Add a user with the + button.
+                    {t('ERRORS_NO_DATA', 'No users to display. Add a user with the + button.')}
                   </TableCell>
                 </TableRow>
               ) : (
               filteredUsers.map((row) => (
                 <TableRow key={row.id} className="hover:bg-slate-50/80">
-                  <TableCell className="text-slate-800">{row.name}</TableCell>
+                  <TableCell className="text-slate-800">{getDisplayNameLabel(row.name)}</TableCell>
                   <TableCell className="text-slate-800">{row.userName}</TableCell>
-                  <TableCell className="text-slate-800">{row.role}</TableCell>
+                  <TableCell className="text-slate-800">{getRoleLabel(row.role)}</TableCell>
                   <TableCell className="text-slate-600">{row.emailId || '—'}</TableCell>
                   <TableCell className="text-slate-800">{row.contactNo}</TableCell>
-                  <TableCell className="text-slate-600">{row.createdAt}</TableCell>
-                  <TableCell className="text-slate-600">{row.createdBy}</TableCell>
+                  <TableCell className="text-slate-600">{formatLogDateTime(row.createdAt)}</TableCell>
+                  <TableCell className="text-slate-600">{getCreatedByLabel(row.createdBy)}</TableCell>
                   <TableCell>
                     <Checkbox
                       checked={row.status}

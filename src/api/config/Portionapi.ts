@@ -1,4 +1,5 @@
 import { API_BASE_URL, getAuthHeaders } from '../../constants/api';
+import type { UiLanguageCode } from './multilangapi';
 
 export interface PortionPayload {
   pclId: string;
@@ -49,7 +50,8 @@ export type PortionDetailsResponse = PortionPayload & { portionId: string } & Re
  */
 export const getPortionsByFloor = async (
   bldId: string,
-  floor: string
+  floor: string,
+  language?: UiLanguageCode
 ): Promise<PortionDetailsResponse[]> => {
   const url = `${API_BASE_URL}/api/portions/floor/${encodeURIComponent(floor)}?bldId=${encodeURIComponent(bldId)}`;
 
@@ -57,6 +59,7 @@ export const getPortionsByFloor = async (
     method: 'GET',
     headers: {
       accept: '*/*',
+      ...(language ? { 'Accept-Language': language } : {}),
       ...getAuthHeaders(),
     },
   });

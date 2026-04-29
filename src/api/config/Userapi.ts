@@ -24,6 +24,9 @@ export interface UserApiItem {
   fullName: string;
   contactNo: string | null;
   role: string;
+  createdBy?: string | null;
+  createdByName?: string | null;
+  createdByRole?: string | null;
   enabled: boolean;
   createdAt: string;
   updatedAt: string;
