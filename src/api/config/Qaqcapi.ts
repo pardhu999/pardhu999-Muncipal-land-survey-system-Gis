@@ -258,7 +258,9 @@ export const getQaqcSpatialPoints = async (): Promise<QaqcSpatialPointItem[]> =>
  * GET /api/spatial/polygons
  * Used in QA/QC Polygon tab (independent from Record Status filter).
  */
-export const getQaqcSpatialPolygons = async (): Promise<QaqcSpatialPolygonItem[]> => {
+export const getQaqcSpatialPolygons = async (
+  language: UiLanguageCode = 'en'
+): Promise<QaqcSpatialPolygonItem[]> => {
   const url = `${API_BASE_URL}/api/spatial/polygons`;
 
   let response: Response;
@@ -267,6 +269,7 @@ export const getQaqcSpatialPolygons = async (): Promise<QaqcSpatialPolygonItem[]
       method: 'GET',
       headers: {
         accept: '*/*',
+        'Accept-Language': language,
         ...getAuthHeaders(),
       },
     });

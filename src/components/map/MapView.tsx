@@ -497,44 +497,44 @@ export default function MapView({
   const [spatialPolygonAnchorLatLng, setSpatialPolygonAnchorLatLng] = useState<[number, number] | null>(null);
   const [spatialPolygonPopupPx, setSpatialPolygonPopupPx] = useState<{ x: number; y: number } | null>(null);
 
-  const loadSpecialPoints = useCallback(async () => {
-    if (specialPointItems.length > 0 || spatialFeatureLoading.point) return;
+  const loadSpecialPoints = useCallback(async (forceReload = false) => {
+    if (!forceReload && (specialPointItems.length > 0 || spatialFeatureLoading.point)) return;
     setSpatialFeatureLoading((prev) => ({ ...prev, point: true }));
     try {
-      const items = await getSpatialPoints();
+      const items = await getSpatialPoints(effectiveUiLanguage);
       setSpecialPointItems(items);
     } catch (err) {
       toast.error(getFriendlyApiError(err, TOAST.UNABLE_TO_LOAD_SPECIAL_FEATURES));
     } finally {
       setSpatialFeatureLoading((prev) => ({ ...prev, point: false }));
     }
-  }, [specialPointItems.length, spatialFeatureLoading.point]);
+  }, [effectiveUiLanguage, specialPointItems.length, spatialFeatureLoading.point]);
 
-  const loadSpecialLines = useCallback(async () => {
-    if (specialLineItems.length > 0 || spatialFeatureLoading.line) return;
+  const loadSpecialLines = useCallback(async (forceReload = false) => {
+    if (!forceReload && (specialLineItems.length > 0 || spatialFeatureLoading.line)) return;
     setSpatialFeatureLoading((prev) => ({ ...prev, line: true }));
     try {
-      const items = await getSpatialLines();
+      const items = await getSpatialLines(effectiveUiLanguage);
       setSpecialLineItems(items);
     } catch (err) {
       toast.error(getFriendlyApiError(err, TOAST.UNABLE_TO_LOAD_SPECIAL_FEATURES));
     } finally {
       setSpatialFeatureLoading((prev) => ({ ...prev, line: false }));
     }
-  }, [specialLineItems.length, spatialFeatureLoading.line]);
+  }, [effectiveUiLanguage, specialLineItems.length, spatialFeatureLoading.line]);
 
-  const loadSpecialPolygons = useCallback(async () => {
-    if (specialPolygonItems.length > 0 || spatialFeatureLoading.polygon) return;
+  const loadSpecialPolygons = useCallback(async (forceReload = false) => {
+    if (!forceReload && (specialPolygonItems.length > 0 || spatialFeatureLoading.polygon)) return;
     setSpatialFeatureLoading((prev) => ({ ...prev, polygon: true }));
     try {
-      const items = await getSpatialPolygons();
+      const items = await getSpatialPolygons(effectiveUiLanguage);
       setSpecialPolygonItems(items);
     } catch (err) {
       toast.error(getFriendlyApiError(err, TOAST.UNABLE_TO_LOAD_SPECIAL_FEATURES));
     } finally {
       setSpatialFeatureLoading((prev) => ({ ...prev, polygon: false }));
     }
-  }, [specialPolygonItems.length, spatialFeatureLoading.polygon]);
+  }, [effectiveUiLanguage, specialPolygonItems.length, spatialFeatureLoading.polygon]);
 
   const handleSpecialFeatureToggle = (mode: 'point' | 'line' | 'polygon') => {
     setSpecialFeatureModes((prev) => {
@@ -588,7 +588,7 @@ export default function MapView({
     }
     setIsSpatialPointDetailsLoading(true);
     try {
-      const latest = await getSpatialPointById(pointId);
+      const latest = await getSpatialPointById(pointId, effectiveUiLanguage);
       setClickedSpatialPoint(latest);
     } catch (err) {
       if (fallbackItem) {
@@ -598,7 +598,7 @@ export default function MapView({
     } finally {
       setIsSpatialPointDetailsLoading(false);
     }
-  }, []);
+  }, [effectiveUiLanguage]);
 
   const handleSpatialLineSelect = useCallback(async (lineId: number, fallbackItem?: SpatialLineItem) => {
     if (fallbackItem) {
@@ -606,7 +606,7 @@ export default function MapView({
     }
     setIsSpatialLineDetailsLoading(true);
     try {
-      const latest = await getSpatialLineById(lineId);
+      const latest = await getSpatialLineById(lineId, effectiveUiLanguage);
       setClickedSpatialLine(latest);
     } catch (err) {
       if (fallbackItem) {
@@ -616,7 +616,7 @@ export default function MapView({
     } finally {
       setIsSpatialLineDetailsLoading(false);
     }
-  }, []);
+  }, [effectiveUiLanguage]);
 
   const handleSpatialPolygonSelect = useCallback(async (polygonId: number, fallbackItem?: SpatialPolygonItem) => {
     if (fallbackItem) {
@@ -624,7 +624,7 @@ export default function MapView({
     }
     setIsSpatialPolygonDetailsLoading(true);
     try {
-      const latest = await getSpatialPolygonById(polygonId);
+      const latest = await getSpatialPolygonById(polygonId, effectiveUiLanguage);
       setClickedSpatialPolygon(latest);
     } catch (err) {
       if (fallbackItem) {
@@ -634,7 +634,7 @@ export default function MapView({
     } finally {
       setIsSpatialPolygonDetailsLoading(false);
     }
-  }, []);
+  }, [effectiveUiLanguage]);
 
   const handleUpdateSpatialPoint = async () => {
     if (!clickedSpatialPoint || !editingSpatialPoint) return;
@@ -1777,6 +1777,63 @@ export default function MapView({
     }
     handleLoadWards({ autoSelectFirstWard: true });
   }, [effectiveUiLanguage]);
+
+  // Keep polygon labels/details in sync with the selected UI language.
+  useEffect(() => {
+    if (!specialFeatureModes.polygon) return;
+    void loadSpecialPolygons(true);
+  }, [effectiveUiLanguage, loadSpecialPolygons, specialFeatureModes.polygon]);
+
+  // Keep point labels/details in sync with the selected UI language.
+  useEffect(() => {
+    if (!specialFeatureModes.point) return;
+    void loadSpecialPoints(true);
+  }, [effectiveUiLanguage, loadSpecialPoints, specialFeatureModes.point]);
+
+  // Keep line labels/details in sync with the selected UI language.
+  useEffect(() => {
+    if (!specialFeatureModes.line) return;
+    void loadSpecialLines(true);
+  }, [effectiveUiLanguage, loadSpecialLines, specialFeatureModes.line]);
+
+  // Refresh selected point details when language changes (so fieldName/description match).
+  useEffect(() => {
+    if (!infoMode || !specialFeatureModes.point || !clickedSpatialPoint) return;
+    void (async () => {
+      try {
+        const latest = await getSpatialPointById(clickedSpatialPoint.id, effectiveUiLanguage);
+        setClickedSpatialPoint(latest);
+      } catch {
+        // Keep old details if refresh fails.
+      }
+    })();
+  }, [effectiveUiLanguage, infoMode, specialFeatureModes.point, clickedSpatialPoint?.id]);
+
+  // Refresh selected line details when language changes (so fieldName/description match).
+  useEffect(() => {
+    if (!infoMode || !specialFeatureModes.line || !clickedSpatialLine) return;
+    void (async () => {
+      try {
+        const latest = await getSpatialLineById(clickedSpatialLine.id, effectiveUiLanguage);
+        setClickedSpatialLine(latest);
+      } catch {
+        // Keep old details if refresh fails.
+      }
+    })();
+  }, [effectiveUiLanguage, infoMode, specialFeatureModes.line, clickedSpatialLine?.id]);
+
+  // Refresh selected polygon details when language changes (so fieldName/description match).
+  useEffect(() => {
+    if (!infoMode || !specialFeatureModes.polygon || !clickedSpatialPolygon) return;
+    void (async () => {
+      try {
+        const latest = await getSpatialPolygonById(clickedSpatialPolygon.id, effectiveUiLanguage);
+        setClickedSpatialPolygon(latest);
+      } catch {
+        // Keep old details if refresh fails.
+      }
+    })();
+  }, [effectiveUiLanguage, infoMode, specialFeatureModes.polygon, clickedSpatialPolygon?.id]);
 
   // Fetch open land features independently — not tied to ward selection
   useEffect(() => {

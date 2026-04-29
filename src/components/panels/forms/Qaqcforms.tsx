@@ -23,7 +23,6 @@ import { Feature } from '../../types';
 import {
   getQaqcParcelsByStatus,
   getQaqcBuildingsByStatus,
-  getQaqcSpatialPoints,
   getQaqcSpatialPolygons,
   updateQaqcParcelStatus,
   updateQaqcBuildingStatus,
@@ -34,7 +33,7 @@ import {
   type QaqcUpdateStatus,
 } from '../../../api/config/Qaqcapi';
 import { getPortionsByStatus, type PortionQaqcStatus } from '../../../api/config/Qaqcapi';
-import { getSpatialLines, type SpatialLineItem } from '../../../api/config/specialfeaturesapi';
+import { getSpatialLines, getSpatialPoints, type SpatialLineItem } from '../../../api/config/specialfeaturesapi';
 import type { UiLanguageCode } from '../../../api/config/multilangapi';
 import { QAQC_FORMS, COMMON, ERRORS, NOTIFICATIONS, DASHBOARD_CHARTS, A11Y, QAQC_TABLE, QAQC_TABLE_HEADERS } from '../../../constants/strings';
 
@@ -122,6 +121,7 @@ export default function Qaqcforms({
   const portionStatus = status as PortionQaqcStatus;
 
   useEffect(() => {
+    if (dataTab !== 'parcel') return;
     let cancelled = false;
     setParcelError(null);
     setParcelLoading(true);
@@ -139,9 +139,10 @@ export default function Qaqcforms({
       if (!cancelled) setParcelLoading(false);
     });
     return () => { cancelled = true; };
-  }, [apiStatus, effectiveUiLanguage]);
+  }, [apiStatus, effectiveUiLanguage, dataTab]);
 
   useEffect(() => {
+    if (dataTab !== 'building') return;
     let cancelled = false;
     setBuildingError(null);
     setBuildingLoading(true);
@@ -159,9 +160,10 @@ export default function Qaqcforms({
       if (!cancelled) setBuildingLoading(false);
     });
     return () => { cancelled = true; };
-  }, [apiStatus, effectiveUiLanguage]);
+  }, [apiStatus, effectiveUiLanguage, dataTab]);
 
   useEffect(() => {
+    if (dataTab !== 'ptin') return;
     let cancelled = false;
     setPortionError(null);
     setPortionLoading(true);
@@ -186,15 +188,15 @@ export default function Qaqcforms({
       if (!cancelled) setPortionLoading(false);
     });
     return () => { cancelled = true; };
-  }, [portionStatus, effectiveUiLanguage]);
+  }, [portionStatus, effectiveUiLanguage, dataTab]);
 
   const {
     data: pointRows = [],
     isLoading: pointLoading,
     error: pointQueryError,
   } = useQuery<QaqcSpatialPointItem[]>({
-    queryKey: ['qaqc', 'spatial-points'],
-    queryFn: getQaqcSpatialPoints,
+    queryKey: ['qaqc', 'spatial-points', effectiveUiLanguage],
+    queryFn: () => getSpatialPoints(effectiveUiLanguage),
     enabled: dataTab === 'point',
   });
 
@@ -203,8 +205,8 @@ export default function Qaqcforms({
     isLoading: lineLoading,
     error: lineQueryError,
   } = useQuery<SpatialLineItem[]>({
-    queryKey: ['qaqc', 'spatial-lines'],
-    queryFn: getSpatialLines,
+    queryKey: ['qaqc', 'spatial-lines', effectiveUiLanguage],
+    queryFn: () => getSpatialLines(effectiveUiLanguage),
     enabled: dataTab === 'line',
   });
 
@@ -213,8 +215,8 @@ export default function Qaqcforms({
     isLoading: polygonLoading,
     error: polygonQueryError,
   } = useQuery<QaqcSpatialPolygonItem[]>({
-    queryKey: ['qaqc', 'spatial-polygons'],
-    queryFn: getQaqcSpatialPolygons,
+    queryKey: ['qaqc', 'spatial-polygons', effectiveUiLanguage],
+    queryFn: () => getQaqcSpatialPolygons(effectiveUiLanguage),
     enabled: dataTab === 'polygon',
   });
 
@@ -1390,19 +1392,21 @@ export default function Qaqcforms({
       <div className="shrink-0 flex flex-wrap items-center gap-3 px-4 py-3 bg-white border-b border-slate-200">
         {dataTab !== 'line' && dataTab !== 'point' && dataTab !== 'polygon' && (
           <div className="flex items-center gap-2">
-            <Label className="text-xs text-slate-600 whitespace-nowrap">{QAQC_FORMS.RECORD_STATUS}</Label>
+            <Label className="text-xs text-slate-600 whitespace-nowrap">
+              {t('QAQC_FORMS_RECORD_STATUS', QAQC_FORMS.RECORD_STATUS)}
+            </Label>
             <Select value={status} onValueChange={setStatus}>
               <SelectTrigger className="h-8 w-32 text-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {/* "All" means no filter (calls API without status param) */}
-                <SelectItem value="ALL">{QAQC_FORMS.ALL}</SelectItem>
-                <SelectItem value="ACTIVE">{QAQC_FORMS.ACTIVE}</SelectItem>
-                <SelectItem value="INACTIVE">{QAQC_FORMS.INACTIVE}</SelectItem>
-                <SelectItem value="PENDING">{QAQC_FORMS.PENDING}</SelectItem>
-                <SelectItem value="COMPLETED">{QAQC_FORMS.COMPLETED}</SelectItem>
-                <SelectItem value="REJECTED">{QAQC_FORMS.REJECTED}</SelectItem>
+                <SelectItem value="ALL">{t('QAQC_FORMS_ALL', QAQC_FORMS.ALL)}</SelectItem>
+                <SelectItem value="ACTIVE">{t('QAQC_FORMS_ACTIVE', QAQC_FORMS.ACTIVE)}</SelectItem>
+                <SelectItem value="INACTIVE">{t('QAQC_FORMS_INACTIVE', QAQC_FORMS.INACTIVE)}</SelectItem>
+                <SelectItem value="PENDING">{t('QAQC_FORMS_PENDING', QAQC_FORMS.PENDING)}</SelectItem>
+                <SelectItem value="COMPLETED">{t('QAQC_FORMS_COMPLETED', QAQC_FORMS.COMPLETED)}</SelectItem>
+                <SelectItem value="REJECTED">{t('QAQC_FORMS_REJECTED', QAQC_FORMS.REJECTED)}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -1414,12 +1418,12 @@ export default function Qaqcforms({
         <Tabs value={dataTab} onValueChange={(v) => setDataTab(v as typeof dataTab)} className="w-full">
           <div className="px-4 pt-3 pb-2 flex flex-wrap items-center justify-between gap-2">
             <TabsList className="h-9">
-              <TabsTrigger value="parcel" className="text-xs">{QAQC_FORMS.PARCEL_TAB}</TabsTrigger>
-              <TabsTrigger value="building" className="text-xs">{QAQC_FORMS.BUILDING_TAB}</TabsTrigger>
-              <TabsTrigger value="ptin" className="text-xs">{QAQC_FORMS.PTIN_TAB}</TabsTrigger>
-              <TabsTrigger value="point" className="text-xs">{QAQC_FORMS.POINT_TAB}</TabsTrigger>
-              <TabsTrigger value="line" className="text-xs">{QAQC_FORMS.LINE_TAB}</TabsTrigger>
-              <TabsTrigger value="polygon" className="text-xs">{QAQC_FORMS.POLYGON_TAB}</TabsTrigger>
+              <TabsTrigger value="parcel" className="text-xs">{t('QAQC_FORMS_PARCEL_TAB', QAQC_FORMS.PARCEL_TAB)}</TabsTrigger>
+              <TabsTrigger value="building" className="text-xs">{t('QAQC_FORMS_BUILDING_TAB', QAQC_FORMS.BUILDING_TAB)}</TabsTrigger>
+              <TabsTrigger value="ptin" className="text-xs">{t('QAQC_FORMS_PTIN_TAB', QAQC_FORMS.PTIN_TAB)}</TabsTrigger>
+              <TabsTrigger value="point" className="text-xs">{t('QAQC_FORMS_POINT_TAB', QAQC_FORMS.POINT_TAB)}</TabsTrigger>
+              <TabsTrigger value="line" className="text-xs">{t('QAQC_FORMS_LINE_TAB', QAQC_FORMS.LINE_TAB)}</TabsTrigger>
+              <TabsTrigger value="polygon" className="text-xs">{t('QAQC_FORMS_POLYGON_TAB', QAQC_FORMS.POLYGON_TAB)}</TabsTrigger>
             </TabsList>
             {dataTab === 'parcel' && (
               <button
@@ -1454,7 +1458,7 @@ export default function Qaqcforms({
                 onClick={exportPointRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                {QAQC_FORMS.EXPORT_CSV}
+                {t('COMMON_EXPORT', QAQC_FORMS.EXPORT_CSV)}
               </button>
             )}
             {dataTab === 'line' && (
@@ -1463,7 +1467,7 @@ export default function Qaqcforms({
                 onClick={exportLineRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                {QAQC_FORMS.EXPORT_CSV}
+                {t('COMMON_EXPORT', QAQC_FORMS.EXPORT_CSV)}
               </button>
             )}
             {dataTab === 'polygon' && (
@@ -1472,7 +1476,7 @@ export default function Qaqcforms({
                 onClick={exportPolygonRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                {QAQC_FORMS.EXPORT_CSV}
+                {t('COMMON_EXPORT', QAQC_FORMS.EXPORT_CSV)}
               </button>
             )}
           </div>

@@ -1,4 +1,5 @@
 import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
+import type { UiLanguageCode } from './multilangapi';
 
 export interface SpatialCoordinate {
   latitude: string;
@@ -55,6 +56,9 @@ export interface SpatialPolygonItem {
   createdAt: string;
   updatedAt: string;
 }
+
+const getLanguageHeader = (language?: UiLanguageCode): Record<string, UiLanguageCode> =>
+  language ? { 'Accept-Language': language } : {};
 
 /**
  * Parses coordinates string from backend:
@@ -133,7 +137,7 @@ export const parseSpatialPolygonGeometry = (
 /**
  * GET /api/spatial/lines
  */
-export const getSpatialLines = async (): Promise<SpatialLineItem[]> => {
+export const getSpatialLines = async (language?: UiLanguageCode): Promise<SpatialLineItem[]> => {
   const url = `${API_BASE_URL}/api/spatial/lines`;
 
   let response: Response;
@@ -142,6 +146,7 @@ export const getSpatialLines = async (): Promise<SpatialLineItem[]> => {
       method: 'GET',
       headers: {
         accept: '*/*',
+        ...getLanguageHeader(language),
         ...getAuthHeaders(),
       },
     });
@@ -168,7 +173,10 @@ export const getSpatialLines = async (): Promise<SpatialLineItem[]> => {
 /**
  * GET /api/spatial/lines/:id (fallback: /spatial/lines/:id)
  */
-export const getSpatialLineById = async (id: number): Promise<SpatialLineItem> => {
+export const getSpatialLineById = async (
+  id: number,
+  language?: UiLanguageCode
+): Promise<SpatialLineItem> => {
   const candidateUrls = [
     `${API_BASE_URL}/api/spatial/lines/${id}`,
     `${API_BASE_URL}/spatial/lines/${id}`,
@@ -183,6 +191,7 @@ export const getSpatialLineById = async (id: number): Promise<SpatialLineItem> =
         method: 'GET',
         headers: {
           accept: '*/*',
+          ...getLanguageHeader(language),
           ...getAuthHeaders(),
         },
       });
@@ -212,7 +221,7 @@ export const getSpatialLineById = async (id: number): Promise<SpatialLineItem> =
 /**
  * GET /api/spatial/points
  */
-export const getSpatialPoints = async (): Promise<SpatialPointItem[]> => {
+export const getSpatialPoints = async (language?: UiLanguageCode): Promise<SpatialPointItem[]> => {
   const url = `${API_BASE_URL}/api/spatial/points`;
 
   let response: Response;
@@ -221,6 +230,7 @@ export const getSpatialPoints = async (): Promise<SpatialPointItem[]> => {
       method: 'GET',
       headers: {
         accept: '*/*',
+        ...getLanguageHeader(language),
         ...getAuthHeaders(),
       },
     });
@@ -247,7 +257,10 @@ export const getSpatialPoints = async (): Promise<SpatialPointItem[]> => {
 /**
  * GET /api/spatial/points/:id (fallback: /spatial/points/:id)
  */
-export const getSpatialPointById = async (id: number): Promise<SpatialPointItem> => {
+export const getSpatialPointById = async (
+  id: number,
+  language?: UiLanguageCode
+): Promise<SpatialPointItem> => {
   const candidateUrls = [
     `${API_BASE_URL}/api/spatial/points/${id}`,
     `${API_BASE_URL}/spatial/points/${id}`,
@@ -262,6 +275,7 @@ export const getSpatialPointById = async (id: number): Promise<SpatialPointItem>
         method: 'GET',
         headers: {
           accept: '*/*',
+          ...getLanguageHeader(language),
           ...getAuthHeaders(),
         },
       });
@@ -291,7 +305,7 @@ export const getSpatialPointById = async (id: number): Promise<SpatialPointItem>
 /**
  * GET /api/spatial/polygons
  */
-export const getSpatialPolygons = async (): Promise<SpatialPolygonItem[]> => {
+export const getSpatialPolygons = async (language?: UiLanguageCode): Promise<SpatialPolygonItem[]> => {
   const url = `${API_BASE_URL}/api/spatial/polygons`;
 
   let response: Response;
@@ -300,6 +314,7 @@ export const getSpatialPolygons = async (): Promise<SpatialPolygonItem[]> => {
       method: 'GET',
       headers: {
         accept: '*/*',
+        ...(language ? { 'Accept-Language': language } : {}),
         ...getAuthHeaders(),
       },
     });
@@ -326,7 +341,10 @@ export const getSpatialPolygons = async (): Promise<SpatialPolygonItem[]> => {
 /**
  * GET /api/spatial/polygons/:id (fallback: /spatial/polygons/:id)
  */
-export const getSpatialPolygonById = async (id: number): Promise<SpatialPolygonItem> => {
+export const getSpatialPolygonById = async (
+  id: number,
+  language?: UiLanguageCode
+): Promise<SpatialPolygonItem> => {
   const candidateUrls = [
     `${API_BASE_URL}/api/spatial/polygons/${id}`,
     `${API_BASE_URL}/spatial/polygons/${id}`,
@@ -341,6 +359,7 @@ export const getSpatialPolygonById = async (id: number): Promise<SpatialPolygonI
         method: 'GET',
         headers: {
           accept: '*/*',
+          ...(language ? { 'Accept-Language': language } : {}),
           ...getAuthHeaders(),
         },
       });
