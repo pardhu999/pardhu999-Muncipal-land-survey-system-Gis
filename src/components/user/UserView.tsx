@@ -255,11 +255,13 @@ export default function UserView({ uiLabels: propUiLabels, uiLanguage: propUiLan
             ? new Date(item.createdAt).toLocaleDateString('en-In', { day: '2-digit', month: 'short', year: 'numeric' })
             : '',
           createdBy: USER_VIEW.CREATED_BY_ADMIN,
+          status: item.enabled ?? false,
+          onlineStatus: '',
         }));
         setUsers(rows);
-      } catch {
+      } catch (err) {
         setUsers([]);
-        setUsersError(getFriendlyApiError(err, ERRORS.UNABLE_TO_LOAD_USERS));
+        setUsersError(getFriendlyApiError(err, ERRORS.FAILED_TO_LOAD_USERS));
       } finally {
         setUsersLoading(false);
       }
@@ -390,6 +392,7 @@ export default function UserView({ uiLabels: propUiLabels, uiLanguage: propUiLan
         USER_EXTENDED.NAME,
         USER_EXTENDED.USER_NAME,
         USER_EXTENDED.DEVICE_STATUS,
+        'IP Address',
         USER_EXTENDED.IMEI,
         USER_EXTENDED.LOGIN_TIME,
         USER_EXTENDED.LOGOUT_TIME,
@@ -422,9 +425,10 @@ export default function UserView({ uiLabels: propUiLabels, uiLanguage: propUiLan
         if (result.status !== 'fulfilled') return;
         const { user, logs } = result.value;
         const sheetRows = logs.map((log) => [
-            user.name || '—',
+            (log.username ? log.username.split('@')[0] : '') || user.name || '—',
             log.username || user.userName || '—',
             log.deviceStatus || '—',
+            log.ipAddress || USER_EXTENDED.N_A,
             log.imeiNumber || USER_EXTENDED.N_A,
             formatLogDateTime(log.loginTime),
             log.logoutTime ? formatLogDateTime(log.logoutTime) : USER_VIEW.NOT_LOGGED_OUT_YET,
@@ -988,7 +992,7 @@ export default function UserView({ uiLabels: propUiLabels, uiLanguage: propUiLan
                               <div className="grid gap-1 text-sm text-slate-700">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="text-xs font-medium text-slate-500">{t('USER_NAME', USER_TABLE.NAME)}</span>
-                                  <span>{selectedLogsUser?.name || '—'}</span>
+                                  <span>{(log.username ? log.username.split('@')[0] : '') || selectedLogsUser?.name || '—'}</span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="text-xs font-medium text-slate-500">{t('USER_USER_NAME', USER_TABLE.USER_NAME)}</span>
@@ -997,6 +1001,10 @@ export default function UserView({ uiLabels: propUiLabels, uiLanguage: propUiLan
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="text-xs font-medium text-slate-500">{t('USER_DEVICE_STATUS', USER_EXTENDED.DEVICE_STATUS)}</span>
                                   <span>{log.deviceStatus || '—'}</span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-medium text-slate-500">IP Address</span>
+                                  <span>{log.ipAddress || t('COMMON_N_A', USER_EXTENDED.N_A)}</span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="text-xs font-medium text-slate-500">{t('USER_IMEI', USER_EXTENDED.IMEI)}</span>
