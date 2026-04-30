@@ -165,11 +165,13 @@ export interface PortionPageItem {
 }
 
 /**
- * GET /ui-labels
+ * GET /api/ui-labels
  * Fetches UI labels for the requested language.
  */
 export const getUiLabels = async (language: UiLanguageCode): Promise<UiLabelsResponse> => {
-  const endpointCandidates = ['/ui-labels', '/api/ui-labels', '/api/ui/labels'];
+  // Prefer known API routes first. Calling `/ui-labels` directly may be interpreted
+  // by backend static-resource handlers and can return 500 in some environments.
+  const endpointCandidates = ['/api/ui-labels', '/api/ui/labels', '/ui-labels'];
   let lastError: unknown = null;
 
   for (const endpoint of endpointCandidates) {

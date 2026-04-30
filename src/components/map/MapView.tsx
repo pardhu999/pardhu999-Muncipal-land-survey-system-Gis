@@ -1064,6 +1064,9 @@ export default function MapView({
     } else {
       // Turning Info mode OFF: clear any existing info popup + loading/errors.
       setInfoPopupFeature(null);
+      setSelectedUserStatus(null);
+      setUserStatusDetailsError(null);
+      setIsUserStatusDetailsLoading(false);
       setShowDetailsCard(false);
       setBuildingInfoDetails(null);
       setBuildingInfoError(null);
@@ -2311,6 +2314,7 @@ export default function MapView({
   };
 
   const handleUserStatusClick = async (userId: number) => {
+    if (!infoMode) return;
     try {
       setIsUserStatusDetailsLoading(true);
       setUserStatusDetailsError(null);
@@ -2325,6 +2329,7 @@ export default function MapView({
   };
 
   const handleUserStatusDoubleClick = (_userId: number) => {
+    if (!infoMode) return;
     setSelectedUserStatus(null);
     setUserStatusDetailsError(null);
     setIsUserStatusDetailsLoading(false);
@@ -3672,7 +3677,7 @@ export default function MapView({
               </div>
             )}
 
-            {(selectedUserStatus || isUserStatusDetailsLoading || userStatusDetailsError) && (
+            {infoMode && (selectedUserStatus || isUserStatusDetailsLoading || userStatusDetailsError) && (
               <div className="absolute top-4 left-12 z-30 w-80 max-h-[70vh] flex flex-col rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-[#1e3a5f] shrink-0">
                   <h3 className="font-semibold text-white text-sm">User Status Info</h3>
