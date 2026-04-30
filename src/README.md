@@ -2,6 +2,28 @@
 
 A comprehensive web-based GIS application for field data collection and land management, designed specifically for municipal land surveying operations.
 
+## 🆕 Latest Map Layer Behavior (Ward APIs)
+
+The map-layer integration now uses dedicated ward-data endpoints and auto-fetch behavior.
+
+- **Separate API per type**:
+  - `ward_boundary` -> `/api/ward-data/wards`
+  - `road` -> `/api/ward-data/roads`
+  - `sector` -> `/api/ward-data/sectors`
+  - `building` -> `/api/ward-data/buildings`
+  - `parcel` -> `/api/ward-data/parcels`
+- **Ward query format**: selected wards are sent as `wardNumbers=W01,W02,...`
+- **No selected ward**: APIs are called without `wardNumbers`, so backend returns all wards data
+- **Auto API calls**:
+  - selecting/unselecting a ward triggers layer data reload immediately
+  - toggling layer checkboxes (ward boundary/parcel/sector/building/road) triggers API calls immediately
+- **No auto-zoom on load/selection**: map center and zoom are preserved while data reloads
+- **GeoJSON string parsing**: `geometry` / `fullGeoJson` string payloads are parsed safely before rendering
+- **Rendering style**:
+  - `ward_boundary` and `sector` are outline-only (no fill blur)
+  - road/building/parcel render by layer style
+- **Map click behavior**: clicking map features no longer opens right-side details panels; it only selects/highlights
+
 ## ⚠️ Important: How to Add Portions
 
 **Portions are NOT drawn on the map!** They are data-only records representing property units within buildings.

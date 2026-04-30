@@ -1,7 +1,7 @@
 import { Feature, LatLngTuple, CoordinateSystem } from '../components/types';
 import { API_BASE_URL, getAuthHeaders } from '../constants/api';
+import { fetchMapLayerRaw } from './config/maplayerapi';
 
-const GEOJSON_PATH = '/api/geojson';
 const JOBS_PATH = '/api/jobs';
 
 // GeoJSON types
@@ -39,6 +39,7 @@ type RawApiFeature = Partial<GeoJSONFeature> & {
     type?: string;
     coordinates?: string | number[][][][] | number[][][] | number[][];
   } | any;
+  fullGeoJson?: string;
   status?: string;
   wardNumber?: string;
   geoJsonData?: string;
@@ -146,6 +147,35 @@ const normalizeApiFeature = (rawFeature: RawApiFeature, index: number): GeoJSONF
   const baseProperties = (rawFeature.properties && typeof rawFeature.properties === 'object')
     ? rawFeature.properties
     : {};
+
+  // Parse geometry first; this is the primary source for ward boundary drawing.
+  if (typeof rawFeature.geometry === 'string') {
+    const parsedGeometry = safeParseCoordinates(rawFeature.geometry);
+    if (parsedGeometry && typeof parsedGeometry === 'object') {
+      rawFeature.geometry = parsedGeometry;
+    }
+  }
+
+  // Handle fullGeoJson only as fallback metadata source.
+  // Do not override geometry when geometry is already present/parsed.
+  if (
+    (!rawFeature.geometry || !rawFeature.geometry.coordinates) &&
+    rawFeature.fullGeoJson &&
+    typeof rawFeature.fullGeoJson === 'string'
+  ) {
+    const parsedFullGeoJson = safeParseCoordinates(rawFeature.fullGeoJson);
+    if (parsedFullGeoJson && typeof parsedFullGeoJson === 'object') {
+      if (parsedFullGeoJson.geometry) {
+        rawFeature.geometry = parsedFullGeoJson.geometry;
+      }
+      if (!rawFeature.type && parsedFullGeoJson.type) {
+        rawFeature.type = parsedFullGeoJson.type;
+      }
+      if (parsedFullGeoJson.properties && typeof parsedFullGeoJson.properties === 'object') {
+        Object.assign(baseProperties, parsedFullGeoJson.properties);
+      }
+    }
+  }
 
   // Handle geoJsonData string (parse if it's a stringified GeoJSON)
   let geoJsonParsed: any = null;
@@ -389,6 +419,10 @@ const convertGeoJSONFeatureToFeature = (geoFeature: GeoJSONFeature): Feature | n
       featureType = 'parcel';
     } else if (rawProperties.WRD_ID || rawProperties.WRD_NO || rawProperties.WRD_NAME) {
       featureType = 'ward_boundary';
+    } else if (rawProperties.rdCode || rawProperties.roadCode || rawProperties.road_id || rawProperties.RD_CODE) {
+      featureType = 'road';
+    } else if (rawProperties.secCode || rawProperties.sectorCode || rawProperties.sector_id || rawProperties.SEC_CODE) {
+      featureType = 'sector';
     } else if (rawProperties.building_id || rawProperties.building_row_id || rawProperties.buildingId || rawProperties.BLD_ID) {
       featureType = 'building';
     } else if (rawProperties.ptin || rawProperties.assessment_form_row_id) {
@@ -423,8 +457,8 @@ const convertGeoJSONFeatureToFeature = (geoFeature: GeoJSONFeature): Feature | n
           // If it's a 4D array (MultiPolygon) [[[[lng, lat], ...]]]
           if (Array.isArray(second) && second.length > 0) {
             const third = second[0];
-            if (Array.isArray(third) && third.length === 2 && typeof third[0] === 'number') {
-              return second[0]; // Return the first polygon's first ring
+          if (Array.isArray(third) && third.length === 2 && typeof third[0] === 'number') {
+              return second; // Return the first polygon's first ring
             }
           }
         }
@@ -632,7 +666,6 @@ const convertGeoJSONFeatureToFeature = (geoFeature: GeoJSONFeature): Feature | n
   }
 };
 
-const GEOJSON_ENDPOINT = `${API_BASE_URL}${GEOJSON_PATH}`;
 const JOBS_ENDPOINT = `${API_BASE_URL}${JOBS_PATH}`;
 
 // Job API types
@@ -690,49 +723,7 @@ export const fetchGeoJSONData = async (
   type?: 'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road'
 ): Promise<{ features: Feature[]; wardNumbers: number[] }> => {
   try {
-    // Construct the full API URL with query parameters if provided
-    let apiUrl = GEOJSON_ENDPOINT;
-    const params = new URLSearchParams();
-    
-    if (wardNumbers && wardNumbers.length > 0) {
-      // Format ward numbers as "Ward 06", "Ward 07", etc.
-      const wardNumberStrings = wardNumbers.map(num => `Ward ${String(num).padStart(2, '0')}`);
-      wardNumberStrings.forEach(ward => {
-        params.append('wardNumbers', ward);
-      });
-    }
-    
-    if (type) {
-      // Map internal type names to API type names
-      // API expects: 'building', 'parcel', 'sector', 'road', 'boundary' (not 'ward_boundary')
-      const apiTypeMap: Record<string, string> = {
-        'ward_boundary': 'boundary',
-        'parcel': 'parcel',
-        'sector': 'sector',
-        'building': 'building',
-        'road': 'road',
-      };
-      const apiType = apiTypeMap[type] || type;
-      params.append('type', apiType);
-    }
-    
-    if (params.toString()) {
-      apiUrl = `${GEOJSON_ENDPOINT}?${params.toString()}`;
-    }
-
-    const response = await fetch(apiUrl, {
-      method: 'GET',
-      headers: {
-        accept: '*/*',
-        ...getAuthHeaders(),
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status} - ${response.statusText}`);
-    }
-
-    const data: any = await response.json();
+    const data: any = await fetchMapLayerRaw(wardNumbers, type);
 
     // Handle different response formats
     let featuresArray: any[] = [];
@@ -802,14 +793,14 @@ export const fetchGeoJSONData = async (
       if (error.name === 'AbortError') {
         throw new Error(
           `Request aborted.\n\n` +
-          `Trying to reach: ${GEOJSON_ENDPOINT}\n` +
+          `Trying to reach: ${API_BASE_URL}/api/ward-data/*\n` +
           `Please check the backend server and network.`
         );
       }
       if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
         throw new Error(
           `Connection failed: Unable to reach the server.\n\n` +
-          `Trying to reach: ${GEOJSON_ENDPOINT}\n` +
+          `Trying to reach: ${API_BASE_URL}/api/ward-data/*\n` +
           `Please check:\n` +
           `1. The server is running at ${API_BASE_URL}\n` +
           `2. The server address is correct\n` +
@@ -1043,7 +1034,6 @@ export const fetchWardFeaturesByTypes = async (
   wardNumbers: number[],
   types: WardLayerType[]
 ): Promise<Feature[]> => {
-  if (wardNumbers.length === 0) return [];
   if (types.length === 0) {
     return fetchWardFeaturesAllTypes(wardNumbers);
   }
@@ -1082,44 +1072,8 @@ async function processWardFeaturesApiResponse(
   wardNumbers: number[],
   type: 'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road' | undefined
 ): Promise<Feature[]> {
-  if (wardNumbers.length === 0) {
-    return [];
-  }
-
   try {
-    const wardNumberStrings = wardNumbers.map(num => `Ward ${String(num).padStart(2, '0')}`);
-    const params = new URLSearchParams();
-    wardNumberStrings.forEach(ward => {
-      params.append('wardNumbers', ward);
-    });
-    // Only add type if provided - omit for single-call "all types"
-    if (type) {
-      // API accepts: ward_boundary, parcel, sector, building, road
-      const apiTypeMap: Record<string, string> = {
-        'ward_boundary': 'ward_boundary',
-        'parcel': 'parcel',
-        'sector': 'sector',
-        'building': 'building',
-        'road': 'road',
-      };
-      params.append('type', apiTypeMap[type] || type);
-    }
-
-    const apiUrl = `${GEOJSON_ENDPOINT}?${params.toString()}`;
-
-    const response = await fetch(apiUrl, {
-      method: 'GET',
-      headers: {
-        accept: '*/*',
-        ...getAuthHeaders(),
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status} - ${response.statusText}`);
-    }
-
-    const data: any = await response.json();
+    const data: any = await fetchMapLayerRaw(wardNumbers, type);
 
     // Handle the response format: { success: true, message: string, data: [...] }
     let featuresArray: any[] = [];
@@ -1134,8 +1088,17 @@ async function processWardFeaturesApiResponse(
       return [];
     }
 
-    // Process features - extract geoJsonData if present and FLATTEN FeatureCollections
+    // Process features - parse stringified GeoJSON safely and flatten FeatureCollections
     const flattened: any[] = [];
+
+    const safeParseGeoJson = (raw: unknown): any | null => {
+      if (typeof raw !== 'string') return null;
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return null;
+      }
+    };
 
     featuresArray.forEach((item: any, itemIndex: number) => {
       // Helper to push a single GeoJSON Feature with merged properties
@@ -1172,7 +1135,41 @@ async function processWardFeaturesApiResponse(
         });
       };
 
-      // If item has geoJsonData as a string, parse and flatten
+      // 1) Prefer fullGeoJson if present (stringified Feature or FeatureCollection)
+      if (item.fullGeoJson && typeof item.fullGeoJson === 'string') {
+        const parsedFull = safeParseGeoJson(item.fullGeoJson);
+        if (parsedFull && parsedFull.type === 'FeatureCollection' && Array.isArray(parsedFull.features)) {
+          parsedFull.features.forEach((f: any, idx: number) => pushFeature(f, idx));
+          return;
+        }
+        if (parsedFull && parsedFull.type === 'Feature' && parsedFull.geometry) {
+          pushFeature(parsedFull, 0);
+          return;
+        }
+      }
+
+      // 2) Fallback to geometry string/object payload from API row
+      if (item.geometry) {
+        const parsedGeometry =
+          typeof item.geometry === 'string'
+            ? safeParseGeoJson(item.geometry)
+            : item.geometry;
+
+        if (parsedGeometry && typeof parsedGeometry === 'object' && parsedGeometry.coordinates) {
+          pushFeature(
+            {
+              type: 'Feature',
+              geometry: parsedGeometry,
+              properties: item.properties || {},
+              id: item.id,
+            },
+            0
+          );
+          return;
+        }
+      }
+
+      // 3) Legacy support: geoJsonData string
       if (item.geoJsonData && typeof item.geoJsonData === 'string') {
         try {
           const parsed = JSON.parse(item.geoJsonData);
