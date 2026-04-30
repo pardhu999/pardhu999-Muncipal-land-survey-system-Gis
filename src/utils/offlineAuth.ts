@@ -19,6 +19,20 @@ type OfflineAuthRecord = {
 
 const normalizeIdentifier = (value: string): string => value.trim().toLowerCase();
 
+const getCryptoSupport = (): {
+  cryptoObj: Crypto;
+  subtle: SubtleCrypto;
+} | null => {
+  if (typeof window === 'undefined') return null;
+  const cryptoObj = window.crypto;
+  if (!cryptoObj?.subtle) return null;
+  if (!window.isSecureContext) return null;
+  return {
+    cryptoObj,
+    subtle: cryptoObj.subtle,
+  };
+};
+
 const toBase64 = (bytes: Uint8Array): string => {
   let binary = '';
   bytes.forEach((b) => {
@@ -58,20 +72,26 @@ const parseTokenExpiryMs = (token: string): number | null => {
 };
 
 const hashPassword = async (password: string, saltBytes: Uint8Array): Promise<string> => {
+  const cryptoSupport = getCryptoSupport();
+  if (!cryptoSupport) {
+    throw new Error('Secure crypto is unavailable');
+  }
+
   const encoder = new TextEncoder();
-  const keyMaterial = await window.crypto.subtle.importKey(
+  const passwordBytes = encoder.encode(password);
+  const keyMaterial = await cryptoSupport.subtle.importKey(
     'raw',
-    encoder.encode(password),
+    passwordBytes as BufferSource,
     { name: 'PBKDF2' },
     false,
     ['deriveBits']
   );
-  const bits = await window.crypto.subtle.deriveBits(
+  const bits = await cryptoSupport.subtle.deriveBits(
     {
       name: 'PBKDF2',
       hash: 'SHA-256',
       iterations: PBKDF2_ITERATIONS,
-      salt: saltBytes,
+      salt: saltBytes as BufferSource,
     },
     keyMaterial,
     256
@@ -86,8 +106,10 @@ export const saveOfflineLoginRecord = async (
 ): Promise<void> => {
   if (typeof window === 'undefined') return;
   if (!result.token) return;
+  const cryptoSupport = getCryptoSupport();
+  if (!cryptoSupport) return;
 
-  const saltBytes = window.crypto.getRandomValues(new Uint8Array(16));
+  const saltBytes = cryptoSupport.cryptoObj.getRandomValues(new Uint8Array(16));
   const passwordHash = await hashPassword(password, saltBytes);
 
   const record: OfflineAuthRecord = {
@@ -112,6 +134,7 @@ export const tryOfflineLogin = async (
   password: string
 ): Promise<LoginApiResponse | null> => {
   if (typeof window === 'undefined') return null;
+  if (!getCryptoSupport()) return null;
 
   const raw = window.localStorage.getItem(OFFLINE_AUTH_STORAGE_KEY);
   if (!raw) return null;
