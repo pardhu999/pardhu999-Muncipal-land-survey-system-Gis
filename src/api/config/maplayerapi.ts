@@ -1,138 +1,101 @@
-import { API_BASE_URL, getAuthHeaders, getFriendlyApiError } from '../../constants/api';
+import { API_BASE_URL, getAuthHeaders } from '../../constants/api';
 
 export type WardLayerType = 'ward_boundary' | 'parcel' | 'sector' | 'building' | 'road';
 
-export interface WardListItem {
-  wardNumber?: string | number;
-  wardNo?: string | number;
-  ward?: string | number;
-  WARD_NO?: string | number;
-  WARD_ID?: string | number;
-  [key: string]: unknown;
-}
+const WARDS_PATH = '/api/ward-data/wards';
+const MAP_LAYER_BASE_URL = API_BASE_URL;
+const WARDS_ENDPOINT = `${MAP_LAYER_BASE_URL}${WARDS_PATH}`;
 
-export interface WardListWrappedResponse {
-  data?: unknown[];
-  [key: string]: unknown;
-}
+const toWardCode = (wardNumber: number): string => `W${String(wardNumber).padStart(2, '0')}`;
 
-const parseWardNumber = (value: unknown): number | null => {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : null;
-  }
-
-  if (typeof value === 'string') {
-    const match = value.match(/\d+/);
+const parseWardNumber = (raw: unknown): number | null => {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string') {
+    const match = raw.match(/\d+/);
     if (!match) return null;
-    const parsed = parseInt(match[0], 10);
-    return Number.isFinite(parsed) ? parsed : null;
+    const n = parseInt(match[0], 10);
+    return Number.isNaN(n) ? null : n;
   }
-
   return null;
 };
 
-const extractWardNumber = (item: unknown): number | null => {
-  if (!item || typeof item !== 'object') {
-    return parseWardNumber(item);
-  }
-
-  const row = item as WardListItem;
-  return (
-    parseWardNumber(row.wardNumber) ??
-    parseWardNumber(row.wardNo) ??
-    parseWardNumber(row.ward) ??
-    parseWardNumber(row.WARD_NO) ??
-    parseWardNumber(row.WARD_ID) ??
-    null
-  );
-};
-
-/** GET /api/ward-data/wards */
-export const fetchWardNumbers = async (): Promise<number[]> => {
-  const url = `${API_BASE_URL}/api/ward-data/wards`;
-
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        accept: '*/*',
-        ...getAuthHeaders(),
-      },
-    });
-  } catch (err) {
-    throw new Error(getFriendlyApiError(err, 'Unable to load wards. Please try again.'));
-  }
-
-  if (!response.ok) {
-    throw new Error('Unable to load wards. Please try again.');
-  }
-
-  const payload = await response.json().catch(() => []);
-  const rows: unknown[] = Array.isArray(payload)
-    ? payload
-    : Array.isArray((payload as WardListWrappedResponse)?.data)
-      ? ((payload as WardListWrappedResponse).data as unknown[])
-      : [];
-
-  const wards = new Set<number>();
-  rows.forEach((row) => {
-    const wardNo = extractWardNumber(row);
-    if (wardNo !== null) wards.add(wardNo);
-  });
-
-  return Array.from(wards).sort((a, b) => a - b);
-};
-
-/** GET /api/ward-data/{layer}?wardNumbers=W01,W02 */
 export const fetchMapLayerRaw = async (
   wardNumbers?: number[],
   type?: WardLayerType
-): Promise<unknown> => {
-  const query = new URLSearchParams();
-
-  if (Array.isArray(wardNumbers) && wardNumbers.length > 0) {
-    const wardParam = wardNumbers
-      .filter((wardNo) => Number.isFinite(wardNo))
-      .map((wardNo) => `W${String(wardNo).padStart(2, '0')}`)
-      .join(',');
-
-    if (wardParam.length > 0) {
-      query.set('wardNumbers', wardParam);
-    }
+): Promise<any> => {
+  const params = new URLSearchParams();
+  if (wardNumbers && wardNumbers.length > 0) {
+    wardNumbers.forEach((n) => params.append('wardNumbers', toWardCode(n)));
   }
-
-  // Dedicated endpoint per layer type.
-  const endpointByType: Record<WardLayerType, string> = {
-    ward_boundary: 'wards',
-    parcel: 'parcels',
-    sector: 'sectors',
-    building: 'buildings',
-    road: 'roads',
-  };
-  const endpoint = type ? endpointByType[type] : 'wards';
-  const baseUrl = `${API_BASE_URL}/api/ward-data/${endpoint}`;
-  const url = query.toString()
-    ? `${baseUrl}?${query.toString()}`
-    : baseUrl;
-
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        accept: '*/*',
-        'Accept-Language': 'en',
-        ...getAuthHeaders(),
-      },
-    });
-  } catch (err) {
-    throw new Error(getFriendlyApiError(err, 'Unable to load ward boundary data. Please try again.'));
+  if (type) {
+    params.append('type', type);
   }
+  const apiUrl = params.toString() ? `${WARDS_ENDPOINT}?${params.toString()}` : WARDS_ENDPOINT;
+
+  const response = await fetch(apiUrl, {
+    method: 'GET',
+    headers: {
+      accept: '*/*',
+      'Accept-Language': 'en',
+      ...getAuthHeaders(),
+    },
+  });
 
   if (!response.ok) {
-    throw new Error('Unable to load ward boundary data. Please try again.');
+    throw new Error(`HTTP error! status: ${response.status} - ${response.statusText}`);
   }
 
-  return await response.json().catch(() => ({}));
+  const data = await response.json();
+
+  if (type === 'sector' && data && Array.isArray(data.data)) {
+    return {
+      ...data,
+      data: data.data.map((item: any) => ({
+        ...item,
+        wardNumber: item?.wardId ?? item?.wardNumber,
+        fileType: 'sector',
+        geoJsonData: item?.fullGeoJson ?? item?.geometry,
+      })),
+    };
+  }
+
+  return data;
 };
+
+export const fetchWardNumbers = async (): Promise<number[]> => {
+  const response = await fetch(WARDS_ENDPOINT, {
+    method: 'GET',
+    headers: {
+      accept: '*/*',
+      'Accept-Language': 'en',
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`HTTP error! status: ${response.status} - ${response.statusText}`);
+  }
+
+  const data = await response.json();
+  const set = new Set<number>();
+
+  const collectWardNumbers = (value: unknown): void => {
+    if (!value) return;
+    if (Array.isArray(value)) {
+      value.forEach(collectWardNumbers);
+      return;
+    }
+    if (typeof value === 'object') {
+      const obj = value as Record<string, unknown>;
+      if ('wardNumber' in obj) {
+        const parsed = parseWardNumber(obj.wardNumber);
+        if (parsed !== null) set.add(parsed);
+      }
+      Object.values(obj).forEach(collectWardNumbers);
+    }
+  };
+  collectWardNumbers(data);
+
+  return Array.from(set).sort((a, b) => a - b);
+};
+
