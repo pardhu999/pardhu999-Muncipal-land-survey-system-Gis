@@ -1200,7 +1200,7 @@ export default function MapView({
       setSpatialPointPopupPx(null);
       return;
     }
-    const p = mapCanvasRef.current?.latLngToContainerPixel([lat, lng]);
+    const p = mapCanvasRef.current?.latLngToContainerPixel?.([lat, lng]);
     setSpatialPointPopupPx(p ?? null);
   }, [clickedSpatialPoint, mapViewportEpoch]);
 
@@ -1215,7 +1215,7 @@ export default function MapView({
       setSpatialLinePopupPx(null);
       return;
     }
-    const p = mapCanvasRef.current?.latLngToContainerPixel(ll);
+    const p = mapCanvasRef.current?.latLngToContainerPixel?.(ll);
     setSpatialLinePopupPx(p ?? null);
   }, [clickedSpatialLine, spatialLineAnchorLatLng, mapViewportEpoch]);
 
@@ -1230,7 +1230,7 @@ export default function MapView({
       setSpatialPolygonPopupPx(null);
       return;
     }
-    const p = mapCanvasRef.current?.latLngToContainerPixel(ll);
+    const p = mapCanvasRef.current?.latLngToContainerPixel?.(ll);
     setSpatialPolygonPopupPx(p ?? null);
   }, [clickedSpatialPolygon, spatialPolygonAnchorLatLng, mapViewportEpoch, getSpatialPolygonAnchorLatLngFromItem]);
 

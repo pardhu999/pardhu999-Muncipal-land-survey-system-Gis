@@ -9,6 +9,7 @@ export interface MapCanvasRef {
   invalidateSize: () => void;
   flyToLatLng?: (latLng: [number, number], zoom?: number) => void;
   fitToFeatures?: (features: Feature[]) => void;
+  latLngToContainerPixel?: (latLng: [number, number]) => { x: number; y: number } | null;
 }
 
 interface MapCanvasProps {
@@ -919,10 +920,13 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
             const latLng: [number, number] = [e.latlng.lat, e.latlng.lng];
             if (featureFileType.includes('special_point')) {
               onSpecialPointClickRef.current?.(featureId, latLng);
+              return;
             } else if (featureFileType.includes('special_line')) {
               onSpecialLineClickRef.current?.(featureId, latLng);
+              return;
             } else if (featureFileType.includes('special_polygon')) {
               onSpecialPolygonClickRef.current?.(featureId, latLng);
+              return;
             }
             const clickedFeature = featuresRef.current.find(f => String(f.id) === featureId);
             if (clickedFeature) {
@@ -1860,8 +1864,17 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       { padding: [20, 20], animate: true }
     );
   };
+  const latLngToContainerPixel = (latLng: [number, number]) => {
+    if (!mapRef.current) return null;
+    const p = mapRef.current.latLngToContainerPoint(latLng);
+    return { x: p.x, y: p.y };
+  };
 
-  useImperativeHandle(ref, () => ({ zoomIn, zoomOut, invalidateSize, flyToLatLng, fitToFeatures }), []);
+  useImperativeHandle(
+    ref,
+    () => ({ zoomIn, zoomOut, invalidateSize, flyToLatLng, fitToFeatures, latLngToContainerPixel }),
+    []
+  );
 
   // Attach wheel event listener with passive: false to allow preventDefault
   useEffect(() => {
