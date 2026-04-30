@@ -21,6 +21,22 @@ This document describes the current application: authentication and RBAC, Map/QA
 
 The **Municipal Land Survey System** is a professional Web GIS (Geographic Information System) application designed for field data collection and municipal land surveying. The application provides surveyors and municipal workers with a comprehensive digital tool to map, document, and manage land parcels, buildings, and property portions with built-in quality assurance workflows.
 
+### Recent Map Layer Updates
+
+- **Dedicated ward-data endpoints per layer type**:
+  - ward boundary: `/api/ward-data/wards`
+  - road: `/api/ward-data/roads`
+  - sector: `/api/ward-data/sectors`
+  - building: `/api/ward-data/buildings`
+  - parcel: `/api/ward-data/parcels`
+- **Ward filter request format** uses `Wxx` values (example: `wardNumbers=W06`).
+- **When no ward is selected**, calls are made without `wardNumbers`, so APIs return full (all-ward) data.
+- **Layer and ward selection now auto-fetch data immediately** (manual "Load wards" is no longer required for API triggering).
+- **Map no longer auto-zooms** when ward/layer data reloads.
+- **Stringified GeoJSON parsing** is handled before render (`geometry` and `fullGeoJson`).
+- **Sector and ward boundary render as outline-only** (no area fill blur).
+- **Feature click on map does not open right-side details panel**; click now selects/highlights only.
+
 ### Key Capabilities
 
 - **Authentication**: Login with JWT; session preserved on refresh; role-based access (Map, QA/QC, User, Upload)
