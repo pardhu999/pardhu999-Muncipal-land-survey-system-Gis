@@ -23,7 +23,6 @@ import { Feature } from '../../types';
 import {
   getQaqcParcelsByStatus,
   getQaqcBuildingsByStatus,
-  getQaqcSpatialPoints,
   getQaqcSpatialPolygons,
   updateQaqcParcelStatus,
   updateQaqcBuildingStatus,
@@ -34,13 +33,16 @@ import {
   type QaqcUpdateStatus,
 } from '../../../api/config/Qaqcapi';
 import { getPortionsByStatus, type PortionQaqcStatus } from '../../../api/config/Qaqcapi';
-import { getSpatialLines, type SpatialLineItem } from '../../../api/config/specialfeaturesapi';
+import { getSpatialLines, getSpatialPoints, type SpatialLineItem } from '../../../api/config/specialfeaturesapi';
+import type { UiLanguageCode } from '../../../api/config/multilangapi';
 import { QAQC_FORMS, COMMON, ERRORS, NOTIFICATIONS, DASHBOARD_CHARTS, A11Y, QAQC_TABLE, QAQC_TABLE_HEADERS } from '../../../constants/strings';
 
 export interface QaqcformsProps {
   features: Feature[];
   onFeaturesChange?: (features: Feature[]) => void;
   onEditFeature?: (featureId: string) => void;
+  uiLabels?: Record<string, string>;
+  uiLanguage?: UiLanguageCode;
 }
 
 const QAQC_STATUS_KEY = 'qaqc_status';
@@ -53,7 +55,28 @@ export default function Qaqcforms({
   features,
   onFeaturesChange,
   onEditFeature,
+  uiLabels = {},
+  uiLanguage,
 }: QaqcformsProps) {
+  const storedUiLabels = (() => {
+    if (typeof window === 'undefined') return {};
+    const raw = localStorage.getItem('gis_ui_labels');
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      return parsed ?? {};
+    } catch {
+      return {};
+    }
+  })();
+  const t = (key: string, fallback: string) => uiLabels[key] || storedUiLabels[key] || fallback;
+  const tt = (keys: string[], fallback: string) => {
+    for (const key of keys) {
+      const value = uiLabels[key] || storedUiLabels[key];
+      if (value && value.trim()) return value;
+    }
+    return fallback;
+  };
   const [status, setStatus] = useState<string>(() => {
     if (typeof window === 'undefined') return 'ALL';
     const saved = localStorage.getItem(QAQC_STATUS_KEY);
@@ -77,6 +100,12 @@ export default function Qaqcforms({
   const [updatingParcelId, setUpdatingParcelId] = useState<string | null>(null);
   const [updatingBuildingId, setUpdatingBuildingId] = useState<string | null>(null);
   const [updatingPortionId, setUpdatingPortionId] = useState<string | null>(null);
+  const effectiveUiLanguage = useMemo<UiLanguageCode>(() => {
+    if (uiLanguage) return uiLanguage;
+    if (typeof window === 'undefined') return 'en';
+    const saved = localStorage.getItem('gis_ui_language');
+    return (saved === 'hi' || saved === 'te' || saved === 'ta' || saved === 'en') ? saved : 'en';
+  }, [uiLanguage]);
 
   // Persist status and data tab so they don't reset when leaving and re-entering QA/QC.
   useEffect(() => {
@@ -92,50 +121,53 @@ export default function Qaqcforms({
   const portionStatus = status as PortionQaqcStatus;
 
   useEffect(() => {
+    if (dataTab !== 'parcel') return;
     let cancelled = false;
     setParcelError(null);
     setParcelLoading(true);
-    const request = getQaqcParcelsByStatus(apiStatus)
+    const request = getQaqcParcelsByStatus(apiStatus, effectiveUiLanguage)
       .then((rows) => {
         if (!cancelled) setParcelApiRows(rows);
       })
       .catch(() => {
         if (!cancelled) {
           setParcelApiRows([]);
-          setParcelError(QAQC_TABLE.SOMETHING_WENT_WRONG);
+          setParcelError(tt(['QAQC_TABLE_SOMETHING_WENT_WRONG', 'ERRORS_SOMETHING_WRONG'], QAQC_TABLE.SOMETHING_WENT_WRONG));
         }
       });
     request.finally(() => {
       if (!cancelled) setParcelLoading(false);
     });
     return () => { cancelled = true; };
-  }, [apiStatus]);
+  }, [apiStatus, effectiveUiLanguage, dataTab]);
 
   useEffect(() => {
+    if (dataTab !== 'building') return;
     let cancelled = false;
     setBuildingError(null);
     setBuildingLoading(true);
-    const request = getQaqcBuildingsByStatus(apiStatus)
+    const request = getQaqcBuildingsByStatus(apiStatus, effectiveUiLanguage)
       .then((rows) => {
         if (!cancelled) setBuildingApiRows(rows);
       })
       .catch(() => {
         if (!cancelled) {
           setBuildingApiRows([]);
-          setBuildingError(QAQC_TABLE.SOMETHING_WENT_WRONG);
+          setBuildingError(tt(['QAQC_TABLE_SOMETHING_WENT_WRONG', 'ERRORS_SOMETHING_WRONG'], QAQC_TABLE.SOMETHING_WENT_WRONG));
         }
       });
     request.finally(() => {
       if (!cancelled) setBuildingLoading(false);
     });
     return () => { cancelled = true; };
-  }, [apiStatus]);
+  }, [apiStatus, effectiveUiLanguage, dataTab]);
 
   useEffect(() => {
+    if (dataTab !== 'ptin') return;
     let cancelled = false;
     setPortionError(null);
     setPortionLoading(true);
-    const request = getPortionsByStatus(portionStatus)
+    const request = getPortionsByStatus(portionStatus, effectiveUiLanguage)
       .then((data) => {
         if (cancelled) return;
         const rows: Feature[] = data.map((p) => ({
@@ -149,22 +181,22 @@ export default function Qaqcforms({
       .catch(() => {
         if (!cancelled) {
           setPortionApiRows([]);
-          setPortionError(QAQC_TABLE.SOMETHING_WENT_WRONG);
+          setPortionError(tt(['QAQC_TABLE_SOMETHING_WENT_WRONG', 'ERRORS_SOMETHING_WRONG'], QAQC_TABLE.SOMETHING_WENT_WRONG));
         }
       });
     request.finally(() => {
       if (!cancelled) setPortionLoading(false);
     });
     return () => { cancelled = true; };
-  }, [portionStatus]);
+  }, [portionStatus, effectiveUiLanguage, dataTab]);
 
   const {
     data: pointRows = [],
     isLoading: pointLoading,
     error: pointQueryError,
   } = useQuery<QaqcSpatialPointItem[]>({
-    queryKey: ['qaqc', 'spatial-points'],
-    queryFn: getQaqcSpatialPoints,
+    queryKey: ['qaqc', 'spatial-points', effectiveUiLanguage],
+    queryFn: () => getSpatialPoints(effectiveUiLanguage),
     enabled: dataTab === 'point',
   });
 
@@ -173,8 +205,8 @@ export default function Qaqcforms({
     isLoading: lineLoading,
     error: lineQueryError,
   } = useQuery<SpatialLineItem[]>({
-    queryKey: ['qaqc', 'spatial-lines'],
-    queryFn: getSpatialLines,
+    queryKey: ['qaqc', 'spatial-lines', effectiveUiLanguage],
+    queryFn: () => getSpatialLines(effectiveUiLanguage),
     enabled: dataTab === 'line',
   });
 
@@ -183,8 +215,8 @@ export default function Qaqcforms({
     isLoading: polygonLoading,
     error: polygonQueryError,
   } = useQuery<QaqcSpatialPolygonItem[]>({
-    queryKey: ['qaqc', 'spatial-polygons'],
-    queryFn: getQaqcSpatialPolygons,
+    queryKey: ['qaqc', 'spatial-polygons', effectiveUiLanguage],
+    queryFn: () => getQaqcSpatialPolygons(effectiveUiLanguage),
     enabled: dataTab === 'polygon',
   });
 
@@ -308,6 +340,7 @@ export default function Qaqcforms({
 
     const headers = [
       QAQC_TABLE.BUILDING_ID,
+      'Building Name',
       QAQC_TABLE.BUILDING_TYPE,
       QAQC_TABLE.TOTAL_PLINTH_AREA,
       QAQC_TABLE.TOTAL_FLOORS,
@@ -332,6 +365,7 @@ export default function Qaqcforms({
       QAQC_TABLE.SEWER_NO,
       QAQC_TABLE.TOTAL_SELF_RES_AREA,
       QAQC_TABLE.TOTAL_SELF_NON_RES_AREA,
+      QAQC_TABLE.REMARKS,
       QAQC_TABLE.STATUS,
       QAQC_TABLE.RECORD_STATUS,
     ];
@@ -340,6 +374,7 @@ export default function Qaqcforms({
       const p = (f.properties || {}) as any;
       return [
         p.bldId || f.id,
+        p.bldName || '',
         p.bldType || '',
         p.totpAr ?? '',
         p.tflor ?? '',
@@ -364,6 +399,7 @@ export default function Qaqcforms({
         p.sewNo || '',
         p.tnrAr ?? '',
         p.trar ?? '',
+        p.remark || '',
         p.status || '',
         p.recordStatus || '',
       ];
@@ -684,7 +720,7 @@ export default function Qaqcforms({
                 <TableCell colSpan={29} className="text-center text-slate-500 py-8">
                   <div className="flex items-center justify-center gap-3">
                     <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
-                    <span className="text-sm font-medium">{COMMON.LOADING}</span>
+                    <span className="text-sm font-medium">{t('COMMON_LOADING', COMMON.LOADING)}</span>
                   </div>
                 </TableCell>
               </TableRow>
@@ -697,7 +733,7 @@ export default function Qaqcforms({
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={29} className="text-center text-slate-500 py-8">
-                  {QAQC_FORMS.NO_PARCEL_DATA}
+                  {t('DATA_TABLE_NO_PARCELS', QAQC_FORMS.NO_PARCEL_DATA)}
                 </TableCell>
               </TableRow>
             ) : (
@@ -773,11 +809,11 @@ export default function Qaqcforms({
                         disabled={updatingParcelId === rowParcelId}
                       >
                         <SelectTrigger className="h-8 w-[120px] text-xs">
-                          <SelectValue placeholder={p.status || QAQC_FORMS.SELECT_STATUS} />
+                          <SelectValue placeholder={p.status || t('COMMON_STATUS', QAQC_FORMS.SELECT_STATUS)} />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="COMPLETED">{QAQC_TABLE_HEADERS.COMPLETED}</SelectItem>
-                          <SelectItem value="REJECTED">{QAQC_TABLE_HEADERS.REJECTED}</SelectItem>
+                          <SelectItem value="COMPLETED">{t('COMMON_COMPLETED', QAQC_TABLE_HEADERS.COMPLETED)}</SelectItem>
+                          <SelectItem value="REJECTED">{t('COMMON_REJECTED', QAQC_TABLE_HEADERS.REJECTED)}</SelectItem>
                         </SelectContent>
                       </Select>
                     </TableCell>
@@ -809,55 +845,57 @@ export default function Qaqcforms({
                   aria-label={A11Y.SELECT_ALL}
                 />
               </TableHead>
-              <TableHead>{QAQC_TABLE_HEADERS.ID}</TableHead>
-              <TableHead>{QAQC_TABLE_HEADERS.TYPE}</TableHead>
-              <TableHead>{QAQC_TABLE.TOTAL_PLINTH_AREA}</TableHead>
-              <TableHead>{QAQC_TABLE.TOTAL_FLOORS}</TableHead>
-              <TableHead>{QAQC_TABLE.ASSESSMENT_COUNT}</TableHead>
-              <TableHead>{QAQC_TABLE.LIFT}</TableHead>
-              <TableHead>{QAQC_TABLE.PARKING}</TableHead>
-              <TableHead>{QAQC_TABLE.PARKING_AREA}</TableHead>
-              <TableHead>{QAQC_TABLE.FIRE_FIGHTING}</TableHead>
-              <TableHead>{QAQC_TABLE.RAIN_WATER_HARVESTING}</TableHead>
-              <TableHead>{QAQC_TABLE.SOLAR}</TableHead>
-              <TableHead>{QAQC_TABLE.POWER_BACKUP}</TableHead>
-              <TableHead>{QAQC_TABLE.HEIGHT}</TableHead>
-              <TableHead>{QAQC_TABLE.AGE}</TableHead>
-              <TableHead>{QAQC_TABLE.LATITUDE}</TableHead>
-              <TableHead>{QAQC_TABLE.LONGITUDE}</TableHead>
-              <TableHead>{QAQC_TABLE.ULB_CODE}</TableHead>
-              <TableHead>{QAQC_TABLE.TIME_STAMP}</TableHead>
-              <TableHead>{QAQC_TABLE.GROUND_FLOOR_PLINTH}</TableHead>
-              <TableHead>{QAQC_TABLE.TOTAL_RES_AREA}</TableHead>
-              <TableHead>{QAQC_TABLE.TOTAL_NON_RES_AREA}</TableHead>
-              <TableHead>{QAQC_TABLE.SEWERAGE}</TableHead>
-              <TableHead>{QAQC_TABLE.SEWER_NO}</TableHead>
-              <TableHead>{QAQC_TABLE.TOTAL_SELF_RES_AREA}</TableHead>
-              <TableHead>{QAQC_TABLE.TOTAL_SELF_NON_RES_AREA}</TableHead>
-              <TableHead>{QAQC_TABLE.STATUS}</TableHead>
-              <TableHead>{QAQC_TABLE.RECORD_STATUS}</TableHead>
+              <TableHead>{t('DATA_TABLE_BUILDING_ID', QAQC_TABLE_HEADERS.ID)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_BUILDING_NAME', 'FORM_BUILDING_NAME', 'MAP_PROPERTY_LABELS_BLD_NAME'], 'Building Name')}</TableHead>
+              <TableHead>{t('DATA_TABLE_TYPE', QAQC_TABLE_HEADERS.TYPE)}</TableHead>
+              <TableHead>{t('FORM_TOTAL_PLINTH_AREA', QAQC_TABLE.TOTAL_PLINTH_AREA)}</TableHead>
+              <TableHead>{t('FORM_TOTAL_FLOORS', QAQC_TABLE.TOTAL_FLOORS)}</TableHead>
+              <TableHead>{t('FORM_TOTAL_ASSESSMENT_COUNT', QAQC_TABLE.ASSESSMENT_COUNT)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_LIFT', 'MAP_PROPERTY_LABELS_LIFT', 'MAP_PROPERTY_LABELS_LIFT_F', 'BUILDING_FORM_LABELS_LIFT_FACILITY'], QAQC_TABLE.LIFT)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_PARKING', 'MAP_PROPERTY_LABELS_PARK_FAC', 'BUILDING_FORM_LABELS_PARKING_FACILITY'], QAQC_TABLE.PARKING)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_PARKING_AREA', 'MAP_PROPERTY_LABELS_PARKING_AR', 'MAP_PROPERTY_LABELS_PARKING_AREA', 'BUILDING_FORM_LABELS_PARKING_AREA'], QAQC_TABLE.PARKING_AREA)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_FIRE_FIGHTING', 'MAP_PROPERTY_LABELS_FF_FAC', 'MAP_PROPERTY_LABELS_FIRE_SAFETY', 'BUILDING_FORM_LABELS_FIRE_FIGHTING_FACILITY'], QAQC_TABLE.FIRE_FIGHTING)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_RAIN_WATER_HARVESTING', 'MAP_PROPERTY_LABELS_RWHS', 'BUILDING_FORM_LABELS_RAIN_WATER_HARVESTING'], QAQC_TABLE.RAIN_WATER_HARVESTING)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_SOLAR', 'MAP_PROPERTY_LABELS_SOLAR', 'BUILDING_FORM_LABELS_SOLAR_PANELS'], QAQC_TABLE.SOLAR)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_POWER_BACKUP', 'MAP_PROPERTY_LABELS_POW_BU', 'BUILDING_FORM_LABELS_POWER_BACKUP'], QAQC_TABLE.POWER_BACKUP)}</TableHead>
+              <TableHead>{t('FORM_BUILDING_HEIGHT', QAQC_TABLE.HEIGHT)}</TableHead>
+              <TableHead>{t('FORM_BUILDING_AGE', QAQC_TABLE.AGE)}</TableHead>
+              <TableHead>{t('FORM_LATITUDE', QAQC_TABLE.LATITUDE)}</TableHead>
+              <TableHead>{t('FORM_LONGITUDE', QAQC_TABLE.LONGITUDE)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_ULB_CODE', 'MAP_PROPERTY_LABELS_ULB_CODE'], QAQC_TABLE.ULB_CODE)}</TableHead>
+              <TableHead>{t('FORM_TIME_STAMP', QAQC_TABLE.TIME_STAMP)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_GROUND_FLOOR_PLINTH', 'MAP_PROPERTY_LABELS_TP_AR_GF', 'BUILDING_FORM_LABELS_TOTAL_PLINTH_AREA_GROUND_FLOOR'], QAQC_TABLE.GROUND_FLOOR_PLINTH)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_TOTAL_RES_AREA', 'MAP_PROPERTY_LABELS_TRAR'], QAQC_TABLE.TOTAL_RES_AREA)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_TOTAL_NON_RES_AREA', 'MAP_PROPERTY_LABELS_TNR_AR'], QAQC_TABLE.TOTAL_NON_RES_AREA)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_SEWERAGE', 'MAP_PROPERTY_LABELS_SEW_CON'], QAQC_TABLE.SEWERAGE)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_SEWER_NO', 'MAP_PROPERTY_LABELS_SEW_NO'], QAQC_TABLE.SEWER_NO)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_TOTAL_SELF_RES_AREA', 'MAP_PROPERTY_LABELS_TS_R_AR', 'BUILDING_FORM_LABELS_TOTAL_SELF_RES_AREA'], QAQC_TABLE.TOTAL_SELF_RES_AREA)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_TOTAL_SELF_NON_RES_AREA', 'MAP_PROPERTY_LABELS_TS_NR_AR', 'BUILDING_FORM_LABELS_TOTAL_SELF_NON_RES_AREA'], QAQC_TABLE.TOTAL_SELF_NON_RES_AREA)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_REMARKS', 'FORM_REMARKS', 'MAP_PROPERTY_LABELS_REMARK'], QAQC_TABLE.REMARKS)}</TableHead>
+              <TableHead>{t('COMMON_STATUS', QAQC_TABLE.STATUS)}</TableHead>
+              <TableHead>{tt(['QAQC_TABLE_RECORD_STATUS', 'QAQC_FORMS_RECORD_STATUS'], QAQC_TABLE.RECORD_STATUS)}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {buildingLoading ? (
               <TableRow>
-                <TableCell colSpan={28} className="text-center text-slate-500 py-8">
+                <TableCell colSpan={30} className="text-center text-slate-500 py-8">
                   <div className="flex items-center justify-center gap-3">
                     <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
-                    <span className="text-sm font-medium">{COMMON.LOADING}</span>
+                    <span className="text-sm font-medium">{t('COMMON_LOADING', COMMON.LOADING)}</span>
                   </div>
                 </TableCell>
               </TableRow>
             ) : buildingError ? (
               <TableRow>
-                <TableCell colSpan={28} className="text-center text-red-600 py-8 font-medium">
+                <TableCell colSpan={30} className="text-center text-red-600 py-8 font-medium">
                   {buildingError}
                 </TableCell>
               </TableRow>
             ) : rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={28} className="text-center text-slate-500 py-8">
-                  {QAQC_FORMS.NO_BUILDING_DATA}
+                <TableCell colSpan={30} className="text-center text-slate-500 py-8">
+                  {t('DATA_TABLE_NO_BUILDINGS', QAQC_FORMS.NO_BUILDING_DATA)}
                 </TableCell>
               </TableRow>
             ) : (
@@ -876,6 +914,7 @@ export default function Qaqcforms({
                       />
                     </TableCell>
                     <TableCell className="font-medium">{p.bldId || f.id}</TableCell>
+                    <TableCell>{(p as any).bldName || '–'}</TableCell>
                     <TableCell>{p.bldType || '–'}</TableCell>
                     <TableCell>{p.totpAr ?? '0'}</TableCell>
                     <TableCell>{p.tflor ?? '–'}</TableCell>
@@ -900,6 +939,7 @@ export default function Qaqcforms({
                     <TableCell>{p.sewNo || '–'}</TableCell>
                     <TableCell>{p.tnrAr ?? '–'}</TableCell>
                     <TableCell>{p.trar ?? '–'}</TableCell>
+                    <TableCell>{(p as any).remark || '–'}</TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       <Select
                         value={(p.status === 'COMPLETED' || p.status === 'REJECTED' ? p.status : '') || undefined}
@@ -930,11 +970,11 @@ export default function Qaqcforms({
                         disabled={updatingBuildingId === rowBuildingId}
                       >
                         <SelectTrigger className="h-8 w-[120px] text-xs">
-                          <SelectValue placeholder={p.status || QAQC_FORMS.SELECT_STATUS} />
+                          <SelectValue placeholder={p.status || t('COMMON_STATUS', QAQC_FORMS.SELECT_STATUS)} />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="COMPLETED">{QAQC_TABLE_HEADERS.COMPLETED}</SelectItem>
-                          <SelectItem value="REJECTED">{QAQC_TABLE_HEADERS.REJECTED}</SelectItem>
+                          <SelectItem value="COMPLETED">{t('COMMON_COMPLETED', QAQC_TABLE_HEADERS.COMPLETED)}</SelectItem>
+                          <SelectItem value="REJECTED">{t('COMMON_REJECTED', QAQC_TABLE_HEADERS.REJECTED)}</SelectItem>
                         </SelectContent>
                       </Select>
                     </TableCell>
@@ -1019,7 +1059,7 @@ export default function Qaqcforms({
                 >
                   <div className="flex items-center justify-center gap-3">
                     <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
-                    <span className="text-sm font-medium">{COMMON.LOADING}</span>
+                    <span className="text-sm font-medium">{t('COMMON_LOADING', COMMON.LOADING)}</span>
                   </div>
                 </TableCell>
               </TableRow>
@@ -1035,7 +1075,7 @@ export default function Qaqcforms({
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={portionColumns.length + 1} className="text-center text-slate-500 py-8">
-                  {QAQC_FORMS.NO_PTIN_DATA}
+                  {t('DATA_TABLE_NO_PORTIONS', QAQC_FORMS.NO_PTIN_DATA)}
                 </TableCell>
               </TableRow>
             ) : (
@@ -1095,11 +1135,11 @@ export default function Qaqcforms({
                           disabled={updatingPortionId === rowPortionId}
                         >
                           <SelectTrigger className="h-8 w-[120px] text-xs">
-                            <SelectValue placeholder={(currentStatus as string) || QAQC_FORMS.SELECT_STATUS} />
+                            <SelectValue placeholder={(currentStatus as string) || t('QAQC_FORMS_SELECT_STATUS', QAQC_FORMS.SELECT_STATUS)} />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="COMPLETED">{QAQC_TABLE_HEADERS.COMPLETED}</SelectItem>
-                            <SelectItem value="REJECTED">{QAQC_TABLE_HEADERS.REJECTED}</SelectItem>
+                            <SelectItem value="COMPLETED">{t('COMMON_COMPLETED', QAQC_TABLE_HEADERS.COMPLETED)}</SelectItem>
+                            <SelectItem value="REJECTED">{t('COMMON_REJECTED', QAQC_TABLE_HEADERS.REJECTED)}</SelectItem>
                           </SelectContent>
                         </Select>
                       </TableCell>
@@ -1352,19 +1392,21 @@ export default function Qaqcforms({
       <div className="shrink-0 flex flex-wrap items-center gap-3 px-4 py-3 bg-white border-b border-slate-200">
         {dataTab !== 'line' && dataTab !== 'point' && dataTab !== 'polygon' && (
           <div className="flex items-center gap-2">
-            <Label className="text-xs text-slate-600 whitespace-nowrap">{QAQC_FORMS.RECORD_STATUS}</Label>
+            <Label className="text-xs text-slate-600 whitespace-nowrap">
+              {t('QAQC_FORMS_RECORD_STATUS', QAQC_FORMS.RECORD_STATUS)}
+            </Label>
             <Select value={status} onValueChange={setStatus}>
               <SelectTrigger className="h-8 w-32 text-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {/* "All" means no filter (calls API without status param) */}
-                <SelectItem value="ALL">{QAQC_FORMS.ALL}</SelectItem>
-                <SelectItem value="ACTIVE">{QAQC_FORMS.ACTIVE}</SelectItem>
-                <SelectItem value="INACTIVE">{QAQC_FORMS.INACTIVE}</SelectItem>
-                <SelectItem value="PENDING">{QAQC_FORMS.PENDING}</SelectItem>
-                <SelectItem value="COMPLETED">{QAQC_FORMS.COMPLETED}</SelectItem>
-                <SelectItem value="REJECTED">{QAQC_FORMS.REJECTED}</SelectItem>
+                <SelectItem value="ALL">{t('QAQC_FORMS_ALL', QAQC_FORMS.ALL)}</SelectItem>
+                <SelectItem value="ACTIVE">{t('QAQC_FORMS_ACTIVE', QAQC_FORMS.ACTIVE)}</SelectItem>
+                <SelectItem value="INACTIVE">{t('QAQC_FORMS_INACTIVE', QAQC_FORMS.INACTIVE)}</SelectItem>
+                <SelectItem value="PENDING">{t('QAQC_FORMS_PENDING', QAQC_FORMS.PENDING)}</SelectItem>
+                <SelectItem value="COMPLETED">{t('QAQC_FORMS_COMPLETED', QAQC_FORMS.COMPLETED)}</SelectItem>
+                <SelectItem value="REJECTED">{t('QAQC_FORMS_REJECTED', QAQC_FORMS.REJECTED)}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -1376,12 +1418,12 @@ export default function Qaqcforms({
         <Tabs value={dataTab} onValueChange={(v) => setDataTab(v as typeof dataTab)} className="w-full">
           <div className="px-4 pt-3 pb-2 flex flex-wrap items-center justify-between gap-2">
             <TabsList className="h-9">
-              <TabsTrigger value="parcel" className="text-xs">{QAQC_FORMS.PARCEL_TAB}</TabsTrigger>
-              <TabsTrigger value="building" className="text-xs">{QAQC_FORMS.BUILDING_TAB}</TabsTrigger>
-              <TabsTrigger value="ptin" className="text-xs">{QAQC_FORMS.PTIN_TAB}</TabsTrigger>
-              <TabsTrigger value="point" className="text-xs">{QAQC_FORMS.POINT_TAB}</TabsTrigger>
-              <TabsTrigger value="line" className="text-xs">{QAQC_FORMS.LINE_TAB}</TabsTrigger>
-              <TabsTrigger value="polygon" className="text-xs">{QAQC_FORMS.POLYGON_TAB}</TabsTrigger>
+              <TabsTrigger value="parcel" className="text-xs">{t('QAQC_FORMS_PARCEL_TAB', QAQC_FORMS.PARCEL_TAB)}</TabsTrigger>
+              <TabsTrigger value="building" className="text-xs">{t('QAQC_FORMS_BUILDING_TAB', QAQC_FORMS.BUILDING_TAB)}</TabsTrigger>
+              <TabsTrigger value="ptin" className="text-xs">{t('QAQC_FORMS_PTIN_TAB', QAQC_FORMS.PTIN_TAB)}</TabsTrigger>
+              <TabsTrigger value="point" className="text-xs">{t('QAQC_FORMS_POINT_TAB', QAQC_FORMS.POINT_TAB)}</TabsTrigger>
+              <TabsTrigger value="line" className="text-xs">{t('QAQC_FORMS_LINE_TAB', QAQC_FORMS.LINE_TAB)}</TabsTrigger>
+              <TabsTrigger value="polygon" className="text-xs">{t('QAQC_FORMS_POLYGON_TAB', QAQC_FORMS.POLYGON_TAB)}</TabsTrigger>
             </TabsList>
             {dataTab === 'parcel' && (
               <button
@@ -1389,7 +1431,7 @@ export default function Qaqcforms({
                 onClick={exportParcelRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                {QAQC_FORMS.EXPORT_CSV}
+                {t('COMMON_EXPORT', QAQC_FORMS.EXPORT_CSV)}
               </button>
             )}
             {dataTab === 'building' && (
@@ -1398,7 +1440,7 @@ export default function Qaqcforms({
                 onClick={exportBuildingRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                {QAQC_FORMS.EXPORT_CSV}
+                {t('COMMON_EXPORT', QAQC_FORMS.EXPORT_CSV)}
               </button>
             )}
             {dataTab === 'ptin' && (
@@ -1407,7 +1449,7 @@ export default function Qaqcforms({
                 onClick={exportPortionRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                {QAQC_FORMS.EXPORT_CSV}
+                {t('COMMON_EXPORT', QAQC_FORMS.EXPORT_CSV)}
               </button>
             )}
             {dataTab === 'point' && (
@@ -1416,7 +1458,7 @@ export default function Qaqcforms({
                 onClick={exportPointRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                {QAQC_FORMS.EXPORT_CSV}
+                {t('COMMON_EXPORT', QAQC_FORMS.EXPORT_CSV)}
               </button>
             )}
             {dataTab === 'line' && (
@@ -1425,7 +1467,7 @@ export default function Qaqcforms({
                 onClick={exportLineRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                {QAQC_FORMS.EXPORT_CSV}
+                {t('COMMON_EXPORT', QAQC_FORMS.EXPORT_CSV)}
               </button>
             )}
             {dataTab === 'polygon' && (
@@ -1434,7 +1476,7 @@ export default function Qaqcforms({
                 onClick={exportPolygonRowsToCsv}
                 className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
               >
-                {QAQC_FORMS.EXPORT_CSV}
+                {t('COMMON_EXPORT', QAQC_FORMS.EXPORT_CSV)}
               </button>
             )}
           </div>

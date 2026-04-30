@@ -3,7 +3,7 @@ import MapView from './components/map/MapView';
 import Qaqcforms from './components/panels/forms/Qaqcforms';
 import Dashboard from './components/panels/forms/Dashboard';
 import { getDashboard, type DashboardQuery, type DashboardResponse } from './api/config/Dashboardapi';
-import { MapIcon, ClipboardCheck, Upload, LogOut, User, Users, LayoutDashboard, Languages } from 'lucide-react';
+import { MapIcon, ClipboardCheck, Upload, LogOut, User, Users, LayoutDashboard } from 'lucide-react';
 import { Feature } from './components/types';
 import { mergePortionFeatures } from './utils/portionFeatures';
 import LoginPage from './components/auth/LoginPage';
@@ -31,19 +31,20 @@ import {
 } from './components/ui/dropdown-menu';
 import { Toaster } from './components/ui/sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select';
-import { A11Y, PLACEHOLDERS, TOOLTIPS, SUCCESS, ERRORS, LANGUAGES, UI_STATE, APP, COMMON, STORAGE_KEYS } from './constants/strings';
+import { AUTH, STORAGE_KEYS } from './constants/strings';
+import { getUiLabels } from './api/config/multilangapi';
 
 export default function App() {
   type LoginNotice = {
     title: string;
     message: string;
   };
-  type LanguageCode = 'en' | 'hi' | 'te';
-  const LANGUAGE_OPTIONS: { code: LanguageCode; label: string }[] = [
-    { code: 'en', label: LANGUAGES.ENGLISH },
-    { code: 'hi', label: LANGUAGES.HINDI },
-    { code: 'te', label: LANGUAGES.TELUGU },
-  ];
+  type LanguageCode = 'en' | 'hi' | 'te' | 'ta';
+  type UserViewProps = {
+    uiLabels?: Record<string, string>;
+    uiLanguage?: LanguageCode;
+  };
+  const UserViewComponent = UserView as React.ComponentType<UserViewProps>;
 
   // When the app first loads, keep the user logged in if a valid auth token exists.
   // This shows the login page on first visit (no token), but on refresh during
@@ -66,7 +67,7 @@ export default function App() {
   const [uiLanguage, setUiLanguage] = useState<LanguageCode>(() => {
     if (typeof window === 'undefined') return 'en';
     const savedLanguage = localStorage.getItem(STORAGE_KEYS.GIS_UI_LANGUAGE);
-    return savedLanguage === 'hi' || savedLanguage === 'te' || savedLanguage === 'en' ? savedLanguage : 'en';
+    return savedLanguage === 'hi' || savedLanguage === 'te' || savedLanguage === 'ta' || savedLanguage === 'en' ? savedLanguage : 'en';
   });
 
   // Persist active tab so refresh keeps user on same page
@@ -78,6 +79,27 @@ export default function App() {
     if (typeof document !== 'undefined') {
       document.documentElement.lang = uiLanguage;
     }
+  }, [uiLanguage]);
+  useEffect(() => {
+    let isCancelled = false;
+
+    getUiLabels(uiLanguage)
+      .then((labels) => {
+        if (!isCancelled) {
+          setUiLabels(labels);
+          localStorage.setItem('gis_ui_labels', JSON.stringify(labels));
+        }
+      })
+      .catch(() => {
+        if (!isCancelled) {
+          setUiLabels({});
+          localStorage.removeItem('gis_ui_labels');
+        }
+      });
+
+    return () => {
+      isCancelled = true;
+    };
   }, [uiLanguage]);
 
   // If user had "data" saved previously, fall back to map.
@@ -93,6 +115,7 @@ export default function App() {
   const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [loginNotice, setLoginNotice] = useState<LoginNotice | null>(null);
   const [authMessage, setAuthMessage] = useState<string | null>(null);
+  const [uiLabels, setUiLabels] = useState<Record<string, string>>({});
   const [dashboardQuery, setDashboardQuery] = useState<DashboardQuery>(() => {
     if (typeof window === 'undefined') return {};
     try {
@@ -108,6 +131,49 @@ export default function App() {
   const canViewUpload = hasPrivilege('GEOJSON_UPLOAD');
   const canViewUser = hasPrivilege('USER_READ');
   const canViewQAQC = hasPrivilege('QAQC_READ') || hasPrivilege('QAQC_UPDATE') || hasPrivilege('QAQC_APPROVE');
+  const LABEL_KEY_ALIASES: Record<string, string> = {
+    TOOLTIPS_MAP_VIEW: 'MAP_MAP_LAYERS',
+    TOOLTIPS_QAQC_REVIEW: 'QAQC_TITLE',
+    TOOLTIPS_USER: 'USER_TITLE',
+    TOOLTIPS_DASHBOARD: 'DASHBOARD_WELCOME_TITLE',
+    TOOLTIPS_UPLOAD: 'COMMON_UPLOAD',
+    TOOLTIPS_PROFILE: 'USER_TITLE',
+    A11Y_SELECT_LANGUAGE: 'COMMON_SELECT',
+    PLACEHOLDERS_LANGUAGE: 'COMMON_SELECT',
+    APP_USER_FALLBACK: 'USER_TITLE',
+    APP_LOGOUT_MENU_ITEM: 'COMMON_LOGOUT',
+    APP_LOGOUT_TITLE: 'CONFIRM_LOGOUT_USER',
+    APP_LOGOUT_DESCRIPTION: 'CONFIRM_ACTION_CANNOT_BE_UNDONE',
+    APP_LOGOUT_CONFIRM_BTN: 'COMMON_CONFIRM',
+  };
+  const t = (key: string, fallback?: string) => {
+    const resolvedKey = LABEL_KEY_ALIASES[key] || key;
+    return uiLabels[resolvedKey] || uiLabels[key] || fallback || key;
+  };
+  const getLanguageOptionLabel = (code: LanguageCode): string => {
+    // Keep language names in their own native script so the selector
+    // is always clear regardless of the currently selected UI language.
+    if (code === 'en') return 'English';
+    if (code === 'hi') return 'हिन्दी';
+    if (code === 'te') return 'తెలుగు';
+    return 'தமிழ்';
+  };
+  const getLogoutLabel = (): string => {
+    // Prefer backend key when available.
+    const apiLabel = uiLabels.COMMON_LOGOUT || uiLabels.APP_LOGOUT_MENU_ITEM;
+    if (apiLabel) return apiLabel;
+    // Local fallback per selected language.
+    if (uiLanguage === 'hi') return 'लॉगआउट';
+    if (uiLanguage === 'te') return 'లాగ్ అవుట్';
+    if (uiLanguage === 'ta') return 'வெளியேறு';
+    return 'Logout';
+  };
+  const LANGUAGE_OPTIONS: { code: LanguageCode; label: string }[] = [
+    { code: 'en', label: getLanguageOptionLabel('en') },
+    { code: 'hi', label: getLanguageOptionLabel('hi') },
+    { code: 'te', label: getLanguageOptionLabel('te') },
+    { code: 'ta', label: getLanguageOptionLabel('ta') },
+  ];
 
   // Features are loaded from backend API only - no localStorage or mock data
   // MapView component handles loading data from API on mount
@@ -137,7 +203,7 @@ export default function App() {
         }
       })
       .catch((err) => {
-        setDashboardError(err instanceof Error ? err.message : ERRORS.FAILED_TO_LOAD_DASHBOARD);
+        setDashboardError(err instanceof Error ? err.message : t('ERRORS_FAILED_TO_LOAD_DASHBOARD'));
       });
   };
   useEffect(() => {
@@ -220,6 +286,8 @@ export default function App() {
         <Toaster position="top-right" />
         <LoginPage
           authMessage={authMessage}
+          uiLanguage={uiLanguage}
+          onUiLanguageChange={setUiLanguage}
           onLoginSuccess={(result, email) => {
             setAuthMessage(null);
             // Allow backend to drive auth; we already stored token in LoginPage if present
@@ -235,8 +303,8 @@ export default function App() {
             }
             const deviceStatus = result?.deviceStatus || 'WEB_LOGIN';
             setLoginNotice({
-              title: UI_STATE.WELCOME_BACK,
-              message: `${UI_STATE.SIGNED_IN_SUCCESSFULLY} ${deviceStatus}.`,
+              title: t('UI_STATE_WELCOME_BACK'),
+              message: `${t('UI_STATE_SIGNED_IN_SUCCESSFULLY')} ${deviceStatus}.`,
             });
             // Open map view after login (not dashboard)
             setActiveTab('map');
@@ -268,14 +336,14 @@ export default function App() {
             <MapIcon className="w-5 h-5 text-white" />
           </div>
           <h1 className="text-white font-semibold text-lg tracking-tight">
-            {APP.TITLE}
+            {t('AUTH_TITLE', AUTH.TITLE)}
           </h1>
         </div>
         <div className="flex items-center gap-1">
           <button
             onClick={() => setActiveTab('map')}
             className={`p-2.5 rounded-lg transition-colors ${activeTab === 'map' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
-            title={TOOLTIPS.MAP_VIEW}
+            title={t('TOOLTIPS_MAP_VIEW')}
           >
             <MapIcon className="w-5 h-5" />
           </button>
@@ -283,7 +351,7 @@ export default function App() {
             <button
               onClick={() => setActiveTab('qaqc')}
               className={`p-2.5 rounded-lg transition-colors relative ${activeTab === 'qaqc' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
-              title={TOOLTIPS.QAQC_REVIEW}
+              title={t('TOOLTIPS_QAQC_REVIEW')}
             >
               <ClipboardCheck className="w-5 h-5" />
               {pendingQAQCCount > 0 && (
@@ -297,7 +365,7 @@ export default function App() {
             <button
               onClick={() => setActiveTab('user')}
               className={`p-2.5 rounded-lg transition-colors ${activeTab === 'user' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
-              title={TOOLTIPS.USER}
+              title={t('TOOLTIPS_USER')}
             >
               <Users className="w-5 h-5" />
             </button>
@@ -307,7 +375,7 @@ export default function App() {
             <button
               onClick={() => setActiveTab('dashboard')}
               className={`p-2.5 rounded-lg transition-colors ${activeTab === 'dashboard' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
-              title={TOOLTIPS.DASHBOARD}
+              title={t('TOOLTIPS_DASHBOARD')}
             >
               <LayoutDashboard className="w-5 h-5" />
             </button>
@@ -315,21 +383,20 @@ export default function App() {
               <button
                 onClick={() => setActiveTab('upload')}
                 className={`p-2.5 rounded-lg transition-colors ${activeTab === 'upload' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
-                title={TOOLTIPS.UPLOAD}
+                title={t('TOOLTIPS_UPLOAD')}
               >
                 <Upload className="w-5 h-5" />
               </button>
             )}
           </>
           <div className="flex items-center gap-2 ml-2 mr-1">
-            <Languages className="w-4 h-4 text-white/80" />
             <Select value={uiLanguage} onValueChange={(value: LanguageCode) => setUiLanguage(value)}>
               <SelectTrigger
                 size="sm"
                 className="w-[130px] h-9 bg-white/10 border-white/20 text-white data-[placeholder]:text-white/70 hover:bg-white/15"
-                aria-label={A11Y.SELECT_LANGUAGE}
+                aria-label={t('A11Y_SELECT_LANGUAGE')}
               >
-                <SelectValue placeholder={PLACEHOLDERS.LANGUAGE} />
+                <SelectValue placeholder={t('PLACEHOLDERS_LANGUAGE')} />
               </SelectTrigger>
               <SelectContent>
                 {LANGUAGE_OPTIONS.map((language) => (
@@ -342,13 +409,13 @@ export default function App() {
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="p-2.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors" title={TOOLTIPS.PROFILE}>
+              <button className="p-2.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors" title={t('TOOLTIPS_PROFILE')}>
                 <User className="w-5 h-5" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent className="min-w-56 bg-slate-900 border-slate-700 text-slate-50" align="end">
               <DropdownMenuLabel className="flex flex-col gap-0.5">
-                <span className="text-sm font-semibold">{userEmail ? userEmail.split('@')[0] : APP.USER_FALLBACK}</span>
+                <span className="text-sm font-semibold">{userEmail ? userEmail.split('@')[0] : t('APP_USER_FALLBACK')}</span>
                 <span className="text-xs text-slate-400">{userEmail ?? '—'}</span>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
@@ -357,7 +424,7 @@ export default function App() {
                 onSelect={(e) => { e.preventDefault(); setLogoutDialogOpen(true); }}
               >
                 <LogOut className="w-4 h-4 text-white" />
-                <span className="text-white">{APP.LOGOUT_MENU_ITEM}</span>
+                <span className="text-white">{getLogoutLabel()}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -367,26 +434,27 @@ export default function App() {
       <AlertDialog open={logoutDialogOpen} onOpenChange={setLogoutDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{APP.LOGOUT_TITLE}</AlertDialogTitle>
+            <AlertDialogTitle>{t('APP_LOGOUT_TITLE')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {APP.LOGOUT_DESCRIPTION}
+              {t('APP_LOGOUT_DESCRIPTION')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{COMMON.CANCEL}</AlertDialogCancel>
+            <AlertDialogCancel>{t('COMMON_CANCEL')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={async () => {
-                let logoutMessage: string = SUCCESS.LOGGED_OUT;
+                let logoutMessage: string = t('SUCCESS_LOGGED_OUT');
                 try {
                   const loginLogId = localStorage.getItem('auth_login_log_id');
                   if (loginLogId) {
-                    const response = await logoutUser(loginLogId);
-                    logoutMessage = response.message || logoutMessage;
+                    await logoutUser(loginLogId);
+                    // Always use translated UI label for toast message.
+                    logoutMessage = t('SUCCESS_LOGGED_OUT');
                   } else {
-                    logoutMessage = SUCCESS.LOGGED_OUT;
+                    logoutMessage = t('SUCCESS_LOGGED_OUT');
                   }
                 } catch {
-                  logoutMessage = SUCCESS.LOGGED_OUT_LOCALLY;
+                  logoutMessage = t('SUCCESS_LOGGED_OUT');
                 }
 
                 localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
@@ -407,7 +475,7 @@ export default function App() {
               }}
               className="bg-red-600 hover:bg-red-700"
             >
-              {APP.LOGOUT_CONFIRM_BTN}
+              {t('APP_LOGOUT_CONFIRM_BTN')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -429,6 +497,8 @@ export default function App() {
             features={features}
             onFeaturesChange={handleFeaturesChange}
             selectedFeatureId={selectedFeatureIdForEdit}
+            uiLabels={uiLabels}
+            uiLanguage={uiLanguage}
           />
         )}
         {activeTab === 'qaqc' && canViewQAQC && (
@@ -436,11 +506,13 @@ export default function App() {
             features={features}
             onFeaturesChange={handleFeaturesChange}
             onEditFeature={handleEditFeature}
+            uiLabels={uiLabels}
+            uiLanguage={uiLanguage}
           />
         )}
         {/* UserView always mounted so getUsers runs on load; hidden when user tab not active */}
         <div className={activeTab === 'user' && canViewUser ? 'flex-1 flex flex-col min-h-0 overflow-hidden' : 'hidden'}>
-          <UserView />
+          <UserViewComponent uiLabels={uiLabels} uiLanguage={uiLanguage} />
         </div>
         {activeTab === 'upload' && canViewUpload && <UploadView />}
       </main>

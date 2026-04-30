@@ -47,6 +47,14 @@ interface MapCanvasProps {
   onUserStatusClick?: (userId: number) => void;
   /** Double-click on user status marker — dismiss details panel */
   onUserStatusDoubleClick?: (userId: number) => void;
+  /** Called when a special point feature is clicked. */
+  onSpecialPointClick?: (featureId: string, latLng: [number, number]) => void;
+  /** Called when a special line feature is clicked. */
+  onSpecialLineClick?: (featureId: string, latLng: [number, number]) => void;
+  /** Called when a special polygon feature is clicked. */
+  onSpecialPolygonClick?: (featureId: string, latLng: [number, number]) => void;
+  /** Called when map viewport changes (pan/zoom/resize) to reposition anchored overlays. */
+  onMapViewportChange?: () => void;
 }
 
 const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
@@ -68,6 +76,10 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   userStatusLocations = [],
   onUserStatusClick,
   onUserStatusDoubleClick,
+  onSpecialPointClick,
+  onSpecialLineClick,
+  onSpecialPolygonClick,
+  onMapViewportChange,
 }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -100,6 +112,10 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   const userStatusLayerRef = useRef<L.LayerGroup | null>(null);
   const onUserStatusClickRef = useRef<MapCanvasProps['onUserStatusClick']>(onUserStatusClick);
   const onUserStatusDoubleClickRef = useRef<MapCanvasProps['onUserStatusDoubleClick']>(onUserStatusDoubleClick);
+  const onSpecialPointClickRef = useRef<MapCanvasProps['onSpecialPointClick']>(onSpecialPointClick);
+  const onSpecialLineClickRef = useRef<MapCanvasProps['onSpecialLineClick']>(onSpecialLineClick);
+  const onSpecialPolygonClickRef = useRef<MapCanvasProps['onSpecialPolygonClick']>(onSpecialPolygonClick);
+  const onMapViewportChangeRef = useRef<MapCanvasProps['onMapViewportChange']>(onMapViewportChange);
   const userStatusClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const userStatusPendingUserIdRef = useRef<number | null>(null);
   const TIFF_OVERLAY_OPACITY = 1;
@@ -115,6 +131,16 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     onUserStatusClickRef.current = onUserStatusClick;
     onUserStatusDoubleClickRef.current = onUserStatusDoubleClick;
   }, [onUserStatusClick, onUserStatusDoubleClick]);
+
+  useEffect(() => {
+    onSpecialPointClickRef.current = onSpecialPointClick;
+    onSpecialLineClickRef.current = onSpecialLineClick;
+    onSpecialPolygonClickRef.current = onSpecialPolygonClick;
+  }, [onSpecialPointClick, onSpecialLineClick, onSpecialPolygonClick]);
+
+  useEffect(() => {
+    onMapViewportChangeRef.current = onMapViewportChange;
+  }, [onMapViewportChange]);
 
   useEffect(() => {
     featuresRef.current = features;
@@ -296,11 +322,22 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       return;
     }
 
+    const isSpecialFeature = (feature: Feature): boolean => {
+      const fileType = (feature.properties?.fileType || feature.type || '').toString().toLowerCase();
+      return (
+        String(feature.type).startsWith('special_') ||
+        fileType.includes('special_point') ||
+        fileType.includes('special_line') ||
+        fileType.includes('special_polygon')
+      );
+    };
+
     const wgsFeatures = features.filter(
       feature =>
         feature.coordinateSystem === 'wgs84' &&
         feature.latLngGeometry &&
-        feature.latLngGeometry.length > 0
+        feature.latLngGeometry.length > 0 &&
+        !isSpecialFeature(feature)
     );
 
     if (wgsFeatures.length === 0) {
@@ -368,6 +405,9 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   // When user clicks a parcel/building on the map, selectedFeatureId is null so we do NOT zoom – map stays at current zoom.
   useEffect(() => {
     if (!isMapReady || !mapRef.current || !selectedFeatureId) return;
+    // Spatial polygon mode should not force map zoom/pan.
+    // Keep current map extent so users can zoom manually.
+    if (String(selectedFeatureId).toLowerCase().startsWith('special-polygon-')) return;
 
     const featureToZoom = features.find(f => f.id === selectedFeatureId);
     if (!featureToZoom?.latLngGeometry?.length) return;
@@ -738,6 +778,22 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     };
   }, [tileLayerUrl, tileLayerMaxZoom, baseMap]);
 
+  // Notify parent when the map view changes so map-anchored popups can update screen position.
+  useEffect(() => {
+    if (!mapRef.current || !isMapReady) return;
+    const map = mapRef.current;
+    const bump = () => onMapViewportChangeRef.current?.();
+    map.on('moveend', bump);
+    map.on('zoomend', bump);
+    map.on('resize', bump);
+    bump();
+    return () => {
+      map.off('moveend', bump);
+      map.off('zoomend', bump);
+      map.off('resize', bump);
+    };
+  }, [isMapReady]);
+
   // Add Leaflet GeoJSON layers for ward features (ward_boundary, road, open_land, sector)
   useEffect(() => {
     if (!mapRef.current || !isMapReady) return;
@@ -764,7 +820,7 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     let allBounds: L.LatLngBounds | null = null;
 
     // Add GeoJSON layers in fixed order so building is on top of parcel (building gets click when both overlap)
-    const layerOrder = ['ward_boundary', 'road', 'open_land', 'sector', 'parcel', 'building'];
+    const layerOrder = ['ward_boundary', 'road', 'open_land', 'sector', 'parcel', 'building', 'special_polygon', 'special_line', 'special_point'];
     const orderedTypes = layerOrder.filter(ft => featuresByType.has(ft));
     const getBaseWardStyle = (fileType: string) => {
       // Determine color and highlight for ward boundaries
@@ -785,6 +841,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       }
       if (fileType.includes('parcel')) color = '#86efac'; // light green
       if (fileType.includes('building')) color = '#22c55e'; // green
+      if (fileType.includes('special_polygon')) { color = '#3b82f6'; fillOpacity = 0.2; weight = 3; } // blue
+      if (fileType.includes('special_line')) { color = '#ec4899'; weight = 6; fillOpacity = 0; } // pink line
 
       return { color, weight, fillOpacity };
     };
@@ -803,15 +861,20 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
           .map(f => {
             const featureFileType = (f.properties?.fileType || f.type || '').toString().toLowerCase();
             const isRoad = f.type === 'road' || featureFileType.includes('road') || fileType.includes('road');
+            const isSpecialPoint = f.type === 'special_point' || featureFileType.includes('special_point') || fileType.includes('special_point');
+            const isSpecialLine = f.type === 'special_line' || featureFileType.includes('special_line') || fileType.includes('special_line');
             const coords = toLngLat(f.latLngGeometry!);
+            if (!coords.length) return null;
             return {
               type: 'Feature',
-              geometry: isRoad
-                ? { type: 'LineString', coordinates: coords }
-                : { type: 'Polygon', coordinates: [coords] },
+              geometry: isSpecialPoint
+                ? { type: 'Point', coordinates: coords[0] }
+                : (isRoad || isSpecialLine)
+                  ? { type: 'LineString', coordinates: coords }
+                  : { type: 'Polygon', coordinates: [coords] },
               properties: { ...f.properties, featureId: String(f.id) }
             };
-          })
+          }).filter(Boolean)
       };
 
       if (geojson.features.length === 0) return;
@@ -850,8 +913,17 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
             });
           });
 
-          layer.on('click', () => {
+          layer.on('click', (e: L.LeafletMouseEvent) => {
             const featureId = String(feature.properties.featureId ?? '');
+            const featureFileType = (feature?.properties?.fileType || '').toString().toLowerCase();
+            const latLng: [number, number] = [e.latlng.lat, e.latlng.lng];
+            if (featureFileType.includes('special_point')) {
+              onSpecialPointClickRef.current?.(featureId, latLng);
+            } else if (featureFileType.includes('special_line')) {
+              onSpecialLineClickRef.current?.(featureId, latLng);
+            } else if (featureFileType.includes('special_polygon')) {
+              onSpecialPolygonClickRef.current?.(featureId, latLng);
+            }
             const clickedFeature = featuresRef.current.find(f => String(f.id) === featureId);
             if (clickedFeature) {
               onFeatureClickRef.current(clickedFeature);
@@ -875,8 +947,20 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
     // Leaflet GeoJSON layers were rebuilt; trigger style re-apply (selected/hover highlight)
     setGeoJsonStyleVersion(v => v + 1);
 
+    // Do not auto-fit while special-feature overlays are active (point/line/polygon).
+    // Users expect current zoom/position to stay unchanged when toggling those layers.
+    const hasSpecialFeaturesActive = sourceFeatures.some((f) => {
+      const fileType = (f.properties?.fileType || f.type || '').toString().toLowerCase();
+      return (
+        String(f.type).startsWith('special_') ||
+        fileType.includes('special_point') ||
+        fileType.includes('special_line') ||
+        fileType.includes('special_polygon')
+      );
+    });
+
     // Zoom to ward boundaries only on first load – do NOT fit on every re-render (e.g. when user clicks a parcel), so the map stays zoomed in
-    if (allBounds && !hasFittedWardBoundsRef.current) {
+    if (allBounds && !hasFittedWardBoundsRef.current && !hasSpecialFeaturesActive) {
       try {
         const b = allBounds as L.LatLngBounds;
         if (b.isValid()) {
@@ -1011,6 +1095,8 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
         }
         if (fileType.includes('parcel')) color = '#86efac'; // light green
         if (fileType.includes('building')) color = '#22c55e'; // green
+        if (fileType.includes('special_polygon')) { color = '#3b82f6'; fillOpacity = 0.2; weight = 3; }
+        if (fileType.includes('special_line')) { color = '#ec4899'; weight = 6; fillOpacity = 0; }
         return { color, weight, fillOpacity };
       })();
 
@@ -1018,17 +1104,21 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
       const isHovered = Boolean(featureId && hoveredId && String(featureId) === hoveredId);
 
       if (isSelected) {
+        const lineWeight = fileType.includes('special_line') ? 14 : 4;
         return {
-          color: '#1e40af',
-          weight: 4,
+          color: fileType.includes('special_line') ? '#ec4899' : '#1e40af',
+          weight: lineWeight,
           opacity: 0.95,
           fillOpacity: isOutlineOnly ? 0 : Math.min(0.6, Math.max(base.fillOpacity, 0.25)),
         };
       }
       if (isHovered) {
+        const hoverWeight = fileType.includes('special_line')
+          ? Math.max(base.weight + 2, 12)
+          : Math.max(base.weight + 1, 3);
         return {
           color: base.color,
-          weight: Math.max(base.weight + 1, 3),
+          weight: hoverWeight,
           opacity: 0.9,
           fillOpacity: base.fillOpacity,
         };
@@ -1732,8 +1822,10 @@ const MapCanvas = forwardRef<MapCanvasRef, MapCanvasProps>(function MapCanvas({
   const invalidateSize = () => {
     if (mapRef.current) mapRef.current.invalidateSize();
   };
-  const flyToLatLng = (latLng: [number, number], zoom = 17) => {
-    if (mapRef.current) mapRef.current.flyTo(latLng, zoom, { animate: true, duration: 1 });
+  const flyToLatLng = (latLng: [number, number], zoom?: number) => {
+    if (!mapRef.current) return;
+    const targetZoom = typeof zoom === 'number' ? zoom : mapRef.current.getZoom();
+    mapRef.current.flyTo(latLng, targetZoom, { animate: true, duration: 1 });
   };
   const fitToFeatures = (targetFeatures: Feature[]) => {
     if (!mapRef.current || !Array.isArray(targetFeatures) || targetFeatures.length === 0) return;

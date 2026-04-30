@@ -25,6 +25,18 @@ export default function LayerPanel({
   onLayerToggle,
   onFeatureSelect
 }: LayerPanelProps) {
+  const storedUiLabels = (() => {
+    if (typeof window === 'undefined') return {};
+    const raw = localStorage.getItem('gis_ui_labels');
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      return parsed ?? {};
+    } catch {
+      return {};
+    }
+  })();
+  const t = (key: string, fallback: string) => storedUiLabels[key] || fallback;
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedLayers, setExpandedLayers] = useState<string[]>(['parcels', 'buildings']);
   const SHOW_BOUNDARY_LAYERS = false;
@@ -192,7 +204,7 @@ export default function LayerPanel({
                 <div className="p-1.5 bg-blue-100 rounded-lg">
                   <Layers className="w-4 h-4 text-blue-600" />
                 </div>
-                <h2 className="text-slate-800">{LAYER_PANEL.LAYERS}</h2>
+                <h2 className="text-slate-800">{t('LAYER_PANEL_LAYERS', LAYER_PANEL.LAYERS)}</h2>
               </div>
               <button
                 type="button"
@@ -211,7 +223,7 @@ export default function LayerPanel({
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <Input
-                placeholder={LAYER_PANEL.SEARCH_FEATURES}
+                placeholder={t('LAYER_PANEL_SEARCH_FEATURES', LAYER_PANEL.SEARCH_FEATURES)}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9 h-9"
@@ -255,7 +267,15 @@ export default function LayerPanel({
                         />
                         
                         <CollapsibleTrigger className="flex-1 flex items-center justify-between hover:bg-slate-50 px-2 py-1 rounded">
-                          <span className="text-sm text-slate-700">{layer.name}</span>
+                          <span className="text-sm text-slate-700">
+                            {layer.id === 'parcels'
+                              ? t('MAP_PARCEL', layer.name)
+                              : layer.id === 'buildings'
+                                ? t('MAP_BUILDING', layer.name)
+                                : layer.id === 'portions'
+                                  ? t('DATA_TABLE_PORTIONS', layer.name)
+                                  : layer.name}
+                          </span>
                           <Badge variant="secondary" className="text-xs">
                             {layerFeatures.length}
                           </Badge>
@@ -268,7 +288,7 @@ export default function LayerPanel({
                         <div className="p-2 bg-slate-50">
                           {filtered.length === 0 ? (
                             <div className="text-xs text-slate-400 text-center py-2">
-                              {LAYER_PANEL.NO_FEATURES}
+                              {t('LAYER_PANEL_NO_FEATURES', LAYER_PANEL.NO_FEATURES)}
                             </div>
                           ) : (
                             <div className="space-y-1 max-h-60 overflow-y-auto">
@@ -276,13 +296,13 @@ export default function LayerPanel({
                                 // Get the correct ID based on feature type
                                 let displayId = '';
                                 if (feature.type === 'parcel') {
-                                  displayId = getParcelId(feature) || 'Unnamed Parcel';
+                                  displayId = getParcelId(feature) || t('FEATURE_PANEL_NEW_PARCEL', 'Unnamed Parcel');
                                 } else if (feature.type === 'building') {
-                                  displayId = getBuildingId(feature) || 'Unnamed Building';
+                                  displayId = getBuildingId(feature) || t('FEATURE_PANEL_UNNAMED_BUILDING', 'Unnamed Building');
                                 } else if (feature.type === 'portion') {
                                   // For portions, show ID if available, otherwise owner name
                                   const portionId = getPortionId(feature);
-                                  displayId = portionId || feature.properties?.owner_name || feature.properties?.ptin || 'Unnamed Portion';
+                                  displayId = portionId || feature.properties?.owner_name || feature.properties?.ptin || t('FEATURE_PANEL_PORTION_DETAILS', 'Unnamed Portion');
                                 }
 
                                 // Get the correct area for this feature type
@@ -392,20 +412,20 @@ export default function LayerPanel({
             <div className="border-t border-slate-200 p-3 mt-2">
               <div className="flex items-center gap-2 mb-2">
                 <Info className="w-4 h-4 text-slate-500" />
-                <span className="text-xs text-slate-600">{LAYER_PANEL.LEGEND}</span>
+                <span className="text-xs text-slate-600">{t('LAYER_PANEL_LEGEND', LAYER_PANEL.LEGEND)}</span>
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 text-xs">
                   <div className="w-3 h-3 border-2 border-blue-500 bg-blue-500/20 rounded"></div>
-                  <span className="text-slate-600">{LAYER_PANEL.PARCELS_DRAW}</span>
+                  <span className="text-slate-600">{t('LAYER_PANEL_PARCELS_DRAW', LAYER_PANEL.PARCELS_DRAW)}</span>
                 </div>
                 <div className="flex items-center gap-2 text-xs">
                   <div className="w-3 h-3 border-2 border-orange-500 bg-orange-500/40 rounded"></div>
-                  <span className="text-slate-600">{LAYER_PANEL.BUILDINGS_DRAW}</span>
+                  <span className="text-slate-600">{t('LAYER_PANEL_BUILDINGS_DRAW', LAYER_PANEL.BUILDINGS_DRAW)}</span>
                 </div>
                 <div className="flex items-center gap-2 text-xs">
                   <div className="w-3 h-3 bg-purple-500 rounded"></div>
-                  <span className="text-slate-600">{LAYER_PANEL.PORTIONS_DATA_ONLY}</span>
+                  <span className="text-slate-600">{t('LAYER_PANEL_PORTIONS_DATA_ONLY', LAYER_PANEL.PORTIONS_DATA_ONLY)}</span>
                 </div>
               </div>
             </div>

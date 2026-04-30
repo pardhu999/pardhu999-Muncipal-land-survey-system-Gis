@@ -8,28 +8,68 @@ import { UPLOAD, COMMON } from '../../constants/strings';
 
 type UploadType = 'parcel' | 'building' | 'portion';
 
-const PARCEL_INSTRUCTIONS = [
-  UPLOAD.GEOJSON_ONLY,
-  UPLOAD.CRS_REQUIREMENT,
-  UPLOAD.POLYGON_ONLY,
-  UPLOAD.PARCEL_PROPERTIES,
-];
-
-const BUILDING_INSTRUCTIONS = [
-  UPLOAD.GEOJSON_ONLY,
-  UPLOAD.CRS_REQUIREMENT,
-  UPLOAD.POLYGON_ONLY,
-  UPLOAD.BUILDING_PROPERTIES,
-];
-
-const PORTION_INSTRUCTIONS = [
-  UPLOAD.GEOJSON_ONLY,
-  UPLOAD.CRS_REQUIREMENT,
-  UPLOAD.POLYGON_ONLY,
-  UPLOAD.PORTION_PROPERTIES,
-];
-
 export default function UploadView() {
+  const uiLanguage = (() => {
+    if (typeof window === 'undefined') return 'en';
+    const saved = localStorage.getItem('gis_ui_language');
+    return saved === 'hi' || saved === 'te' || saved === 'ta' || saved === 'en' ? saved : 'en';
+  })();
+  const storedUiLabels = (() => {
+    if (typeof window === 'undefined') return {};
+    const raw = localStorage.getItem('gis_ui_labels');
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      return parsed ?? {};
+    } catch {
+      return {};
+    }
+  })();
+  const t = (key: string, fallback: string) => storedUiLabels[key] || fallback;
+  const localizeMissingUploadText = (
+    key: 'UPLOAD_CRS_REQUIREMENT' | 'UPLOAD_PARCEL_PROPERTIES' | 'UPLOAD_BUILDING_PROPERTIES' | 'UPLOAD_PORTION_PROPERTIES',
+    fallback: string
+  ) => {
+    if (uiLanguage === 'ta') {
+      if (key === 'UPLOAD_CRS_REQUIREMENT') return 'உங்கள் GeoJSON கோப்பில் EPSG குறியீடு (எ.கா. EPSG:3857, EPSG:4326) உடன் Coordinate Reference System (CRS) குறிப்பிடப்பட்டிருப்பதை உறுதிசெய்க. "WGS 84" போன்ற பொதுவான சொற்களை பயன்படுத்த வேண்டாம்.';
+      if (key === 'UPLOAD_PARCEL_PROPERTIES') return 'உங்கள் GeoJSON கோப்பில் ZONE, CIRCLE, WARD, COLONY மற்றும் DOCKET NO போன்ற பண்புகள் இடம்பெறலாம்.';
+      if (key === 'UPLOAD_BUILDING_PROPERTIES') return 'உங்கள் GeoJSON கோப்பில் parent parcel reference, building ID போன்ற review-to-buildings பண்புகள் இடம்பெறலாம்.';
+      if (key === 'UPLOAD_PORTION_PROPERTIES') return 'உங்கள் GeoJSON கோப்பு தனித்தனி portions/units-ஐ parent building/parcel reference-உடன் காட்ட வேண்டும்.';
+    }
+    if (uiLanguage === 'te') {
+      if (key === 'UPLOAD_CRS_REQUIREMENT') return 'మీ GeoJSON ఫైల్‌లో EPSG కోడ్ (ఉదా: EPSG:3857, EPSG:4326)తో Coordinate Reference System (CRS) పేర్కొనబడిందని నిర్ధారించండి. "WGS 84" వంటి సాధారణ పదాలను ఉపయోగించవద్దు.';
+      if (key === 'UPLOAD_PARCEL_PROPERTIES') return 'మీ GeoJSON ఫైల్‌లో ZONE, CIRCLE, WARD, COLONY మరియు DOCKET NO వంటి ప్రాపర్టీలు ఉండవచ్చు.';
+      if (key === 'UPLOAD_BUILDING_PROPERTIES') return 'మీ GeoJSON ఫైల్‌లో parent parcel reference, building ID వంటి review-to-buildings ప్రాపర్టీలు ఉండవచ్చు.';
+      if (key === 'UPLOAD_PORTION_PROPERTIES') return 'మీ GeoJSON ఫైల్‌లో parent building/parcel reference‌తో individual portions/units చూపించాలి.';
+    }
+    if (uiLanguage === 'hi') {
+      if (key === 'UPLOAD_CRS_REQUIREMENT') return 'कृपया सुनिश्चित करें कि आपकी GeoJSON फ़ाइल में Coordinate Reference System (CRS) EPSG कोड (जैसे EPSG:3857, EPSG:4326) के साथ दिया गया हो। "WGS 84" जैसे सामान्य शब्दों से बचें।';
+      if (key === 'UPLOAD_PARCEL_PROPERTIES') return 'आपकी GeoJSON फ़ाइल में ZONE, CIRCLE, WARD, COLONY और DOCKET NO जैसी properties शामिल हो सकती हैं।';
+      if (key === 'UPLOAD_BUILDING_PROPERTIES') return 'आपकी GeoJSON फ़ाइल में parent parcel reference, building ID जैसी review-to-buildings properties शामिल हो सकती हैं।';
+      if (key === 'UPLOAD_PORTION_PROPERTIES') return 'आपकी GeoJSON फ़ाइल में parent building/parcel reference के साथ individual portions/units दर्शाए जाने चाहिए।';
+    }
+    return fallback;
+  };
+  const PARCEL_INSTRUCTIONS = [
+    t('UPLOAD_GEOJSON_ONLY', UPLOAD.GEOJSON_ONLY),
+    t('UPLOAD_CRS_REQUIREMENT', localizeMissingUploadText('UPLOAD_CRS_REQUIREMENT', UPLOAD.CRS_REQUIREMENT)),
+    t('UPLOAD_POLYGON_ONLY', UPLOAD.POLYGON_ONLY),
+    t('UPLOAD_PARCEL_PROPERTIES', localizeMissingUploadText('UPLOAD_PARCEL_PROPERTIES', UPLOAD.PARCEL_PROPERTIES)),
+  ];
+
+  const BUILDING_INSTRUCTIONS = [
+    t('UPLOAD_GEOJSON_ONLY', UPLOAD.GEOJSON_ONLY),
+    t('UPLOAD_CRS_REQUIREMENT', localizeMissingUploadText('UPLOAD_CRS_REQUIREMENT', UPLOAD.CRS_REQUIREMENT)),
+    t('UPLOAD_POLYGON_ONLY', UPLOAD.POLYGON_ONLY),
+    t('UPLOAD_BUILDING_PROPERTIES', localizeMissingUploadText('UPLOAD_BUILDING_PROPERTIES', UPLOAD.BUILDING_PROPERTIES)),
+  ];
+
+  const PORTION_INSTRUCTIONS = [
+    t('UPLOAD_GEOJSON_ONLY', UPLOAD.GEOJSON_ONLY),
+    t('UPLOAD_CRS_REQUIREMENT', localizeMissingUploadText('UPLOAD_CRS_REQUIREMENT', UPLOAD.CRS_REQUIREMENT)),
+    t('UPLOAD_POLYGON_ONLY', UPLOAD.POLYGON_ONLY),
+    t('UPLOAD_PORTION_PROPERTIES', localizeMissingUploadText('UPLOAD_PORTION_PROPERTIES', UPLOAD.PORTION_PROPERTIES)),
+  ];
   const parcelInputRef = useRef<HTMLInputElement>(null);
   const buildingInputRef = useRef<HTMLInputElement>(null);
   const portionInputRef = useRef<HTMLInputElement>(null);
@@ -187,22 +227,22 @@ export default function UploadView() {
         {type === 'parcel' && parcelUploadLoading ? (
           <>
             <Loader2 className="w-5 h-5 animate-spin" />
-            {UPLOAD.UPLOADING}
+            {t('UPLOAD_UPLOADING', UPLOAD.UPLOADING)}
           </>
         ) : type === 'building' && buildingUploadLoading ? (
           <>
             <Loader2 className="w-5 h-5 animate-spin" />
-            {UPLOAD.UPLOADING}
+            {t('UPLOAD_UPLOADING', UPLOAD.UPLOADING)}
           </>
         ) : type === 'portion' && portionUploadLoading ? (
           <>
             <Loader2 className="w-5 h-5 animate-spin" />
-            {UPLOAD.UPLOADING}
+            {t('UPLOAD_UPLOADING', UPLOAD.UPLOADING)}
           </>
         ) : (
           <>
             <UploadIcon className="w-5 h-5" />
-            {UPLOAD.CHOOSE_FILE}
+            {t('UPLOAD_CHOOSE_FILE', UPLOAD.CHOOSE_FILE)}
           </>
         )}
       </Button>
@@ -244,7 +284,7 @@ export default function UploadView() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {renderCard(
             'parcel',
-            UPLOAD.PARCEL_TITLE,
+            t('UPLOAD_PARCEL_TITLE', UPLOAD.PARCEL_TITLE),
             PARCEL_INSTRUCTIONS,
             parcelInputRef,
             parcelFile,
@@ -253,7 +293,7 @@ export default function UploadView() {
           )}
           {renderCard(
             'building',
-            UPLOAD.BUILDING_TITLE,
+            t('UPLOAD_BUILDING_TITLE', UPLOAD.BUILDING_TITLE),
             BUILDING_INSTRUCTIONS,
             buildingInputRef,
             buildingFile,
@@ -262,7 +302,7 @@ export default function UploadView() {
           )}
           {renderCard(
             'portion',
-            UPLOAD.PORTION_TITLE,
+            t('UPLOAD_PORTION_TITLE', UPLOAD.PORTION_TITLE),
             PORTION_INSTRUCTIONS,
             portionInputRef,
             portionFile,
